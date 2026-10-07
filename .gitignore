@@ -1,0 +1,15 @@
+# Local IDE/build/runtime
+.idea/
+*.iml
+.gradle/
+build/
+out/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+
+# Independent documentation repository and preserved pre-split documents
+/titan-exchange-docs/
+/docs/
