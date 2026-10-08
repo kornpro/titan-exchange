@@ -7,9 +7,10 @@
 - Java 25, Gradle Wrapper 9.1.0, Spring Boot 4.1.1, MyBatis 4.1.0.
 - PostgreSQL 26개 테이블 스키마와 Flyway 자동 마이그레이션.
 - `GET /v1/markets`: 명시적인 Mapper XML과 커서 페이징.
+- 순수 Java 지정가 체결 계산: 가격·접수 우선, 부분 체결, 자기 체결 방지, 수수료.
 - HTTP UUID/MDC, 자식 작업 추적, ECS JSON 로그와 UUID별 증가 순번.
 - 공개 시장 조회와 기본 상태 확인 외 경로는 차단합니다. 로그인은 아직 없습니다.
-- 주문·체결·정산, Outbox 실행기, 관리자 화면, 외부 HTTP 연동 및 Elastic 수집은 다음 단계입니다.
+- 주문 API·거래 큐·잔고 예약·DB 정산, Outbox 실행기, 관리자 화면, 외부 HTTP 연동 및 Elastic 수집은 다음 단계입니다.
 
 ## 빠른 실행
 
@@ -38,7 +39,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 단위 테스트 9개와 통합 테스트 2개가 통과했습니다. 성능·운영 준비 검증은 별도입니다.
+로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 기본 구현의 단위 테스트 9개와 통합 테스트 2개에 더해 체결 계산 테스트를 추가했습니다. 성능·운영 준비 검증은 별도입니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
@@ -66,3 +67,5 @@ read_queries.sql의 `:변수`는 설명용이며 실제 Mapper에서는 `#{변�
 ## 개발 원칙
 
 검증 → 계산 → 저장 → 주문장 반영 순서를 명시합니다. MyBatis XML, TransactionTemplate, RestClient, 작업별 UUID/MDC를 사용합니다. 의존성 버전과 운영 구성은 구현 시 검증합니다. 비밀값과 기존 프로젝트의 사적 자료는 커밋하지 않습니다.
+
+체결 계산은 [코드 읽기와 예제](https://github.com/kornpro/titan-exchange-docs/blob/main/development/matching-guide.md)를 참고합니다.
