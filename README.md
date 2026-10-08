@@ -38,7 +38,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. GitHub Actions는 PostgreSQL 18.1에서 동일 검증을 실행하도록 구성했습니다. 결과는 저장소 Actions에서 확인합니다. 성능·운영 준비 검증은 별도입니다.
+로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 단위 테스트 9개와 통합 테스트 2개가 통과했습니다. 성능·운영 준비 검증은 별도입니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
