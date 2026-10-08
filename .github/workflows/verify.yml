@@ -1,0 +1,30 @@
+name: Verify Java and PostgreSQL
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.1
+        env:
+          POSTGRES_DB: titan_test
+          POSTGRES_USER: titan
+          POSTGRES_PASSWORD: test-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U titan -d titan_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Build and verify
+        run: ./gradlew build databaseTest --no-daemon
+        env:
+          TEST_DB_URL: jdbc:postgresql://localhost:5432/titan_test
+          TEST_DB_USER: titan
+          TEST_DB_PASSWORD: test-only-password

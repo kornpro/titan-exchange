@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.market.MarketMapper">
+    <resultMap id="marketSummary" type="com.titanexchange.market.MarketSummary">
+        <constructor>
+            <arg column="symbol" javaType="java.lang.String"/>
+            <arg column="base_asset" javaType="java.lang.String"/>
+            <arg column="quote_asset" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <select id="findPage" resultMap="marketSummary">
+        SELECT symbol, base_asset, quote_asset, status
+        FROM exchange.markets
+        <where>
+            <if test="afterSymbol != null">symbol &gt; #{afterSymbol}</if>
+        </where>
+        ORDER BY symbol ASC
+        LIMIT #{limit}
+    </select>
+</mapper>

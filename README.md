@@ -4,10 +4,43 @@
 
 ## 현재 구현 상태
 
-- PostgreSQL 스키마 초안: 26개 테이블, 185개 컬럼.
-- 월별 파티션 생성, 커서 검색 예시, 스키마 제약 테스트.
-- Java 애플리케이션과 Gradle 빌드, MyBatis Mapper, 어드민은 아직 구현하지 않았습니다.
-- PostgreSQL 16.14에서 스키마 검증 완료. 목표 PostgreSQL 18 및 성능 검증은 미완료입니다.
+- Java 25, Gradle Wrapper 9.1.0, Spring Boot 4.1.1, MyBatis 4.1.0.
+- PostgreSQL 26개 테이블 스키마와 Flyway 자동 마이그레이션.
+- `GET /v1/markets`: 명시적인 Mapper XML과 커서 페이징.
+- HTTP UUID/MDC, 자식 작업 추적, ECS JSON 로그와 UUID별 증가 순번.
+- 공개 시장 조회와 기본 상태 확인 외 경로는 차단합니다. 로그인은 아직 없습니다.
+- 주문·체결·정산, Outbox 실행기, 관리자 화면, 외부 HTTP 연동 및 Elastic 수집은 다음 단계입니다.
+
+## 빠른 실행
+
+JDK 25와 Docker가 필요합니다. JAVA_HOME이 JDK 25를 가리키도록 설정합니다.
+
+```sh
+export DB_PASSWORD='로컬에서 사용할 비밀번호'
+docker compose up -d --wait
+./gradlew bootRun
+```
+
+다른 터미널에서 `curl 'http://localhost:8080/v1/markets?size=50'`로 확인합니다. 처음에는 시장 데이터가 없어 items가 비어 있습니다. 서비스는 기본적으로 127.0.0.1에서만 접근할 수 있습니다.
+
+`DB_URL`, `DB_USER`, `DB_PASSWORD`, `SERVER_ADDRESS`, `SERVER_PORT`로 설정을 변경합니다. 이미 V1을 수동 적용한 DB 대신 새 전용 개발 DB를 사용하세요. 자동 baseline은 하지 않습니다. 운영 마이그레이션 계정과 실행 계정 분리는 배포 단계에서 적용합니다.
+
+## 빌드와 검증
+
+```sh
+./gradlew build
+# 사전에 만들어 둔 빈 전용 테스트 DB를 지정합니다.
+export TEST_DB_URL='jdbc:postgresql://localhost:5432/titan_test'
+export TEST_DB_USER='titan'
+export TEST_DB_PASSWORD="$DB_PASSWORD"
+./gradlew databaseTest
+```
+
+일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
+
+로컬 PostgreSQL 16.14에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. GitHub Actions는 PostgreSQL 18.1에서 동일 검증을 실행하도록 구성했습니다. 결과는 저장소 Actions에서 확인합니다. 성능·운영 준비 검증은 별도입니다.
+
+자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
 ## 파일
 
