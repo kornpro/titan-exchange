@@ -8,6 +8,10 @@ spring:
     hikari:
       maximum-pool-size: 10
       connection-timeout: 3000
+      data-source-properties:
+        connectTimeout: 3
+        socketTimeout: 10
+        cancelSignalTimeout: 3
   flyway:
     enabled: true
   threads:
@@ -35,3 +39,9 @@ logging:
   structured:
     format:
       console: ecs
+
+titan:
+  trading:
+    engine-enabled: ${TRADING_ENGINE_ENABLED:false}
+    queue-capacity: ${TRADING_QUEUE_CAPACITY:1000}
+    fee-account-id: ${TITAN_TRADING_FEE_ACCOUNT_ID:}

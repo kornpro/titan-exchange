@@ -9,7 +9,13 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface TradingMapper {
-  long lockEngine();
+  TradingRows.EngineState lockEngine();
+
+  List<String> findMarketIds();
+
+  List<TradingRows.ActiveOrder> findActiveOrdersByIds(@Param("ids") List<UUID> ids);
+
+  boolean hasReservationMismatch();
 
   int advanceEngine(@Param("sequence") long sequence);
 

@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** 계산용 읽기 전용 주문장입니다. 실제 DB 확정이나 주문장 갱신을 수행하지 않습니다. */
-public final class OrderBookSnapshot {
+public final class OrderBookSnapshot implements OrderBookView {
   private final MarketRules rules;
   private final List<LimitOrder> buys;
   private final List<LimitOrder> sells;

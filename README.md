@@ -11,7 +11,8 @@
 - 내부 주문 트랜잭션: 잔고 예약·체결 정산·원장·결과·Outbox를 함께 저장.
 - HTTP UUID/MDC, 자식 작업 추적, ECS JSON 로그와 UUID별 증가 순번.
 - 공개 시장 조회와 기본 상태 확인 외 경로는 차단합니다. 로그인은 아직 없습니다.
-- 주문 API·거래 큐·메모리 주문장, Outbox 실행기, 관리자 화면, 외부 HTTP 연동 및 Elastic 수집은 다음 단계입니다.
+- 제한된 거래 큐·단일 거래 스레드·메모리 주문장·DB 기반 재시작 복구.
+- 주문 API, Outbox 실행기, 관리자 화면, 외부 HTTP 연동 및 Elastic 수집은 다음 단계입니다.
 
 ## 빠른 실행
 
@@ -71,4 +72,4 @@ read_queries.sql의 `:변수`는 설명용이며 실제 Mapper에서는 `#{변�
 
 체결 계산은 [코드 읽기와 예제](https://github.com/kornpro/titan-exchange-docs/blob/main/development/matching-guide.md)를 참고합니다.
 
-정산 저장 흐름은 [잔고·원장·DB 연결 설명](https://github.com/kornpro/titan-exchange-docs/blob/main/development/settlement-guide.md)을 참고합니다. 현재 내부 서비스는 DB 행 잠금으로 직렬화하며 거래 API에는 연결하지 않았습니다.
+정산 저장 흐름은 [잔고·원장·DB 연결 설명](https://github.com/kornpro/titan-exchange-docs/blob/main/development/settlement-guide.md)을 참고합니다. 내부 거래 큐에서 DB 확정 후 메모리 주문장을 갱신합니다. 거래 API에는 연결하지 않았습니다. [큐·주문장·복구 설명](https://github.com/kornpro/titan-exchange-docs/blob/main/development/engine-guide.md)을 이어서 읽으세요.

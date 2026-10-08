@@ -47,8 +47,36 @@
       <arg column="reserved_amount" javaType="java.math.BigDecimal"/>
     </constructor>
   </resultMap>
-  <select id="lockEngine" resultType="long">
-    SELECT last_command_sequence FROM exchange.engine_state WHERE id = 1 FOR UPDATE
+  <resultMap id="engineState" type="com.titanexchange.trading.TradingRows$EngineState">
+    <constructor>
+      <arg column="epoch" javaType="_long"/>
+      <arg column="owner_uuid" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="last_command_sequence" javaType="_long"/>
+    </constructor>
+  </resultMap>
+  <select id="lockEngine" resultMap="engineState">
+    SELECT epoch, owner_uuid, last_command_sequence FROM exchange.engine_state WHERE id = 1 FOR UPDATE
+  </select>
+  <select id="findMarketIds" resultType="string">
+    SELECT id::text AS id FROM exchange.markets ORDER BY id
+  </select>
+  <select id="findActiveOrdersByIds" resultMap="ActiveOrder">
+    SELECT id, account_id, market_id, market_rule_version AS rule_version, side,
+      limit_price AS price, original_quantity, remaining_quantity, priority_sequence, reserved_asset, reserved_amount
+    FROM exchange.orders WHERE status IN ('OPEN','PARTIALLY_FILLED') AND id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler}</foreach>
+    ORDER BY priority_sequence FOR UPDATE
+  </select>
+  <select id="hasReservationMismatch" resultType="boolean">
+    SELECT EXISTS (
+      SELECT 1 FROM exchange.balances b
+      LEFT JOIN (
+        SELECT account_id, reserved_asset, SUM(reserved_amount) AS amount
+        FROM exchange.orders WHERE status IN ('OPEN','PARTIALLY_FILLED')
+        GROUP BY account_id, reserved_asset
+      ) o ON o.account_id=b.account_id AND o.reserved_asset=b.asset_code
+      WHERE b.reserved &lt;&gt; COALESCE(o.amount,0)
+    )
   </select>
   <update id="advanceEngine">
     UPDATE exchange.engine_state SET last_command_sequence = #{sequence}, updated_at = CURRENT_TIMESTAMP WHERE id = 1

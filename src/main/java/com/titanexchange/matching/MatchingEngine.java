@@ -8,7 +8,7 @@ import java.util.UUID;
 /** 지정가 GTC 주문의 체결 계획만 계산합니다. Spring, DB, 스레드에 의존하지 않습니다. */
 public final class MatchingEngine {
 
-  public MatchPlan plan(LimitOrder incoming, OrderBookSnapshot book) {
+  public MatchPlan plan(LimitOrder incoming, OrderBookView book) {
     validateNewOrder(incoming, book);
 
     BigDecimal remainingQuantity = incoming.originalQuantity();
@@ -68,7 +68,7 @@ public final class MatchingEngine {
         selfTradePrevented);
   }
 
-  private void validateNewOrder(LimitOrder incoming, OrderBookSnapshot book) {
+  private void validateNewOrder(LimitOrder incoming, OrderBookView book) {
     book.rules().validateOrder(incoming);
     if (incoming.remainingQuantity().compareTo(incoming.originalQuantity()) != 0) {
       throw new IllegalArgumentException("신규 주문에 이미 체결된 수량이 있습니다.");

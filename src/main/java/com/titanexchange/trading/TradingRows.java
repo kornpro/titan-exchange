@@ -9,6 +9,8 @@ import java.util.UUID;
 public final class TradingRows {
   private TradingRows() {}
 
+  public record EngineState(long epoch, UUID owner, long sequence) {}
+
   public record Customer(UUID id, String status) {}
 
   public record SavedCommand(String payloadHash, String responseBody) {}

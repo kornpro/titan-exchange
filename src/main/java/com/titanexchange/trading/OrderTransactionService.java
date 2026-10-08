@@ -57,7 +57,10 @@ public class OrderTransactionService {
       Instant receivedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
       OrderOutcome outcome;
       try {
-        outcome = transaction.execute(status -> execute(request, execution, receivedAt));
+        outcome =
+            transaction
+                .execute(status -> execute(request, execution, receivedAt, null, null, -1))
+                .outcome();
       } catch (RuntimeException error) {
         // 연결 장애는 커밋 결과가 불명확할 수 있습니다. 성공이나 롤백으로 단정하지 않습니다.
         log.error("ORDER_TRANSACTION_FAILED type={}", error.getClass().getSimpleName());
@@ -69,20 +72,78 @@ public class OrderTransactionService {
     }
   }
 
-  private OrderOutcome execute(PlaceOrder request, TraceContext trace, Instant receivedAt) {
-    // 1. 처리 순서를 잠그고, 인증 주체와 기존 요청 결과를 확인합니다.
-    long previousSequence = mapper.lockEngine();
+  record RecoveredBooks(Map<UUID, IndexedOrderBook> books, long sequence) {}
+
+  RecoveredBooks recover(EngineToken token) {
+    return transaction.execute(
+        status -> {
+          TradingRows.EngineState state = mapper.lockEngine();
+          verifyOwnership(state, token);
+          configuredFeeAccount();
+          if (mapper.hasReservationMismatch())
+            throw new IllegalStateException("잔고 예약 합계와 활성 주문의 예약 합계가 다릅니다.");
+          Map<UUID, IndexedOrderBook> books = new HashMap<>();
+          for (String marketKey : mapper.findMarketIds()) {
+            UUID marketId = UUID.fromString(marketKey);
+            TradingRows.Market market = mapper.findMarket(marketId);
+            MarketRules rules = market.rules();
+            IndexedOrderBook book = new IndexedOrderBook(rules);
+            for (TradingRows.ActiveOrder row : mapper.findActiveOrders(marketId)) {
+              verifyReservation(row, market, rules);
+              if (row.prioritySequence() > state.sequence())
+                throw new IllegalStateException("복구 주문 순번이 엔진 순번보다 큽니다.");
+              book.restore(row.order());
+            }
+            book.verifyUncrossed();
+            books.put(marketId, book);
+          }
+          return new RecoveredBooks(books, state.sequence());
+        });
+  }
+
+  CommittedOrder placeOnEngine(
+      PlaceOrder request,
+      TraceContext trace,
+      Instant receivedAt,
+      EngineToken token,
+      Map<UUID, IndexedOrderBook> books,
+      long expectedSequence) {
+    return transaction.execute(
+        status -> execute(request, trace, receivedAt, token, books, expectedSequence));
+  }
+
+  private void verifyOwnership(TradingRows.EngineState state, EngineToken token) {
+    if (token == null) {
+      if (state.owner() != null) throw new IllegalStateException("ENGINE_OWNED: 거래 큐를 통해 접수하세요.");
+    } else if (!token.owner().equals(state.owner()) || token.epoch() != state.epoch()) {
+      throw new IllegalStateException("ENGINE_FENCE_CHANGED");
+    }
+  }
+
+  private CommittedOrder execute(
+      PlaceOrder request,
+      TraceContext trace,
+      Instant receivedAt,
+      EngineToken token,
+      Map<UUID, IndexedOrderBook> books,
+      long expectedSequence) {
+    // 1. 소유권과 DB 순번을 확인합니다. 메모리와 DB가 다르면 후속 거래를 중지합니다.
+    TradingRows.EngineState state = mapper.lockEngine();
+    verifyOwnership(state, token);
+    long previousSequence = state.sequence();
+    if (token != null && expectedSequence != previousSequence)
+      throw new IllegalStateException("ENGINE_SEQUENCE_MISMATCH");
     TradingRows.Customer customer = mapper.findCustomer(request.actorId());
-    if (customer == null) throw new IllegalArgumentException("활성 고객 인증 주체가 아닙니다.");
+    if (customer == null) throw new OrderRequestException("활성 고객 인증 주체가 아닙니다.");
     String payloadHash = hash(request);
     TradingRows.SavedCommand saved = mapper.findCommand(request.actorId(), request.requestId());
     if (saved != null) {
       if (!saved.payloadHash().equals(payloadHash)) {
-        throw new IllegalArgumentException("IDEMPOTENCY_KEY_CONFLICT");
+        throw new OrderRequestException("IDEMPOTENCY_KEY_CONFLICT");
       }
       OrderOutcome replay = json.readValue(saved.responseBody(), OrderOutcome.class);
       log.info("ORDER_REPLAYED command_id={}", replay.commandId());
-      return replay;
+      return new CommittedOrder(replay, null, null, previousSequence);
     }
 
     // 2. 새 명령을 만들고 시장 규칙과 사용 가능한 잔고를 확인합니다.
@@ -132,30 +193,33 @@ public class OrderTransactionService {
     if (available == null || available.compareTo(initialReservation) < 0) {
       return reject(command, "INSUFFICIENT_BALANCE");
     }
-    if (feeAccountSetting.isBlank()) {
-      throw new IllegalStateException("titan.trading.fee-account-id 설정이 필요합니다.");
-    }
-    UUID feeAccount = UUID.fromString(feeAccountSetting);
-    if (!mapper.isFeeAccount(feeAccount)) throw new IllegalStateException("활성 FEE 계정 설정이 필요합니다.");
+    UUID feeAccount = configuredFeeAccount();
 
-    // 3. 현재 DB 주문에서 변경 계획을 계산합니다. 아직 잔고를 움직이지 않습니다.
-    List<TradingRows.ActiveOrder> existing = mapper.findActiveOrders(market.marketId());
-    List<LimitOrder> activeOrders = new ArrayList<>();
+    // 3. 엔진 실행 시 메모리 가격 인덱스로 계산하고, 바뀔 주문만 DB에서 잠급니다.
+    List<TradingRows.ActiveOrder> existing;
+    MatchPlan plan;
+    if (books == null) {
+      // 엔진이 꺼져 있을 때만 사용하는 DB 기반 검증 경로입니다.
+      existing = mapper.findActiveOrders(market.marketId());
+      List<LimitOrder> activeOrders = new ArrayList<>();
+      for (TradingRows.ActiveOrder row : existing) activeOrders.add(row.order());
+      plan = matching.plan(incoming, new OrderBookSnapshot(rules, activeOrders));
+    } else {
+      IndexedOrderBook book = books.get(market.marketId());
+      if (book == null || !book.rules().equals(rules)) {
+        throw new IllegalStateException("시장 추가 또는 규칙 변경 후 엔진 재복구가 필요합니다.");
+      }
+      plan = matching.plan(incoming, book);
+      existing = loadMatchedOrders(plan);
+      for (TradingRows.ActiveOrder row : existing) verifySameOrder(book.get(row.id()), row.order());
+    }
     Map<UUID, LimitOrder> orders = new HashMap<>();
     Map<UUID, BigDecimal> held = new HashMap<>();
     for (TradingRows.ActiveOrder row : existing) {
-      LimitOrder order = row.order();
-      String expectedAsset = order.side() == Side.BUY ? market.quoteAsset() : market.baseAsset();
-      BigDecimal expected = reservation(order, order.remainingQuantity(), rules);
-      if (!row.reservedAsset().equals(expectedAsset)
-          || row.reservedAmount().compareTo(expected) != 0) {
-        throw new IllegalStateException("기존 주문의 예약 정보가 계산값과 다릅니다.");
-      }
-      activeOrders.add(order);
-      orders.put(order.id(), order);
-      held.put(order.id(), row.reservedAmount());
+      verifyReservation(row, market, rules);
+      orders.put(row.id(), row.order());
+      held.put(row.id(), row.reservedAmount());
     }
-    MatchPlan plan = matching.plan(incoming, new OrderBookSnapshot(rules, activeOrders));
     orders.put(incoming.id(), incoming);
     held.put(incoming.id(), initialReservation);
 
@@ -264,10 +328,10 @@ public class OrderTransactionService {
             command.executionUuid());
     // 7. 재요청 응답과 알림 대기를 저장합니다. 이 메서드 바깥에서 커밋됩니다.
     saveResult(command, outcome);
-    return outcome;
+    return new CommittedOrder(outcome, incoming, plan, command.sequence());
   }
 
-  private OrderOutcome reject(TradingRows.Command command, String code) {
+  private CommittedOrder reject(TradingRows.Command command, String code) {
     mapper.insertCommand(command, code, false);
     OrderOutcome result =
         new OrderOutcome(
@@ -281,7 +345,7 @@ public class OrderTransactionService {
             command.rootUuid(),
             command.executionUuid());
     saveResult(command, result);
-    return result;
+    return new CommittedOrder(result, null, null, command.sequence());
   }
 
   private void saveResult(TradingRows.Command command, OrderOutcome result) {
@@ -294,6 +358,52 @@ public class OrderTransactionService {
     mapper.insertOutboxPayload(outboxId, body);
     if (mapper.advanceEngine(command.sequence()) != 1)
       throw new IllegalStateException("엔진 순번 저장 실패");
+  }
+
+  private UUID configuredFeeAccount() {
+    if (feeAccountSetting.isBlank())
+      throw new IllegalStateException("titan.trading.fee-account-id 설정이 필요합니다.");
+    UUID feeAccount = UUID.fromString(feeAccountSetting);
+    if (!mapper.isFeeAccount(feeAccount)) throw new IllegalStateException("활성 FEE 계정 설정이 필요합니다.");
+    return feeAccount;
+  }
+
+  private List<TradingRows.ActiveOrder> loadMatchedOrders(MatchPlan plan) {
+    List<UUID> ids = new ArrayList<>();
+    for (MatchPlan.OrderResult result : plan.makerOrders()) ids.add(result.orderId());
+    List<TradingRows.ActiveOrder> rows = new ArrayList<>();
+    // SQL 파라미터 수가 주문 수에 따라 무한히 커지지 않도록 묶어서 읽습니다.
+    for (int start = 0; start < ids.size(); start += 500) {
+      rows.addAll(
+          mapper.findActiveOrdersByIds(ids.subList(start, Math.min(start + 500, ids.size()))));
+    }
+    if (rows.size() != ids.size()) throw new IllegalStateException("체결 대상 DB 주문이 누락되었습니다.");
+    return rows;
+  }
+
+  private void verifySameOrder(LimitOrder memory, LimitOrder database) {
+    if (memory == null
+        || !memory.accountId().equals(database.accountId())
+        || !memory.marketId().equals(database.marketId())
+        || memory.ruleVersion() != database.ruleVersion()
+        || memory.side() != database.side()
+        || memory.prioritySequence() != database.prioritySequence()
+        || memory.price().compareTo(database.price()) != 0
+        || memory.originalQuantity().compareTo(database.originalQuantity()) != 0
+        || memory.remainingQuantity().compareTo(database.remainingQuantity()) != 0) {
+      throw new IllegalStateException("메모리와 DB 주문이 일치하지 않습니다.");
+    }
+  }
+
+  private void verifyReservation(
+      TradingRows.ActiveOrder row, TradingRows.Market market, MarketRules rules) {
+    LimitOrder order = row.order();
+    String expectedAsset = order.side() == Side.BUY ? market.quoteAsset() : market.baseAsset();
+    if (!row.reservedAsset().equals(expectedAsset)
+        || row.reservedAmount().compareTo(reservation(order, order.remainingQuantity(), rules))
+            != 0) {
+      throw new IllegalStateException("기존 주문의 예약 정보가 계산값과 다릅니다.");
+    }
   }
 
   private BigDecimal reservation(LimitOrder order, BigDecimal remaining, MarketRules rules) {
