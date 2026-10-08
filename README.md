@@ -8,9 +8,10 @@
 - PostgreSQL 26개 테이블 스키마와 Flyway 자동 마이그레이션.
 - `GET /v1/markets`: 명시적인 Mapper XML과 커서 페이징.
 - 순수 Java 지정가 체결 계산: 가격·접수 우선, 부분 체결, 자기 체결 방지, 수수료.
+- 내부 주문 트랜잭션: 잔고 예약·체결 정산·원장·결과·Outbox를 함께 저장.
 - HTTP UUID/MDC, 자식 작업 추적, ECS JSON 로그와 UUID별 증가 순번.
 - 공개 시장 조회와 기본 상태 확인 외 경로는 차단합니다. 로그인은 아직 없습니다.
-- 주문 API·거래 큐·잔고 예약·DB 정산, Outbox 실행기, 관리자 화면, 외부 HTTP 연동 및 Elastic 수집은 다음 단계입니다.
+- 주문 API·거래 큐·메모리 주문장, Outbox 실행기, 관리자 화면, 외부 HTTP 연동 및 Elastic 수집은 다음 단계입니다.
 
 ## 빠른 실행
 
@@ -69,3 +70,5 @@ read_queries.sql의 `:변수`는 설명용이며 실제 Mapper에서는 `#{변�
 검증 → 계산 → 저장 → 주문장 반영 순서를 명시합니다. MyBatis XML, TransactionTemplate, RestClient, 작업별 UUID/MDC를 사용합니다. 의존성 버전과 운영 구성은 구현 시 검증합니다. 비밀값과 기존 프로젝트의 사적 자료는 커밋하지 않습니다.
 
 체결 계산은 [코드 읽기와 예제](https://github.com/kornpro/titan-exchange-docs/blob/main/development/matching-guide.md)를 참고합니다.
+
+정산 저장 흐름은 [잔고·원장·DB 연결 설명](https://github.com/kornpro/titan-exchange-docs/blob/main/development/settlement-guide.md)을 참고합니다. 현재 내부 서비스는 DB 행 잠금으로 직렬화하며 거래 API에는 연결하지 않았습니다.

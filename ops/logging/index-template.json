@@ -1,14 +1,44 @@
 {
-  "index_patterns": ["titan-exchange-logs-*"],
+  "index_patterns": [
+    "titan-exchange-logs-*"
+  ],
   "template": {
     "mappings": {
       "properties": {
-        "@timestamp": {"type": "date"},
-        "uuid": {"type": "keyword"},
-        "root_uuid": {"type": "keyword"},
-        "parent_uuid": {"type": "keyword"},
-        "sequence": {"type": "long", "coerce": true},
-        "X-Header-Token": {"type": "keyword"}
+        "@timestamp": {
+          "type": "date"
+        },
+        "uuid": {
+          "type": "keyword"
+        },
+        "root_uuid": {
+          "type": "keyword"
+        },
+        "parent_uuid": {
+          "type": "keyword"
+        },
+        "sequence": {
+          "type": "long",
+          "coerce": true
+        },
+        "X-Header-Token": {
+          "type": "keyword"
+        },
+        "command": {
+          "properties": {
+            "sequence": {
+              "type": "long",
+              "coerce": true
+            }
+          }
+        },
+        "transaction": {
+          "properties": {
+            "id": {
+              "type": "keyword"
+            }
+          }
+        }
       }
     }
   }

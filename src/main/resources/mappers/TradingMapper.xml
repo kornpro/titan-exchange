@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.trading.TradingMapper">
+  <resultMap id="Customer" type="com.titanexchange.trading.TradingRows$Customer">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="status" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+  <resultMap id="SavedCommand" type="com.titanexchange.trading.TradingRows$SavedCommand">
+    <constructor>
+      <arg column="payload_hash" javaType="java.lang.String"/>
+      <arg column="response_body" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+  <resultMap id="Market" type="com.titanexchange.trading.TradingRows$Market">
+    <constructor>
+      <arg column="market_id" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="base_asset" javaType="java.lang.String"/>
+      <arg column="quote_asset" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="base_enabled" javaType="_boolean"/>
+      <arg column="quote_enabled" javaType="_boolean"/>
+      <arg column="version" javaType="_int"/>
+      <arg column="base_decimal_places" javaType="_int"/>
+      <arg column="quote_decimal_places" javaType="_int"/>
+      <arg column="price_tick" javaType="java.math.BigDecimal"/>
+      <arg column="quantity_step" javaType="java.math.BigDecimal"/>
+      <arg column="min_order_amount" javaType="java.math.BigDecimal"/>
+      <arg column="max_order_amount" javaType="java.math.BigDecimal"/>
+      <arg column="max_order_quantity" javaType="java.math.BigDecimal"/>
+      <arg column="fee_rate" javaType="java.math.BigDecimal"/>
+    </constructor>
+  </resultMap>
+  <resultMap id="ActiveOrder" type="com.titanexchange.trading.TradingRows$ActiveOrder">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="account_id" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="market_id" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="rule_version" javaType="_int"/>
+      <arg column="side" javaType="com.titanexchange.matching.Side"/>
+      <arg column="price" javaType="java.math.BigDecimal"/>
+      <arg column="original_quantity" javaType="java.math.BigDecimal"/>
+      <arg column="remaining_quantity" javaType="java.math.BigDecimal"/>
+      <arg column="priority_sequence" javaType="_long"/>
+      <arg column="reserved_asset" javaType="java.lang.String"/>
+      <arg column="reserved_amount" javaType="java.math.BigDecimal"/>
+    </constructor>
+  </resultMap>
+  <select id="lockEngine" resultType="long">
+    SELECT last_command_sequence FROM exchange.engine_state WHERE id = 1 FOR UPDATE
+  </select>
+  <update id="advanceEngine">
+    UPDATE exchange.engine_state SET last_command_sequence = #{sequence}, updated_at = CURRENT_TIMESTAMP WHERE id = 1
+  </update>
+  <select id="findCustomer" resultMap="Customer">
+    SELECT a.id, a.status FROM exchange.accounts a JOIN exchange.principals p ON p.id = a.principal_id
+    WHERE p.id = #{actorId} AND p.kind = 'CUSTOMER' AND p.enabled = TRUE AND a.kind = 'CUSTOMER'
+    FOR SHARE OF a, p
+  </select>
+  <select id="findCommand" resultMap="SavedCommand">
+    SELECT c.payload_hash, r.response_body::text AS response_body
+    FROM exchange.commands c JOIN exchange.command_results r ON r.command_id = c.id
+    WHERE c.actor_id = #{actorId} AND c.request_id = #{requestId}
+  </select>
+  <select id="findMarket" resultMap="Market">
+    SELECT m.id AS market_id, m.base_asset, m.quote_asset, m.status,
+      b.enabled AS base_enabled, q.enabled AS quote_enabled, r.version,
+      b.decimal_places AS base_decimal_places, q.decimal_places AS quote_decimal_places,
+      r.price_tick, r.quantity_step, r.min_order_amount, r.max_order_amount, r.max_order_quantity, r.fee_rate
+    FROM exchange.markets m
+    JOIN exchange.market_rules r ON r.market_id = m.id AND r.version = m.current_rule_version
+    JOIN exchange.assets b ON b.code = m.base_asset JOIN exchange.assets q ON q.code = m.quote_asset
+    WHERE m.id = #{marketId} FOR SHARE OF m, r, b, q
+  </select>
+  <select id="findActiveOrders" resultMap="ActiveOrder">
+    SELECT id, account_id, market_id, market_rule_version AS rule_version, side,
+      limit_price AS price, original_quantity, remaining_quantity, priority_sequence, reserved_asset, reserved_amount
+    FROM exchange.orders WHERE market_id = #{marketId} AND status IN ('OPEN', 'PARTIALLY_FILLED')
+    ORDER BY priority_sequence FOR UPDATE
+  </select>
+  <select id="isFeeAccount" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM exchange.accounts WHERE id = #{accountId} AND kind = 'FEE' AND status = 'ACTIVE')
+  </select>
+  <select id="available" resultType="java.math.BigDecimal">
+    SELECT available FROM exchange.balances WHERE account_id = #{accountId} AND asset_code = #{asset} FOR UPDATE
+  </select>
+  <insert id="insertCommand">
+    INSERT INTO exchange.commands(id,actor_id,request_id,command_type,payload_hash,command_sequence,status,
+      result_code,result_http_status,root_uuid,execution_uuid,parent_uuid,received_at,recorded_at)
+    VALUES (#{command.id},#{command.actorId},#{command.requestId},'PLACE_ORDER',#{command.payloadHash},#{command.sequence},
+      CASE WHEN #{succeeded} THEN 'SUCCEEDED' ELSE 'REJECTED' END,#{code},
+      CASE WHEN #{succeeded} THEN 200 ELSE 422 END,#{command.rootUuid},#{command.executionUuid},
+      #{command.parentUuid,jdbcType=OTHER},#{command.receivedAt},#{command.recordedAt})
+  </insert>
+  <insert id="insertResult">
+    INSERT INTO exchange.command_results(command_id,response_body) VALUES(#{commandId},CAST(#{body} AS jsonb))
+  </insert>
+  <insert id="insertOrder">
+    INSERT INTO exchange.orders(id,account_id,market_id,market_rule_version,created_command_id,last_command_id,
+      side,limit_price,original_quantity,filled_quantity,canceled_quantity,remaining_quantity,
+      reserved_asset,reserved_amount,priority_sequence,status,created_at,updated_at)
+    VALUES (#{order.id},#{order.accountId},#{order.marketId},#{order.ruleVersion},#{command.id},#{command.id},
+      #{order.side},#{order.price},#{order.originalQuantity},0,0,#{order.remainingQuantity},
+      #{asset},#{reserved},#{order.prioritySequence},'OPEN',#{command.recordedAt},#{command.recordedAt})
+  </insert>
+  <update id="updateOrder">
+    UPDATE exchange.orders SET filled_quantity = #{result.filledQuantity}, canceled_quantity = #{result.canceledQuantity},
+      remaining_quantity = #{result.remainingQuantity}, reserved_amount = #{reserved}, status = #{result.status},
+      last_command_id = #{command.id}, updated_at = #{command.recordedAt} WHERE id = #{result.orderId}
+  </update>
+  <insert id="insertTrade">
+    INSERT INTO exchange.trades(recorded_at,id,command_id,match_index,market_id,buyer_order_id,seller_order_id,
+      maker_side,price,quantity,quote_amount,buyer_fee,seller_fee)
+    VALUES(#{command.recordedAt},#{tradeId},#{command.id},#{trade.matchIndex},#{marketId},#{trade.buyerOrderId},
+      #{trade.sellerOrderId},#{trade.makerSide},#{trade.price},#{trade.quantity},#{trade.quoteAmount},#{trade.buyerFee},#{trade.sellerFee})
+  </insert>
+  <insert id="insertAccountTrades">
+    INSERT INTO exchange.account_trades(recorded_at,trade_id,account_id,side)
+    VALUES (#{command.recordedAt},#{tradeId},#{buyer},'BUY'), (#{command.recordedAt},#{tradeId},#{seller},'SELL')
+  </insert>
+  <insert id="ensureBalance">
+    INSERT INTO exchange.balances(account_id,account_kind,asset_code)
+    SELECT id,kind,#{asset} FROM exchange.accounts WHERE id = #{accountId}
+    ON CONFLICT (account_id,asset_code) DO NOTHING
+  </insert>
+  <update id="moveBalance">
+    UPDATE exchange.balances SET available = available + #{available}, reserved = reserved + #{reserved},
+      updated_at = #{command.recordedAt}
+    WHERE account_id = #{accountId} AND asset_code = #{asset}
+      AND available + #{available} &gt;= 0 AND reserved + #{reserved} &gt;= 0
+  </update>
+  <insert id="insertLedgerTransaction">
+    INSERT INTO exchange.ledger_transactions(recorded_at,id,command_id,operation_index,trade_id,order_id,type)
+    VALUES (#{command.recordedAt},#{id},#{command.id},#{index},#{tradeId,jdbcType=OTHER},#{orderId,jdbcType=OTHER},#{type})
+  </insert>
+  <insert id="insertLedgerEntry">
+    INSERT INTO exchange.ledger_entries(recorded_at,id,ledger_transaction_id,entry_index,account_id,asset_code,bucket,amount)
+    VALUES (#{command.recordedAt},#{id},#{transactionId},#{index},#{entry.accountId},#{entry.asset},#{entry.bucket},#{entry.amount})
+  </insert>
+  <insert id="insertEvent">
+    INSERT INTO exchange.transaction_events(recorded_at,id,command_id,transaction_sequence,event_type,root_uuid,uuid,parent_uuid,details)
+    VALUES (#{command.recordedAt},#{id},#{command.id},1,'ORDER_RESULT',#{command.rootUuid},#{command.executionUuid},
+      #{command.parentUuid,jdbcType=OTHER},CAST(#{body} AS jsonb))
+  </insert>
+  <insert id="insertOutbox">
+    INSERT INTO exchange.outbox(id,event_recorded_at,event_id,destination,delivery_key,root_uuid,parent_uuid,status,next_attempt_at)
+    VALUES(#{id},#{command.recordedAt},#{eventId},'ORDER_RESULT',#{id},#{command.rootUuid},#{command.executionUuid},'PENDING',#{command.recordedAt})
+  </insert>
+  <insert id="insertOutboxPayload">
+    INSERT INTO exchange.outbox_payloads(outbox_id,body) VALUES(#{id},CAST(#{body} AS jsonb))
+  </insert>
+</mapper>

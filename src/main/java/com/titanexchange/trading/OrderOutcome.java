@@ -1,0 +1,15 @@
+package com.titanexchange.trading;
+
+import java.util.UUID;
+
+/** 재요청에 그대로 반환할 처리 당시 결과입니다. 금액·수량은 문자열로 보존합니다. */
+public record OrderOutcome(
+    UUID commandId,
+    String code,
+    UUID orderId,
+    String status,
+    String filledQuantity,
+    String canceledQuantity,
+    String remainingQuantity,
+    UUID rootUuid,
+    UUID uuid) {}
