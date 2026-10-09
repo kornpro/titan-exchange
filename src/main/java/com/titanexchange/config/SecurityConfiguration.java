@@ -1,32 +1,51 @@
 package com.titanexchange.config;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 public class SecurityConfiguration {
   @Bean
   org.springframework.security.core.userdetails.UserDetailsService userDetailsService() {
-    // 아직 로그인 기능이 없으므로 기본 사용자나 임시 비밀번호도 만들지 않습니다.
     return username -> {
       throw new org.springframework.security.core.userdetails.UsernameNotFoundException(
-          "Authentication not configured");
+          "Password login is not configured");
     };
   }
 
   @Bean
-  SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-    // 고객·관리자 인증 구현 전에는 공개 조회 외 모든 요청을 차단합니다.
+  SecurityFilterChain securityFilterChain(
+      HttpSecurity http,
+      @Value("${titan.security.enabled:false}") boolean enabled,
+      ObjectProvider<JwtDecoder> decoders)
+      throws Exception {
+    http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+    http.requestCache(cache -> cache.disable());
     http.authorizeHttpRequests(
-        authorize ->
+        authorize -> {
+          authorize.requestMatchers(HttpMethod.GET, "/v1/markets", "/actuator/health").permitAll();
+          if (enabled) {
             authorize
-                .requestMatchers(HttpMethod.GET, "/v1/markets", "/actuator/health")
-                .permitAll()
-                .anyRequest()
-                .denyAll());
+                .requestMatchers(HttpMethod.POST, "/v1/orders", "/v1/orders/*/cancel")
+                .hasAuthority("SCOPE_orders:write");
+            authorize
+                .requestMatchers(HttpMethod.GET, "/v1/orders/*", "/v1/commands/by-request-id/*")
+                .hasAuthority("SCOPE_orders:read");
+          }
+          authorize.anyRequest().denyAll();
+        });
+    if (enabled) {
+      // 고객 API는 Authorization Bearer만 사용합니다. 쿠키·세션 로그인은 없습니다.
+      http.csrf(csrf -> csrf.ignoringRequestMatchers("/v1/**"));
+      http.oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.decoder(decoders.getObject())));
+    }
     return http.build();
   }
 }

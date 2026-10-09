@@ -5,14 +5,10 @@ import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.UUID;
 
-/** actorId는 향후 인증 어댑터가 정합니다. HTTP 본문에서 신뢰하지 않습니다. */
+/** actorId는 인증 어댑터가 정합니다. HTTP 본문에서 신뢰하지 않습니다. */
 public record PlaceOrder(
-    UUID actorId,
-    String requestId,
-    UUID marketId,
-    Side side,
-    BigDecimal price,
-    BigDecimal quantity) {
+    UUID actorId, String requestId, UUID marketId, Side side, BigDecimal price, BigDecimal quantity)
+    implements TradingRequest {
   public PlaceOrder {
     Objects.requireNonNull(actorId);
     Objects.requireNonNull(marketId);

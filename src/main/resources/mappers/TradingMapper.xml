@@ -54,6 +54,22 @@
       <arg column="last_command_sequence" javaType="_long"/>
     </constructor>
   </resultMap>
+  <resultMap id="CancelTarget" type="com.titanexchange.trading.TradingRows$CancelTarget">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="market_id" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="status" javaType="string"/>
+      <arg column="filled_quantity" javaType="java.math.BigDecimal"/>
+      <arg column="canceled_quantity" javaType="java.math.BigDecimal"/>
+      <arg column="remaining_quantity" javaType="java.math.BigDecimal"/>
+      <arg column="reserved_asset" javaType="string"/>
+      <arg column="reserved_amount" javaType="java.math.BigDecimal"/>
+    </constructor>
+  </resultMap>
+  <select id="findCancelTarget" resultMap="CancelTarget">
+    SELECT id,market_id,status,filled_quantity,canceled_quantity,remaining_quantity,reserved_asset,reserved_amount
+    FROM exchange.orders WHERE id=#{orderId} AND account_id=#{accountId} FOR UPDATE
+  </select>
   <select id="lockEngine" resultMap="engineState">
     SELECT epoch, owner_uuid, last_command_sequence FROM exchange.engine_state WHERE id = 1 FOR UPDATE
   </select>
@@ -116,9 +132,9 @@
   <insert id="insertCommand">
     INSERT INTO exchange.commands(id,actor_id,request_id,command_type,payload_hash,command_sequence,status,
       result_code,result_http_status,root_uuid,execution_uuid,parent_uuid,received_at,recorded_at)
-    VALUES (#{command.id},#{command.actorId},#{command.requestId},'PLACE_ORDER',#{command.payloadHash},#{command.sequence},
+    VALUES (#{command.id},#{command.actorId},#{command.requestId},#{command.type},#{command.payloadHash},#{command.sequence},
       CASE WHEN #{succeeded} THEN 'SUCCEEDED' ELSE 'REJECTED' END,#{code},
-      CASE WHEN #{succeeded} THEN 200 ELSE 422 END,#{command.rootUuid},#{command.executionUuid},
+      CASE WHEN #{succeeded} THEN 200 WHEN #{code} = 'ORDER_NOT_FOUND' THEN 404 ELSE 422 END,#{command.rootUuid},#{command.executionUuid},
       #{command.parentUuid,jdbcType=OTHER},#{command.receivedAt},#{command.recordedAt})
   </insert>
   <insert id="insertResult">

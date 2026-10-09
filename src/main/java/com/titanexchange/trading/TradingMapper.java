@@ -17,6 +17,9 @@ public interface TradingMapper {
 
   boolean hasReservationMismatch();
 
+  TradingRows.CancelTarget findCancelTarget(
+      @Param("orderId") UUID orderId, @Param("accountId") UUID accountId);
+
   int advanceEngine(@Param("sequence") long sequence);
 
   TradingRows.Customer findCustomer(@Param("actorId") UUID actorId);

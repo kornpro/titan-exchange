@@ -3,6 +3,7 @@ package com.titanexchange.trading;
 import com.titanexchange.logging.MdcScope;
 import com.titanexchange.logging.TraceContext;
 import com.titanexchange.matching.IndexedOrderBook;
+import com.titanexchange.matching.LimitOrder;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -27,7 +28,7 @@ public class TradingEngine implements SmartLifecycle {
   }
 
   private record Pending(
-      PlaceOrder request, TraceContext trace, Instant receivedAt, OrderTicket ticket) {}
+      TradingRequest request, TraceContext trace, Instant receivedAt, OrderTicket ticket) {}
 
   private static final Logger log = LoggerFactory.getLogger(TradingEngine.class);
   private final Object gate = new Object();
@@ -91,7 +92,7 @@ public class TradingEngine implements SmartLifecycle {
     }
   }
 
-  public OrderTicket submit(PlaceOrder request) {
+  public OrderTicket submit(TradingRequest request) {
     java.util.Objects.requireNonNull(request);
     TraceContext parent = MdcScope.current();
     TraceContext trace = parent == null ? TraceContext.root() : parent.child();
@@ -128,19 +129,31 @@ public class TradingEngine implements SmartLifecycle {
           try {
             log.info("ORDER_EXECUTION_STARTED");
             lease.verifyConnection();
-            CommittedOrder committed =
-                service.placeOnEngine(
-                    pending.request(),
-                    pending.trace(),
-                    pending.receivedAt(),
-                    lease.token(),
-                    books,
-                    sequence);
+            CommittedOrder committed;
+            if (pending.request() instanceof PlaceOrder place) {
+              committed =
+                  service.placeOnEngine(
+                      place, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
+            } else {
+              CancelOrder cancel = (CancelOrder) pending.request();
+              committed =
+                  service.cancelOnEngine(
+                      cancel,
+                      pending.trace(),
+                      pending.receivedAt(),
+                      lease.token(),
+                      books,
+                      sequence);
+            }
             // 반환됐다는 것은 DB 커밋 성공입니다. 그 이후에만 메모리를 갱신합니다.
             if (committed.plan() != null) {
               books
                   .get(committed.incoming().marketId())
                   .apply(committed.incoming(), committed.plan());
+            }
+            if (committed.canceledOrder() != null) {
+              LimitOrder canceled = committed.canceledOrder();
+              books.get(canceled.marketId()).cancel(canceled, committed.sequence());
             }
             sequence = committed.sequence();
             log.info("ORDER_RESULT_AVAILABLE command_id={}", committed.outcome().commandId());
@@ -195,7 +208,7 @@ public class TradingEngine implements SmartLifecycle {
   private void reject(OrderTicket ticket, TraceContext trace, String code) {
     try (MdcScope ignored = MdcScope.open(trace)) {
       log.info("ORDER_QUEUE_REJECTED code={}", code);
-      ticket.fail(new IllegalStateException(code));
+      ticket.fail(new TradingUnavailableException(code));
     }
   }
 

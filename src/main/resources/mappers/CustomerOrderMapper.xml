@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.api.CustomerOrderMapper">
+  <select id="findActor" resultType="string">
+    SELECT p.id::text FROM exchange.principals p JOIN exchange.accounts a ON a.principal_id=p.id
+    WHERE p.issuer=#{issuer} AND p.subject=#{subject} AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER'
+  </select>
+  <select id="findMarketId" resultType="string">
+    SELECT id::text FROM exchange.markets WHERE symbol=#{symbol}
+  </select>
+  <resultMap id="detail" type="com.titanexchange.api.OrderDetail">
+    <constructor>
+      <arg column="order_id" javaType="string"/>
+      <arg column="market" javaType="string"/>
+      <arg column="side" javaType="string"/>
+      <arg column="price" javaType="string"/>
+      <arg column="original_quantity" javaType="string"/>
+      <arg column="filled_quantity" javaType="string"/>
+      <arg column="canceled_quantity" javaType="string"/>
+      <arg column="remaining_quantity" javaType="string"/>
+      <arg column="status" javaType="string"/>
+      <arg column="created_at" javaType="java.time.Instant"/>
+      <arg column="updated_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+  <select id="findOrder" resultMap="detail">
+    SELECT o.id::text AS order_id,m.symbol AS market,o.side,o.limit_price::text AS price,
+      o.original_quantity::text,o.filled_quantity::text,o.canceled_quantity::text,o.remaining_quantity::text,
+      o.status,o.created_at,o.updated_at
+    FROM exchange.orders o JOIN exchange.accounts a ON a.id=o.account_id JOIN exchange.markets m ON m.id=o.market_id
+    JOIN exchange.principals p ON p.id=a.principal_id
+    WHERE o.id=#{orderId} AND p.id=#{actorId} AND p.enabled AND p.kind='CUSTOMER'
+  </select>
+  <select id="findResult" resultType="string">
+    SELECT r.response_body::text FROM exchange.commands c JOIN exchange.command_results r ON r.command_id=c.id
+    JOIN exchange.principals p ON p.id=c.actor_id
+    WHERE c.actor_id=#{actorId} AND c.request_id=#{requestId} AND p.enabled AND p.kind='CUSTOMER'
+  </select>
+</mapper>

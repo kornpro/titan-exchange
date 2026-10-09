@@ -41,7 +41,13 @@ logging:
       console: ecs
 
 titan:
+  security:
+    enabled: ${CUSTOMER_API_ENABLED:false}
+    issuer: ${JWT_ISSUER:}
+    jwk-set-uri: ${JWT_JWK_SET_URI:}
+    audience: ${JWT_AUDIENCE:}
   trading:
     engine-enabled: ${TRADING_ENGINE_ENABLED:false}
     queue-capacity: ${TRADING_QUEUE_CAPACITY:1000}
     fee-account-id: ${TITAN_TRADING_FEE_ACCOUNT_ID:}
+    response-wait-millis: ${TRADING_RESPONSE_WAIT_MILLIS:2000}

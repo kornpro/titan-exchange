@@ -99,6 +99,14 @@ public final class IndexedOrderBook implements OrderBookView {
     latestSequence = Math.max(latestSequence, incoming.prioritySequence());
   }
 
+  /** 취소 DB 커밋이 끝난 뒤에만 호출합니다. */
+  public void cancel(LimitOrder expected, long commandSequence) {
+    if (commandSequence <= latestSequence || !expected.equals(orders.get(expected.id())))
+      throw new IllegalStateException("취소 대상 메모리 주문 또는 순번이 다릅니다.");
+    remove(expected);
+    latestSequence = commandSequence;
+  }
+
   private void remove(LimitOrder order) {
     var prices = order.side() == Side.BUY ? buys : sells;
     var level = prices.get(order.price());

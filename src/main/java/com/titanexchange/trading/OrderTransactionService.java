@@ -112,6 +112,127 @@ public class OrderTransactionService {
         status -> execute(request, trace, receivedAt, token, books, expectedSequence));
   }
 
+  CommittedOrder cancelOnEngine(
+      CancelOrder request,
+      TraceContext trace,
+      Instant receivedAt,
+      EngineToken token,
+      Map<UUID, IndexedOrderBook> books,
+      long expectedSequence) {
+    return transaction.execute(
+        status -> cancel(request, trace, receivedAt, token, books, expectedSequence));
+  }
+
+  private CommittedOrder cancel(
+      CancelOrder request,
+      TraceContext trace,
+      Instant receivedAt,
+      EngineToken token,
+      Map<UUID, IndexedOrderBook> books,
+      long expectedSequence) {
+    // 1. 신규 주문과 같은 소유권·순번·중복 키 규칙을 적용합니다.
+    TradingRows.EngineState state = mapper.lockEngine();
+    verifyOwnership(state, token);
+    if (state.sequence() != expectedSequence)
+      throw new IllegalStateException("ENGINE_SEQUENCE_MISMATCH");
+    TradingRows.Customer customer = mapper.findCustomer(request.actorId());
+    if (customer == null) throw new OrderRequestException("활성 고객 인증 주체가 아닙니다.");
+    String payloadHash = digest("CANCEL_ORDER|v1|" + request.orderId());
+    TradingRows.SavedCommand saved = mapper.findCommand(request.actorId(), request.requestId());
+    if (saved != null) {
+      if (!saved.payloadHash().equals(payloadHash))
+        throw new OrderRequestException("IDEMPOTENCY_KEY_CONFLICT");
+      log.info("ORDER_REPLAYED");
+      return new CommittedOrder(
+          json.readValue(saved.responseBody(), OrderOutcome.class), null, null, state.sequence());
+    }
+    TradingRows.Command command =
+        new TradingRows.Command(
+            UUID.randomUUID(),
+            request.actorId(),
+            request.requestId(),
+            payloadHash,
+            Math.addExact(state.sequence(), 1),
+            UUID.fromString(trace.rootUuid()),
+            UUID.fromString(trace.uuid()),
+            trace.parentUuid() == null ? null : UUID.fromString(trace.parentUuid()),
+            receivedAt,
+            Instant.now().truncatedTo(ChronoUnit.MICROS),
+            "CANCEL_ORDER");
+    org.slf4j.MDC.put("transaction.id", command.id().toString());
+    org.slf4j.MDC.put("command.sequence", Long.toString(command.sequence()));
+
+    // 2. 본인 주문만 잠급니다. 다른 고객의 주문 존재 여부를 노출하지 않습니다.
+    TradingRows.CancelTarget target = mapper.findCancelTarget(request.orderId(), customer.id());
+    if (target == null) return reject(command, "ORDER_NOT_FOUND");
+    boolean active = target.status().equals("OPEN") || target.status().equals("PARTIALLY_FILLED");
+    LimitOrder memory = null;
+    BigDecimal canceled = target.canceledQuantity();
+    String resultStatus = target.status();
+    String code = "ORDER_ALREADY_CLOSED";
+    if (active) {
+      // 3. 거래 정지 상태여도 취소는 허용합니다. 현재 시장 규칙을 변경하거나 재계산하지 않습니다.
+      IndexedOrderBook book = books.get(target.marketId());
+      if (book == null) throw new IllegalStateException("취소 시장이 메모리에 없습니다.");
+      memory = book.get(target.id());
+      var rows = mapper.findActiveOrdersByIds(List.of(target.id()));
+      if (rows.size() != 1) throw new IllegalStateException("취소 대상 DB 주문 누락");
+      verifySameOrder(memory, rows.getFirst().order());
+      if (target
+              .reservedAmount()
+              .compareTo(reservation(memory, memory.remainingQuantity(), book.rules()))
+          != 0) throw new IllegalStateException("취소 예약 금액 불일치");
+      canceled = canceled.add(target.remainingQuantity());
+      resultStatus = "CANCELED";
+      code = "ORDER_CANCELED";
+    }
+    mapper.insertCommand(command, code, true);
+    if (active) {
+      // 4. 남은 예약을 전부 해제하고 주문 상태를 같은 트랜잭션에 저장합니다.
+      ledger.post(
+          command,
+          1,
+          "ORDER_CANCEL_RELEASE",
+          target.id(),
+          null,
+          List.of(
+              entry(
+                  customer.id(),
+                  target.reservedAsset(),
+                  LedgerWriter.Bucket.RESERVED,
+                  target.reservedAmount().negate()),
+              entry(
+                  customer.id(),
+                  target.reservedAsset(),
+                  LedgerWriter.Bucket.AVAILABLE,
+                  target.reservedAmount())));
+      MatchPlan.OrderResult result =
+          new MatchPlan.OrderResult(
+              target.id(),
+              target.filledQuantity(),
+              canceled,
+              BigDecimal.ZERO,
+              OrderStatus.CANCELED);
+      if (mapper.updateOrder(command, result, BigDecimal.ZERO) != 1)
+        throw new IllegalStateException("취소 저장 실패");
+    }
+    OrderOutcome outcome =
+        new OrderOutcome(
+            command.id(),
+            code,
+            target.id(),
+            resultStatus,
+            target.filledQuantity().toPlainString(),
+            canceled.toPlainString(),
+            "0",
+            command.rootUuid(),
+            command.executionUuid());
+    log.info("ORDER_CANCEL_STAGED order_id={} code={}", target.id(), code);
+    saveResult(command, outcome);
+    // 5. 여기서는 메모리를 변경하지 않습니다. 실제 커밋 후 거래 스레드가 제거합니다.
+    return new CommittedOrder(outcome, null, null, command.sequence(), memory);
+  }
+
   private void verifyOwnership(TradingRows.EngineState state, EngineToken token) {
     if (token == null) {
       if (state.owner() != null) throw new IllegalStateException("ENGINE_OWNED: 거래 큐를 통해 접수하세요.");
@@ -435,6 +556,10 @@ public class OrderTransactionService {
             + request.price().stripTrailingZeros().toPlainString()
             + "|"
             + request.quantity().stripTrailingZeros().toPlainString();
+    return digest(payload);
+  }
+
+  private String digest(String payload) {
     try {
       return HexFormat.of()
           .formatHex(

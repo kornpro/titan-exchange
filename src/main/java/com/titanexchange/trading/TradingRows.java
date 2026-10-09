@@ -82,5 +82,41 @@ public final class TradingRows {
       UUID executionUuid,
       UUID parentUuid,
       Instant receivedAt,
-      Instant recordedAt) {}
+      Instant recordedAt,
+      String type) {
+    public Command(
+        UUID id,
+        UUID actorId,
+        String requestId,
+        String payloadHash,
+        long sequence,
+        UUID rootUuid,
+        UUID executionUuid,
+        UUID parentUuid,
+        Instant receivedAt,
+        Instant recordedAt) {
+      this(
+          id,
+          actorId,
+          requestId,
+          payloadHash,
+          sequence,
+          rootUuid,
+          executionUuid,
+          parentUuid,
+          receivedAt,
+          recordedAt,
+          "PLACE_ORDER");
+    }
+  }
+
+  public record CancelTarget(
+      UUID id,
+      UUID marketId,
+      String status,
+      BigDecimal filledQuantity,
+      BigDecimal canceledQuantity,
+      BigDecimal remainingQuantity,
+      String reservedAsset,
+      BigDecimal reservedAmount) {}
 }

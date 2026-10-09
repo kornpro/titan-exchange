@@ -12,6 +12,7 @@ dependencies {
     implementation platform('org.springframework.boot:spring-boot-dependencies:4.1.1')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
