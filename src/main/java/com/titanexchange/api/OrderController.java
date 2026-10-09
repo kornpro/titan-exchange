@@ -1,10 +1,12 @@
 package com.titanexchange.api;
 
 import com.titanexchange.logging.MdcScope;
+import com.titanexchange.matching.OrderStatus;
 import com.titanexchange.matching.Side;
 import com.titanexchange.trading.*;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,17 +32,20 @@ public class OrderController {
 
   public record PendingResult(String code, String requestId, String rootUuid, String uuid) {}
 
+  private final CustomerHistoryService history;
   private final TradingEngine engine;
   private final CustomerOrderMapper mapper;
   private final Duration wait;
   private final JsonMapper json = JsonMapper.builder().build();
 
   public OrderController(
+      CustomerHistoryService history,
       TradingEngine engine,
       CustomerOrderMapper mapper,
       @Value("${titan.trading.response-wait-millis:2000}") long waitMillis) {
     if (waitMillis < 1 || waitMillis > 10000)
       throw new IllegalArgumentException("응답 대기는 1~10000ms입니다.");
+    this.history = history;
     this.engine = engine;
     this.mapper = mapper;
     this.wait = Duration.ofMillis(waitMillis);
@@ -78,6 +83,31 @@ public class OrderController {
       @AuthenticationPrincipal Jwt jwt, @PathVariable UUID orderId, @RequestBody CancelBody body) {
     return await(
         engine.submit(new CancelOrder(actor(jwt), body.requestId(), orderId)), body.requestId());
+  }
+
+  @GetMapping("/orders")
+  public HistoryPage<OrderDetail> orders(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestParam Instant from,
+      @RequestParam Instant to,
+      @RequestParam(required = false) String market,
+      @RequestParam(required = false) Side side,
+      @RequestParam(required = false) OrderStatus status,
+      @RequestParam(defaultValue = "50") int size,
+      @RequestParam(required = false) String cursor) {
+    return history.orders(actor(jwt), from, to, market, side, status, size, cursor);
+  }
+
+  @GetMapping("/trades")
+  public HistoryPage<TradeDetail> trades(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestParam Instant from,
+      @RequestParam Instant to,
+      @RequestParam(required = false) String market,
+      @RequestParam(required = false) Side side,
+      @RequestParam(defaultValue = "50") int size,
+      @RequestParam(required = false) String cursor) {
+    return history.trades(actor(jwt), from, to, market, side, size, cursor);
   }
 
   @GetMapping("/orders/{orderId}")

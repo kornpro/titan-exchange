@@ -20,6 +20,16 @@ public class ApiExceptionHandler {
     return problem;
   }
 
+  @ExceptionHandler({
+    org.springframework.web.bind.MissingServletRequestParameterException.class,
+    org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+    org.springframework.http.converter.HttpMessageNotReadableException.class
+  })
+  ProblemDetail invalidRequest(Exception error) {
+    // 컨테이너 오류 페이지로 보내지 않고 잘못된 입력을 400으로 직접 반환합니다.
+    return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "필수 항목과 입력 형식을 확인하세요.");
+  }
+
   @ExceptionHandler(IllegalArgumentException.class)
   ProblemDetail invalidArgument(IllegalArgumentException error) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, error.getMessage());

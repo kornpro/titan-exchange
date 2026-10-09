@@ -257,4 +257,42 @@ class OrderApiDatabaseTest extends TradingDatabaseSupport {
       assertThat(count("orders")).isEqualTo(1);
     }
   }
+
+  @Test
+  void listEndpointsRequireReadScopeAndKeepCursorFilters() throws Exception {
+    String auth = token("buyer", "orders:write orders:read");
+    for (int i = 0; i < 3; i++)
+      finalResult(send("POST", "/v1/orders", place("list-" + i), auth), "list-" + i, auth);
+    // 같은 기간을 다음 페이지에도 그대로 사용합니다.
+    String range =
+        "?from="
+            + Instant.now().minusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+            + "&to="
+            + Instant.now().plusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+    var first = send("GET", "/v1/orders" + range + "&size=2&status=OPEN", null, auth);
+    assertThat(first.statusCode()).isEqualTo(200);
+    var body = json.readTree(first.body());
+    assertThat(body.path("items").size()).isEqualTo(2);
+    assertThat(body.path("hasNext").asBoolean()).isTrue();
+    String cursor = body.path("nextCursor").asString();
+    var second =
+        send("GET", "/v1/orders" + range + "&size=2&status=OPEN&cursor=" + cursor, null, auth);
+    assertThat(second.statusCode()).isEqualTo(200);
+    assertThat(json.readTree(second.body()).path("items").size()).isEqualTo(1);
+    assertThat(
+            send("GET", "/v1/orders" + range + "&status=CANCELED&cursor=" + cursor, null, auth)
+                .statusCode())
+        .isEqualTo(400);
+    assertThat(send("GET", "/v1/orders", null, auth).statusCode()).isEqualTo(400);
+    assertThat(send("GET", "/v1/orders" + range + "&side=INVALID", null, auth).statusCode())
+        .isEqualTo(400);
+    assertThat(send("GET", "/v1/orders?from=invalid&to=invalid", null, auth).statusCode())
+        .isEqualTo(400);
+    assertThat(send("GET", "/v1/orders" + range, null, token("buyer", "orders:write")).statusCode())
+        .isEqualTo(403);
+    assertThat(send("GET", "/v1/trades" + range, null, null).statusCode()).isEqualTo(401);
+    assertThat(send("GET", "/v1/trades" + range, null, auth).statusCode()).isEqualTo(200);
+    var other = send("GET", "/v1/orders" + range, null, token("seller", "orders:read"));
+    assertThat(json.readTree(other.body()).path("items").size()).isZero();
+  }
 }

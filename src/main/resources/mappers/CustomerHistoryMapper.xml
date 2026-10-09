@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.api.CustomerHistoryMapper">
+  <select id="findOrders" resultMap="com.titanexchange.api.CustomerOrderMapper.detail">
+    SELECT o.id::text AS order_id,m.symbol AS market,o.side,o.limit_price::text AS price,
+      o.original_quantity::text,o.filled_quantity::text,o.canceled_quantity::text,o.remaining_quantity::text,
+      o.status,o.created_at,o.updated_at
+    FROM exchange.orders o
+    JOIN exchange.accounts a ON a.id=o.account_id
+    JOIN exchange.principals p ON p.id=a.principal_id
+    JOIN exchange.markets m ON m.id=o.market_id
+    WHERE p.id=#{actorId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler} AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER'
+      AND o.created_at &gt;= #{from} AND o.created_at &lt; #{to}
+    <if test="market != null">AND m.symbol=#{market}</if>
+    <if test="side != null">AND o.side=#{side}</if>
+    <if test="status != null">AND o.status=#{status}</if>
+    <if test="after != null">
+      AND (o.created_at,o.id) &lt; (#{after.time},#{after.id,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})
+    </if>
+    ORDER BY o.created_at DESC,o.id DESC LIMIT #{limit}
+  </select>
+
+  <resultMap id="trade" type="com.titanexchange.api.TradeDetail">
+    <constructor>
+      <arg column="trade_id" javaType="string"/>
+      <arg column="order_id" javaType="string"/>
+      <arg column="market" javaType="string"/>
+      <arg column="side" javaType="string"/>
+      <arg column="price" javaType="string"/>
+      <arg column="quantity" javaType="string"/>
+      <arg column="quote_amount" javaType="string"/>
+      <arg column="fee" javaType="string"/>
+      <arg column="recorded_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+  <select id="findTrades" resultMap="trade">
+    SELECT t.id::text AS trade_id,
+      (CASE WHEN at.side='BUY' THEN t.buyer_order_id ELSE t.seller_order_id END)::text AS order_id,
+      m.symbol AS market,at.side,t.price::text,t.quantity::text,t.quote_amount::text,
+      (CASE WHEN at.side='BUY' THEN t.buyer_fee ELSE t.seller_fee END)::text AS fee,t.recorded_at
+    FROM exchange.account_trades at
+    JOIN exchange.accounts a ON a.id=at.account_id
+    JOIN exchange.principals p ON p.id=a.principal_id
+    JOIN exchange.trades t ON t.recorded_at=at.recorded_at AND t.id=at.trade_id
+    JOIN exchange.markets m ON m.id=t.market_id
+    WHERE p.id=#{actorId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler} AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER'
+      AND at.recorded_at &gt;= #{from} AND at.recorded_at &lt; #{to}
+      AND t.recorded_at &gt;= #{from} AND t.recorded_at &lt; #{to}
+    <if test="market != null">AND m.symbol=#{market}</if>
+    <if test="side != null">AND at.side=#{side}</if>
+    <if test="after != null">
+      AND (at.recorded_at,at.trade_id) &lt; (#{after.time},#{after.id,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})
+    </if>
+    ORDER BY at.recorded_at DESC,at.trade_id DESC LIMIT #{limit}
+  </select>
+</mapper>

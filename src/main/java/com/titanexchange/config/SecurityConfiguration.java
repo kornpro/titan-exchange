@@ -36,7 +36,12 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/v1/orders", "/v1/orders/*/cancel")
                 .hasAuthority("SCOPE_orders:write");
             authorize
-                .requestMatchers(HttpMethod.GET, "/v1/orders/*", "/v1/commands/by-request-id/*")
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/v1/orders",
+                    "/v1/trades",
+                    "/v1/orders/*",
+                    "/v1/commands/by-request-id/*")
                 .hasAuthority("SCOPE_orders:read");
           }
           authorize.anyRequest().denyAll();
