@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.outbox.OutboxMapper">
+  <resultMap id="job" type="com.titanexchange.outbox.OutboxJob">
+    <constructor>
+      <arg column="id" javaType="string"/>
+      <arg column="delivery_key" javaType="string"/>
+      <arg column="root_uuid" javaType="string"/>
+      <arg column="parent_uuid" javaType="string"/>
+      <arg column="destination" javaType="string"/>
+      <arg column="body" javaType="string"/>
+      <arg column="attempt_count" javaType="_int"/>
+      <arg column="max_attempts" javaType="_int"/>
+    </constructor>
+  </resultMap>
+  <sql id="columns">
+    o.id::text,o.delivery_key::text,o.root_uuid::text,o.parent_uuid::text,o.destination,
+    p.body::text,o.attempt_count,o.max_attempts
+  </sql>
+  <select id="findReady" resultMap="job">
+    SELECT <include refid="columns"/> FROM exchange.outbox o
+    LEFT JOIN exchange.outbox_payloads p ON p.outbox_id=o.id
+    WHERE o.status IN ('PENDING','RETRY_WAIT') AND o.next_attempt_at &lt;= CURRENT_TIMESTAMP
+      AND o.attempt_count &lt; o.max_attempts
+    ORDER BY o.next_attempt_at,o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
+  </select>
+  <select id="findExpired" resultMap="job">
+    SELECT <include refid="columns"/> FROM exchange.outbox o
+    LEFT JOIN exchange.outbox_payloads p ON p.outbox_id=o.id
+    WHERE o.status='PROCESSING' AND o.lease_until &lt;= CURRENT_TIMESTAMP
+    ORDER BY o.lease_until,o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
+  </select>
+  <update id="claim">
+    UPDATE exchange.outbox SET status='PROCESSING',attempt_count=attempt_count+1,
+      lease_owner=CAST(#{owner} AS uuid),lease_until=CURRENT_TIMESTAMP+INTERVAL '60 seconds'
+    WHERE id=CAST(#{id} AS uuid)
+  </update>
+  <insert id="insertAttempt">
+    INSERT INTO exchange.outbox_attempts(id,outbox_id,attempt_number,uuid,root_uuid,parent_uuid,started_at,outcome)
+    VALUES(CAST(#{uuid} AS uuid),CAST(#{job.id} AS uuid),#{job.attemptCount}+1,CAST(#{uuid} AS uuid),
+      CAST(#{job.rootUuid} AS uuid),CAST(#{job.parentUuid} AS uuid),CURRENT_TIMESTAMP,'RUNNING')
+  </insert>
+  <update id="finishJob">
+    UPDATE exchange.outbox SET status=#{status},lease_owner=NULL,lease_until=NULL,
+      next_attempt_at=CURRENT_TIMESTAMP+#{delay}*INTERVAL '1 second',
+      completed_at=CASE WHEN #{status} IN ('SUCCEEDED','FAILED') THEN CURRENT_TIMESTAMP ELSE NULL END
+    WHERE id=CAST(#{id} AS uuid) AND status='PROCESSING' AND lease_owner=CAST(#{owner} AS uuid)
+      AND attempt_count=#{attempt} AND lease_until &gt; CURRENT_TIMESTAMP
+  </update>
+  <update id="finishAttempt">
+    UPDATE exchange.outbox_attempts SET outcome=#{result.outcome},completed_at=CURRENT_TIMESTAMP,
+      http_status=#{result.httpStatus,jdbcType=SMALLINT},error_code=#{result.errorCode,jdbcType=VARCHAR}
+    WHERE outbox_id=CAST(#{id} AS uuid) AND attempt_number=#{attempt} AND outcome='RUNNING'
+  </update>
+  <update id="expireJob">
+    UPDATE exchange.outbox SET status=#{status},lease_owner=NULL,lease_until=NULL,
+      next_attempt_at=CURRENT_TIMESTAMP+#{delay}*INTERVAL '1 second',
+      completed_at=CASE WHEN #{status} IN ('SUCCEEDED','FAILED') THEN CURRENT_TIMESTAMP ELSE NULL END
+    WHERE id=CAST(#{id} AS uuid) AND status='PROCESSING' AND lease_until &lt;= CURRENT_TIMESTAMP
+  </update>
+</mapper>

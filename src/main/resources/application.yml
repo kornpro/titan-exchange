@@ -41,6 +41,11 @@ logging:
       console: ecs
 
 titan:
+  outbox:
+    enabled: ${OUTBOX_ENABLED:false}
+    order-result-url: ${OUTBOX_ORDER_RESULT_URL:}
+    bearer-token: ${OUTBOX_BEARER_TOKEN:}
+    workers: ${OUTBOX_WORKERS:2}
   security:
     enabled: ${CUSTOMER_API_ENABLED:false}
     issuer: ${JWT_ISSUER:}
