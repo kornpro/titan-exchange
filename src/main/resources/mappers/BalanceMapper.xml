@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.api.BalanceMapper">
+  <resultMap id="balance" type="com.titanexchange.api.BalanceSummary">
+    <constructor>
+      <arg column="asset" javaType="string"/>
+      <arg column="available" javaType="string"/>
+      <arg column="reserved" javaType="string"/>
+      <arg column="total" javaType="string"/>
+    </constructor>
+  </resultMap>
+  <select id="findPage" resultMap="balance">
+    SELECT b.asset_code AS asset,b.available::text,b.reserved::text,(b.available+b.reserved)::text AS total
+    FROM exchange.balances b
+    JOIN exchange.accounts a ON a.id=b.account_id
+    JOIN exchange.principals p ON p.id=a.principal_id
+    WHERE p.id=#{actorId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler}
+      AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER' AND b.account_kind='CUSTOMER'
+    <if test="cursor != null">AND b.asset_code &gt; #{cursor}</if>
+    ORDER BY b.asset_code LIMIT #{limit}
+  </select>
+</mapper>

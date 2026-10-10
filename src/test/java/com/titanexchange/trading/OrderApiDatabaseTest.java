@@ -295,4 +295,27 @@ class OrderApiDatabaseTest extends TradingDatabaseSupport {
     var other = send("GET", "/v1/orders" + range, null, token("seller", "orders:read"));
     assertThat(json.readTree(other.body()).path("items").size()).isZero();
   }
+
+  @Test
+  void balanceApiRequiresItsOwnScopeAndReturnsOnlyCustomerAssets() throws Exception {
+    String auth = token("buyer", "balances:read");
+    assertThat(send("GET", "/v1/balances", null, null).statusCode()).isEqualTo(401);
+    assertThat(send("GET", "/v1/balances", null, token("buyer", "orders:read")).statusCode())
+        .isEqualTo(403);
+    assertThat(send("GET", "/v1/balances", null, token("unknown", "balances:read")).statusCode())
+        .isEqualTo(403);
+    var first = send("GET", "/v1/balances?size=1", null, auth);
+    assertThat(first.statusCode()).isEqualTo(200);
+    var page = json.readTree(first.body());
+    assertThat(page.path("items").get(0).path("asset").asString()).isEqualTo("TBASE");
+    assertThat(page.path("items").get(0).path("total").isString()).isTrue();
+    String cursor = page.path("nextCursor").asString();
+    var second = send("GET", "/v1/balances?size=1&cursor=" + cursor, null, auth);
+    assertThat(second.statusCode()).isEqualTo(200);
+    assertThat(json.readTree(second.body()).path("hasNext").asBoolean()).isFalse();
+    assertThat(send("GET", "/v1/balances?size=201", null, auth).statusCode()).isEqualTo(400);
+    assertThat(send("GET", "/v1/balances?cursor=invalid", null, auth).statusCode()).isEqualTo(400);
+    engine.stop();
+    assertThat(send("GET", "/v1/balances", null, auth).statusCode()).isEqualTo(200);
+  }
 }
