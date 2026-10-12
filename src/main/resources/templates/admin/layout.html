@@ -36,6 +36,7 @@
         주문 조회
       </a>
       <a th:if="${adminAccess.can('AUDIT_READ')}" th:href="@{/admin/audit}">감사 로그</a>
+      <a th:if="${adminAccess.can('OUTBOX_READ')}" th:href="@{/admin/outbox}">실패 알림</a>
     </nav>
   </body>
 </html>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.admin.AdminOutboxMapper">
+  <sql id="jobColumns">id::text,status,attempt_count,max_attempts,delivery_key::text,root_uuid::text,destination,created_at</sql>
+  <select id="canRetry" resultType="boolean">
+    SELECT EXISTS (
+      SELECT 1 FROM exchange.admins a JOIN exchange.principals p ON p.id=a.principal_id
+      JOIN exchange.admin_role_members rm ON rm.admin_id=a.id
+      JOIN exchange.admin_role_permissions rp ON rp.role_id=rm.role_id
+      WHERE a.id=#{adminId} AND a.enabled AND p.enabled AND p.kind='ADMIN' AND rp.permission_code='OUTBOX_RETRY'
+    )
+  </select>
+  <select id="failed" resultType="com.titanexchange.admin.AdminOutboxMapper$Job">
+    SELECT <include refid="jobColumns"/> FROM exchange.outbox
+    WHERE status='FAILED' AND created_at &gt;= #{from} AND created_at &lt; #{to}
+    <if test="afterTime != null">AND (created_at,id) &gt; (#{afterTime},#{afterId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})</if>
+    ORDER BY created_at,id LIMIT 51
+  </select>
+  <select id="find" resultType="com.titanexchange.admin.AdminOutboxMapper$Job">
+    SELECT <include refid="jobColumns"/> FROM exchange.outbox WHERE id=#{id}
+  </select>
+  <select id="lock" resultType="com.titanexchange.admin.AdminOutboxMapper$Job">
+    SELECT <include refid="jobColumns"/> FROM exchange.outbox WHERE id=#{id} FOR UPDATE
+  </select>
+  <select id="attempts" resultType="com.titanexchange.admin.AdminOutboxMapper$Attempt">
+    SELECT attempt_number,outcome,http_status,error_code,uuid::text,started_at
+    FROM exchange.outbox_attempts WHERE outbox_id=#{id} AND attempt_number &gt; #{after}
+    ORDER BY attempt_number LIMIT 51
+  </select>
+  <insert id="startRequest">
+    INSERT INTO exchange.admin_outbox_retries(admin_id,request_id,outbox_id,reason,code,root_uuid,uuid)
+    VALUES(#{adminId},#{result.requestId},CAST(#{result.outboxId} AS uuid),#{result.reason},'RETRY_PENDING',
+      CAST(#{result.rootUuid} AS uuid),CAST(#{result.uuid} AS uuid))
+    ON CONFLICT (admin_id,request_id) DO NOTHING
+  </insert>
+  <select id="result" resultType="com.titanexchange.admin.AdminOutboxMapper$Result">
+    SELECT request_id,outbox_id::text,reason,code,root_uuid::text,uuid::text
+    FROM exchange.admin_outbox_retries WHERE admin_id=#{adminId} AND request_id=#{requestId}
+  </select>
+  <update id="finishRequest">
+    UPDATE exchange.admin_outbox_retries SET code=#{code} WHERE admin_id=#{adminId} AND request_id=#{requestId} AND code='RETRY_PENDING'
+  </update>
+  <update id="schedule">
+    UPDATE exchange.outbox SET status='RETRY_WAIT',max_attempts=attempt_count+1,
+      next_attempt_at=CURRENT_TIMESTAMP,completed_at=NULL
+    WHERE id=#{id} AND status='FAILED' AND attempt_count &lt; 2147483647
+  </update>
+</mapper>

@@ -781,4 +781,202 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
       engine.stop();
     }
   }
+
+  @Autowired com.titanexchange.admin.AdminOutboxService retryService;
+  @Autowired com.titanexchange.admin.AdminOutboxMapper retryMapper;
+  @Autowired com.titanexchange.outbox.OutboxStore outboxStore;
+
+  UUID failedNotification() {
+    place(BUYER_ACTOR, "notification", Side.BUY, "100", "1");
+    var claim = outboxStore.claim();
+    assertThat(outboxStore.finish(claim, com.titanexchange.outbox.DeliveryResult.http(400)))
+        .isTrue();
+    return UUID.fromString(claim.job().id());
+  }
+
+  @Test
+  void retryAddsOneAttemptPreservesDeliveryIdentityAndNeverRepeatsTrading() {
+    operatorRole();
+    UUID id = failedNotification();
+    var before = retryMapper.find(id);
+    int entries = count("ledger_entries");
+    int commands = count("commands");
+    var result = retryService.retry(ADMIN, id, "retry", "수신 서버 수정", "127.0.0.1");
+    assertThat(result.code()).isEqualTo("RETRY_SCHEDULED");
+    var queued = retryMapper.find(id);
+    assertThat(queued.status()).isEqualTo("RETRY_WAIT");
+    assertThat(queued.attemptCount()).isEqualTo(1);
+    assertThat(queued.maxAttempts()).isEqualTo(2);
+    assertThat(queued.deliveryKey()).isEqualTo(before.deliveryKey());
+    assertThat(queued.rootUuid()).isEqualTo(before.rootUuid());
+    var claim = outboxStore.claim();
+    assertThat(claim.trace().rootUuid()).isEqualTo(before.rootUuid());
+    assertThat(claim.trace().uuid()).isNotEqualTo(retryMapper.attempts(id, 0).getFirst().uuid());
+    assertThat(outboxStore.finish(claim, com.titanexchange.outbox.DeliveryResult.http(503)))
+        .isTrue();
+    assertThat(retryMapper.find(id).status()).isEqualTo("FAILED");
+    assertThat(retryService.retry(ADMIN, id, "retry", "수신 서버 수정", "127.0.0.1")).isEqualTo(result);
+    assertThat(outboxStore.claim()).isNull();
+    assertThat(count("admin_audit_logs")).isEqualTo(1);
+    retryService.retry(ADMIN, id, "retry-again", "다시 확인", "127.0.0.1");
+    var next = outboxStore.claim();
+    assertThat(outboxStore.finish(claim, com.titanexchange.outbox.DeliveryResult.http(200)))
+        .isFalse();
+    assertThat(outboxStore.finish(next, com.titanexchange.outbox.DeliveryResult.http(200)))
+        .isTrue();
+    assertThat(retryService.retry(ADMIN, id, "success", "확인", "127.0.0.1").code())
+        .isEqualTo("OUTBOX_NOT_FAILED");
+    assertThat(count("commands")).isEqualTo(commands);
+    assertThat(count("ledger_entries")).isEqualTo(entries);
+    balance(BUYER, "TQUOTE", "900", "100");
+    assertLedgerAndReservations();
+  }
+
+  @Test
+  void retryFormsEnforcePermissionCsrfAndRenderSearchDetailAndResult() throws Exception {
+    UUID id = failedNotification();
+    String path = "/admin/outbox/" + id + "/retry";
+    web.perform(get("/admin/outbox").with(login())).andExpect(status().isOk());
+    web.perform(get("/admin/outbox/detail").param("id", id.toString()).with(login()))
+        .andExpect(status().isOk());
+    web.perform(
+            post(path).param("requestId", "ui").param("reason", "확인").with(login()).with(csrf()))
+        .andExpect(status().isForbidden());
+    operatorRole();
+    web.perform(post(path).param("requestId", "ui").param("reason", "확인").with(login()))
+        .andExpect(status().isForbidden());
+    web.perform(post(path).param("requestId", "ui").param("reason", " ").with(login()).with(csrf()))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            post(path).param("requestId", "ui").param("reason", "확인").with(login()).with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("RETRY_SCHEDULED")));
+    web.perform(get("/admin/outbox/result").param("requestId", "ui").with(login()))
+        .andExpect(status().isOk());
+    web.perform(
+            get("/admin/outbox")
+                .param("from", "2026-01-01T00:00:00Z")
+                .param("to", "2026-03-01T00:00:00Z")
+                .with(login()))
+        .andExpect(status().isBadRequest());
+    assertThat(
+            sql.queryForObject(
+                "SELECT count(*) FROM exchange.admin_audit_logs WHERE action='OUTBOX_RETRY' AND"
+                    + " error_code='HTTP_ACCESS_DENIED'",
+                Integer.class))
+        .isEqualTo(2);
+  }
+
+  @Test
+  void retryConflictsRevocationAndMissingJobsDoNotScheduleWork() {
+    operatorRole();
+    UUID id = failedNotification();
+    retryService.retry(ADMIN, id, "same", "확인", "127.0.0.1");
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> retryService.retry(ADMIN, id, "same", "다른 사유", "127.0.0.1"))
+        .isInstanceOf(com.titanexchange.admin.AdminOutboxService.Conflict.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> retryService.retry(ADMIN, uuid(999), "same", "확인", "127.0.0.1"))
+        .isInstanceOf(com.titanexchange.admin.AdminOutboxService.Conflict.class);
+    assertThat(retryService.retry(ADMIN, uuid(999), "missing", "확인", "127.0.0.1").code())
+        .isEqualTo("OUTBOX_NOT_FOUND");
+    assertThat(retryMapper.result(uuid(999), "same")).isNull();
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> retryService.retry(ADMIN, id, "same", "확인", "127.0.0.1"))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  }
+
+  @Test
+  void retryAuditFailureRollsBackReservationAndIdempotencyResult() {
+    operatorRole();
+    UUID id = failedNotification();
+    sql.execute(
+        "CREATE FUNCTION exchange.test_fail_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF"
+            + " NEW.outcome='SUCCEEDED' THEN RAISE EXCEPTION 'test audit failure'; END IF; RETURN"
+            + " NEW; END $$");
+    sql.execute(
+        "CREATE TRIGGER test_fail_audit BEFORE INSERT ON exchange.admin_audit_logs FOR EACH ROW"
+            + " EXECUTE FUNCTION exchange.test_fail_audit()");
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> retryService.retry(ADMIN, id, "rollback", "확인", "127.0.0.1"))
+        .isInstanceOf(RuntimeException.class);
+    assertThat(retryMapper.find(id).status()).isEqualTo("FAILED");
+    assertThat(retryMapper.result(ADMIN, "rollback")).isNull();
+    assertThat(sql.queryForObject("SELECT outcome FROM exchange.admin_audit_logs", String.class))
+        .isEqualTo("UNKNOWN");
+  }
+
+  @Test
+  void concurrentRetryRequestsReserveOnlyOneExtraAttempt() throws Exception {
+    operatorRole();
+    UUID id = failedNotification();
+    try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      var first = pool.submit(() -> retryService.retry(ADMIN, id, "same", "확인", "127.0.0.1"));
+      var second = pool.submit(() -> retryService.retry(ADMIN, id, "same", "확인", "127.0.0.1"));
+      assertThat(first.get()).isEqualTo(second.get());
+    }
+    assertThat(count("admin_audit_logs")).isEqualTo(1);
+    assertThat(retryService.retry(ADMIN, id, "another", "확인", "127.0.0.1").code())
+        .isEqualTo("OUTBOX_NOT_FAILED");
+    var claim = outboxStore.claim();
+    assertThat(retryService.retry(ADMIN, id, "processing", "확인", "127.0.0.1").code())
+        .isEqualTo("OUTBOX_NOT_FAILED");
+    assertThat(outboxStore.finish(claim, com.titanexchange.outbox.DeliveryResult.http(200)))
+        .isTrue();
+  }
+
+  @Test
+  void failedNotificationCursorHandlesEqualTimesAndAttemptOverflow() {
+    operatorRole();
+    UUID id = failedNotification();
+    var time = java.time.Instant.parse("2026-10-12T00:00:00Z");
+    sql.update(
+        "UPDATE exchange.outbox SET created_at=?,attempt_count=2147483647,max_attempts=2147483647"
+            + " WHERE id=?",
+        java.sql.Timestamp.from(time),
+        id);
+    assertThat(retryService.retry(ADMIN, id, "limit", "확인", "127.0.0.1").code())
+        .isEqualTo("ATTEMPT_LIMIT_REACHED");
+    var search =
+        new com.titanexchange.admin.AdminOutboxSearch(time, time.plusSeconds(1), null, null);
+    assertThat(retryMapper.failed(search)).hasSize(1);
+    assertThat(
+            retryMapper.failed(
+                new com.titanexchange.admin.AdminOutboxSearch(time, time.plusSeconds(1), time, id)))
+        .isEmpty();
+    assertThat(
+            retryMapper.failed(
+                new com.titanexchange.admin.AdminOutboxSearch(
+                    time.minusSeconds(1), time, null, null)))
+        .isEmpty();
+    assertThat(retryMapper.attempts(id, 1)).isEmpty();
+  }
+
+  @Test
+  void failedNotificationPagesDoNotSkipRowsWithEqualCreationTimes() throws Exception {
+    var time = java.time.Instant.parse("2026-10-12T00:00:00Z");
+    for (int i = 0; i < 51; i++) place(BUYER_ACTOR, "page-" + i, Side.BUY, "100", "0.01");
+    sql.update(
+        "UPDATE exchange.outbox SET status='FAILED',completed_at=CURRENT_TIMESTAMP,created_at=?",
+        java.sql.Timestamp.from(time));
+    var first =
+        retryMapper.failed(
+            new com.titanexchange.admin.AdminOutboxSearch(time, time.plusSeconds(1), null, null));
+    assertThat(first).hasSize(51);
+    var last = first.get(49);
+    var next =
+        retryMapper.failed(
+            new com.titanexchange.admin.AdminOutboxSearch(
+                time, time.plusSeconds(1), last.createdAt(), UUID.fromString(last.id())));
+    assertThat(next).hasSize(1);
+    assertThat(next.getFirst()).isEqualTo(first.getLast());
+    web.perform(
+            get("/admin/outbox")
+                .param("from", time.toString())
+                .param("to", time.plusSeconds(1).toString())
+                .with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("다음 50건")));
+  }
 }

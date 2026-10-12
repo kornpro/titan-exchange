@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('알림 관리')}"></head>
+<body>
+  <header th:replace="~{admin/layout :: header}"></header>
+  <nav th:replace="~{admin/layout :: menu}"></nav>
+  <main class="container py-4">
+    <h1 class="h3">재시도 예약 결과</h1>
+    <p>요청 ID: <code th:text="${requestId}"></code></p>
+    <p th:if="${attemptRoot != null}">이번 요청 UUID: <code th:text="${attemptRoot}"></code></p>
+    <p th:if="${message != null}" class="alert alert-warning" th:text="${message}"></p>
+    <section th:if="${result != null}" class="card p-4 mb-3">
+      <p>결과: <strong th:text="${result.code}"></strong></p>
+      <p>RETRY_SCHEDULED: 예약 완료 / OUTBOX_NOT_FAILED: 실패 상태가 아님 / OUTBOX_NOT_FOUND: 알림 없음 / ATTEMPT_LIMIT_REACHED: 시도 번호 한도</p>
+      <p>예약 완료는 발송 성공이 아닙니다. 발송 작업자가 활성 상태여야 처리됩니다.</p>
+      <p>예약 당시 요청 UUID: <code th:text="${result.rootUuid}"></code></p>
+      <a th:href="@{/admin/outbox/detail(id=${result.outboxId})}">현재 발송 상태 확인</a>
+      <a th:if="${adminAccess.can('AUDIT_READ')}" th:href="@{/admin/audit(rootUuid=${result.rootUuid})}">감사 기록 (최근 24시간)</a>
+    </section>
+    <a class="btn btn-outline-primary" th:href="@{/admin/outbox/result(requestId=${requestId})}">이 요청의 확정 결과 확인</a>
+  </main>
+</body></html>

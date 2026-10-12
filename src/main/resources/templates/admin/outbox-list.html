@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('알림 관리')}"></head>
+<body>
+  <header th:replace="~{admin/layout :: header}"></header>
+  <nav th:replace="~{admin/layout :: menu}"></nav>
+  <main class="container py-4">
+    <h1 class="h3">실패 알림</h1>
+    <p>알림 생성 시각 기준으로 FAILED 상태만 조회합니다. UTC, 종료 시각 미포함, 최대 31일입니다.</p>
+    <form method="get" th:action="@{/admin/outbox}" class="card p-3 mb-3">
+      <label for="from">생성 시작 시각</label><input id="from" name="from" th:value="${from}" class="form-control" required>
+      <label for="to">생성 종료 시각</label><input id="to" name="to" th:value="${to}" class="form-control mb-2" required>
+      <button class="btn btn-primary" type="submit">처음부터 검색</button>
+    </form>
+    <form method="get" th:action="@{/admin/outbox/detail}" class="d-flex gap-2 mb-3">
+      <label for="id">알림 ID로 조회</label><input id="id" name="id" class="form-control" required>
+      <button class="btn btn-outline-primary" type="submit">조회</button>
+    </form>
+    <div class="table-responsive"><table class="table">
+      <thead><tr><th>생성 시각</th><th>알림 ID</th><th>목적지</th><th>시도 횟수</th></tr></thead>
+      <tbody><tr th:each="job : ${rows}">
+        <td th:text="${job.createdAt}"></td>
+        <td><a th:href="@{/admin/outbox/detail(id=${job.id})}" th:text="${job.id}"></a></td>
+        <td th:text="${job.destination}"></td><td th:text="${job.attemptCount}"></td>
+      </tr></tbody>
+    </table></div>
+    <p th:if="${rows.isEmpty()}">조회 결과가 없습니다.</p>
+    <a th:if="${next != null}" th:href="@{/admin/outbox(from=${from},to=${to},afterTime=${next.createdAt},afterId=${next.id})}">다음 50건 →</a>
+  </main>
+</body></html>

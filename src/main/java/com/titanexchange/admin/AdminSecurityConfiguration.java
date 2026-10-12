@@ -75,6 +75,11 @@ public class AdminSecurityConfiguration {
                 .access(access.require("MARKET_PAUSE"))
                 .requestMatchers(HttpMethod.POST, "/admin/markets/*/resume")
                 .access(access.require("MARKET_RESUME"))
+                .requestMatchers(
+                    HttpMethod.GET, "/admin/outbox", "/admin/outbox/detail", "/admin/outbox/result")
+                .access(access.require("OUTBOX_READ"))
+                .requestMatchers(HttpMethod.POST, "/admin/outbox/*/retry")
+                .access(access.require("OUTBOX_RETRY"))
                 .anyRequest()
                 .denyAll());
     http.oauth2Login(

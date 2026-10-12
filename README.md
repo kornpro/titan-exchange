@@ -5,7 +5,7 @@
 ## 현재 구현 상태
 
 - Java 25, Gradle Wrapper 9.1.0, Spring Boot 4.1.1, MyBatis 4.1.0.
-- PostgreSQL 26개 테이블 스키마와 Flyway 자동 마이그레이션.
+- PostgreSQL 27개 테이블 스키마와 Flyway 자동 마이그레이션.
 - `GET /v1/markets`: 명시적인 Mapper XML과 커서 페이징.
 - 순수 Java 지정가 체결 계산: 가격·접수 우선, 부분 체결, 자기 체결 방지, 수수료.
 - 내부 주문 트랜잭션: 잔고 예약·체결 정산·원장·결과·Outbox를 함께 저장.
@@ -18,7 +18,8 @@
 - 관리자 OIDC 세션·DB 권한 검사와 Thymeleaf 시장 목록·주문 상세 조회. 기본 비활성.
 - 관리자 잔여 주문 취소·사유·권한 재검사·원자적 감사 기록과 기간/UUID 조회.
 - 시장 중지·재개: 같은 거래 큐에서 처리하고 감사 기록과 함께 확정.
-- 발송 수동 재시도, 실제 인증·수신 서버 연결 및 Elastic 수집은 다음 단계입니다.
+- 관리자 실패 알림 조회·수동 1회 재시도 예약과 중복 방지·감사 기록.
+- 실제 인증·수신 서버 연결 및 Elastic 수집은 다음 단계입니다.
 
 ## 빠른 실행
 
@@ -93,3 +94,5 @@ Outbox는 [발송·재시도 설명](https://github.com/kornpro/titan-exchange-d
 관리자 취소와 감사 기록은 [거래 흐름·실패 처리 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/admin-cancel-guide.md)를 참고하세요. 운영 사용 전 감사 테이블 월별 파티션이 필요합니다.
 
 시장 중지·재개는 [업무 흐름과 복구 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/market-control-guide.md)를 참고하세요. 중지 중에도 기존 주문 취소는 가능합니다.
+
+관리자 실패 알림 조회와 추가 1회 재예약은 [알림 재시도 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/outbox-retry-guide.md)에 정리했습니다.
