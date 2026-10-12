@@ -20,7 +20,8 @@
 - 시장 중지·재개: 같은 거래 큐에서 처리하고 감사 기록과 함께 확정.
 - 관리자 실패 알림 조회·수동 1회 재시도 예약과 중복 방지·감사 기록.
 - 로컬 Keycloak 로그인·서명 JWT·HTTPS 수신 서버를 연결한 전체 업무 실습.
-- 운영 인증·파트너 수신 서버 연결 및 Elastic 수집은 다음 단계입니다.
+- 로컬 Elasticsearch·Kibana·Filebeat 로그 수집과 UUID·숫자 순번 검색.
+- 운영 인증·파트너 서버 연결과 운영 로그 보관 정책은 다음 단계입니다.
 
 ## 빠른 실행
 
@@ -103,3 +104,9 @@ Outbox는 [발송·재시도 설명](https://github.com/kornpro/titan-exchange-d
 Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 실행합니다. 준비 완료 후 다른 터미널에서 `python3 dev/smoke.py`로 실제 인증·체결·알림·관리자 변경을 확인합니다. 별도 titan_demo DB와 무작위 개발 비밀번호를 사용하며 기존 DB를 초기화하지 않습니다.
 
 실행·로그인·종료 방법은 [로컬 실습 안내](dev/README.md), 상세 업무 흐름은 [통합 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/local-integration-guide.md)를 확인하세요. 관리자 화면은 HTTPS localhost:18443이며 초기 브라우저 접속 시 개발 인증서 확인이 필요할 수 있습니다.
+
+## 로컬 Kibana
+
+거래 서버 실행 후 `./dev/observability/start.sh`를 실행하고 [로컬 Kibana](http://localhost:15601/app/discover)를 엽니다. `python3 dev/observability/verify.py`는 최근 거래 실습의 로그와 검색 결과를 대조하고 바로 열 수 있는 검색 링크를 생성합니다. 먼저 `python3 dev/smoke.py` 실습 결과가 있어야 합니다.
+
+[UUID 검색·정렬·실행·종료 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/kibana-guide.md)를 참고하세요. 관리자와 달리 로컬 Kibana 주소는 HTTP입니다. 운영 Kibana에는 연결하지 않습니다.

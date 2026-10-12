@@ -1,0 +1,32 @@
+filebeat.inputs:
+  - type: filestream
+    id: titan-local-app
+    paths: [/logs/app.log]
+    parsers:
+      - ndjson:
+          target: ''
+          overwrite_keys: true
+          add_error_key: true
+    processors:
+      # Spring 배너 등 JSON이 아닌 줄은 거래 로그 색인에서 제외합니다.
+      - drop_event:
+          when:
+            not:
+              equals:
+                service.name: titan-exchange
+      - convert:
+          fields:
+            - {from: sequence, to: sequence, type: long}
+          ignore_missing: true
+          fail_on_error: true
+      # 재전송도 같은 문서 ID를 사용합니다. 보통 로그의 발생 시각·내용·실행 순번으로 구분됩니다.
+      - fingerprint:
+          fields: ['@timestamp', uuid, sequence, message, 'log.logger', 'process.pid']
+          target_field: '@metadata._id'
+          ignore_missing: true
+setup.ilm.enabled: false
+setup.template.enabled: false
+output.elasticsearch:
+  hosts: ['http://elasticsearch:9200']
+  index: 'titan-logs-%{+yyyy.MM.dd}'
+logging.level: warning

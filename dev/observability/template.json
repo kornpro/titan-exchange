@@ -1,0 +1,21 @@
+{
+  "index_patterns": ["titan-logs-*"],
+  "priority": 200,
+  "template": {
+    "settings": {"number_of_shards": 1, "number_of_replicas": 0},
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "@timestamp": {"type": "date_nanos"},
+        "root_uuid": {"type": "keyword"},
+        "uuid": {"type": "keyword"},
+        "parent_uuid": {"type": "keyword"},
+        "sequence": {"type": "long"},
+        "message": {"type": "match_only_text"},
+        "log": {"properties": {"level": {"type": "keyword"}, "logger": {"type": "keyword"}}},
+        "service": {"properties": {"name": {"type": "keyword"}}},
+        "process": {"properties": {"thread": {"properties": {"name": {"type": "keyword"}}}}}
+      }
+    }
+  }
+}

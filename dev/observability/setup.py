@@ -1,0 +1,49 @@
+"""로컬 검색 스키마와 Kibana 데이터 보기를 준비합니다. 거래 DB는 변경하지 않습니다."""
+import json
+from pathlib import Path
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+HERE = Path(__file__).resolve().parent
+SEARCH = "http://localhost:19200"
+KIBANA = "http://localhost:15601"
+
+
+def call(url, data=None, method=None):
+    body = None if data is None else json.dumps(data).encode()
+    req = Request(url, data=body, method=method,
+                  headers={"Content-Type": "application/json", "kbn-xsrf": "titan-local"})
+    with urlopen(req, timeout=10) as response:
+        return json.load(response)
+
+
+def wait_ready():
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        try:
+            status = call(KIBANA + "/api/status")
+            if status["status"]["overall"]["level"] == "available":
+                return
+        except (HTTPError, URLError, OSError):
+            pass
+        time.sleep(1)
+    raise RuntimeError("Kibana가 준비되지 않았습니다. services.sh logs kibana로 확인하세요.")
+
+
+def main():
+    call(SEARCH + "/_index_template/titan-local-logs", json.loads((HERE / "template.json").read_text()), "PUT")
+    wait_ready()
+    try:
+        call(KIBANA + "/api/data_views/data_view/titan-local-logs")
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        call(KIBANA + "/api/data_views/data_view", {"data_view": {
+            "id": "titan-local-logs", "title": "titan-logs-*", "name": "Titan 로컬 거래 로그",
+            "timeFieldName": "@timestamp", "allowNoIndex": True}})
+    print("검색 스키마·데이터 보기 준비 완료")
+
+
+if __name__ == "__main__":
+    main()

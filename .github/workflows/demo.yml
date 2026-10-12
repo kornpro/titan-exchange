@@ -22,7 +22,7 @@ jobs:
         run: |
           ./dev/start.sh > /tmp/titan-demo-start.log 2>&1 &
           demo_pid=$!
-          trap 'kill "$demo_pid" 2>/dev/null || true; wait "$demo_pid" || true; ./dev/services.sh down' EXIT
+          trap 'kill "$demo_pid" 2>/dev/null || true; wait "$demo_pid" || true; ./dev/services.sh down; ./dev/observability/services.sh down' EXIT
           ready=false
           for attempt in {1..480}; do
             kill -0 "$demo_pid" || { cat /tmp/titan-demo-start.log; exit 1; }
@@ -31,3 +31,7 @@ jobs:
           done
           if [ "$ready" != true ]; then cat /tmp/titan-demo-start.log; exit 1; fi
           python3 dev/smoke.py
+          ./dev/observability/start.sh
+          python3 dev/observability/verify.py
+          ./dev/observability/services.sh restart filebeat
+          python3 dev/observability/verify.py

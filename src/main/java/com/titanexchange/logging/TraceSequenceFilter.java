@@ -20,7 +20,7 @@ public final class TraceSequenceFilter extends TurboFilter {
     if (context != null) {
       MDC.put("sequence", Long.toString(context.nextSequence()));
     }
-    // isEnabled 확인でも呼ばれるため欠番は許容。順序は単調増加します。
+    // 로그 활성 여부를 확인할 때도 호출되므로 순번은 건너뛸 수 있지만 계속 증가합니다.
     return FilterReply.NEUTRAL;
   }
 }
