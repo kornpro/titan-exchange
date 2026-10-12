@@ -177,6 +177,13 @@ def main():
     assert "계정·자산·잔고 구분·금액이 다른 체결 수" in html, "Settlement comparison must be visible"
     assert "사용 가능 잔고의 전체 원장 대사" in html, "Reconciliation scope must be visible"
     print("PASS: 실제 관리자 로그인으로 주문·예약 잔고·체결 원장 대사")
+    for account in ("00000000-0000-0000-0000-00000000000b", "00000000-0000-0000-0000-00000000000c", "00000000-0000-0000-0000-00000000000e"):
+        for asset in ("TBASE", "TQUOTE"):
+            status, html = request(admin, APP + "/admin/reconciliation/balance?accountId=" + account + "&asset=" + asset)
+            assert status == 200 and "보관된 원장 누적액과 현재 잔고가 일치합니다" in html, "Balance reconciliation failed"
+    assert sql("SELECT count(*) FROM exchange.commands WHERE request_id='demo-opening-v1'") == "1"
+    print("PASS: 개시 원장 포함 고객·테스트 발행 계정의 자산별 전체 잔고 대사")
+
 
     # HTTP 400을 돌려주어 자동 재시도를 종료시킨 뒤 관리자 폼으로 재예약합니다.
     mode("reject")

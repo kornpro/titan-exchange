@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.reconciliation.BalanceCheckMapper">
+  <resultMap id="balance" type="com.titanexchange.reconciliation.BalanceCheckMapper$Balance">
+    <constructor>
+      <arg column="available" javaType="java.math.BigDecimal"/>
+      <arg column="reserved" javaType="java.math.BigDecimal"/>
+      <arg column="checked_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+  <resultMap id="totals" type="com.titanexchange.reconciliation.BalanceCheckMapper$Totals">
+    <constructor>
+      <arg column="available" javaType="java.math.BigDecimal"/>
+      <arg column="reserved" javaType="java.math.BigDecimal"/>
+      <arg column="entry_count" javaType="_long"/>
+    </constructor>
+  </resultMap>
+  <select id="balance" resultMap="balance">
+    SELECT available,reserved,transaction_timestamp() AS checked_at FROM exchange.balances
+    WHERE account_id=#{accountId} AND asset_code=#{asset}
+  </select>
+  <select id="totals" resultMap="totals">
+    <!-- 기간을 자르면 초기 자금과 과거 증감이 빠집니다. 계정·자산으로만 범위를 제한합니다. -->
+    SELECT COALESCE(SUM(amount) FILTER (WHERE bucket='AVAILABLE'),0) AS available,
+      COALESCE(SUM(amount) FILTER (WHERE bucket='RESERVED'),0) AS reserved,
+      COUNT(*) AS entry_count
+    FROM exchange.ledger_entries WHERE account_id=#{accountId} AND asset_code=#{asset}
+  </select>
+</mapper>

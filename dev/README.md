@@ -30,3 +30,5 @@ python3 dev/smoke.py
 다시 `./dev/start.sh`를 실행하면 기존 가상 잔고·거래·수신 이력을 보존합니다. 자동 초기화·볼륨 삭제는 하지 않습니다. 두 실행을 동시에 시작하지 마세요. 일반 개발 DB(titan), 테스트 DB(titan_test)와 별도의 titan_demo DB·Compose 프로젝트를 사용합니다.
 
 자세한 흐름·파일 설명·제약은 [개발 환경 통합 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/local-integration-guide.md)에 있습니다.
+
+개발 시작 자금은 `opening-ledger.sql`로 출처를 기록합니다. 기존 고객 잔고는 바꾸지 않으며, 알려진 초기 금액과 기존 원장으로 현재 잔고를 설명할 수 없으면 시작을 중단합니다. 관리자 **잔고 대사**에서 계정·자산별 누적 원장과 현재 잔고를 비교할 수 있습니다.

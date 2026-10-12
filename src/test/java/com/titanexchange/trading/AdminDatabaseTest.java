@@ -72,6 +72,50 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void balanceReconciliationShowsMissingOpeningAndProtectsItsRoute() throws Exception {
+    web.perform(get("/admin/reconciliation/balance").with(login())).andExpect(status().isOk());
+    web.perform(
+            get("/admin/reconciliation/balance")
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("원장과 잔고에 차이가 있습니다")));
+    web.perform(
+            get("/admin/reconciliation/balance")
+                .param("accountId", BUYER.toString())
+                .param("asset", "TBASE")
+                .with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("원장 기록이 없습니다")));
+    web.perform(
+            get("/admin/reconciliation/balance")
+                .param("accountId", "bad-id")
+                .param("asset", "TQUOTE")
+                .with(login()))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            get("/admin/reconciliation/balance").param("accountId", BUYER.toString()).with(login()))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            get("/admin/reconciliation/balance")
+                .param("accountId", BUYER.toString())
+                .param("asset", "tquote")
+                .with(login()))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            get("/admin/reconciliation/balance")
+                .param("accountId", uuid(999).toString())
+                .param("asset", "TQUOTE")
+                .with(login()))
+        .andExpect(status().isNotFound());
+    web.perform(get("/admin/reconciliation/balance").with(jwt())).andExpect(status().isForbidden());
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/reconciliation/balance").with(login()))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
   void reconciliationShowsReportAndRequiresItsOwnPermission() throws Exception {
     var buy = place(BUYER_ACTOR, "admin-reconciliation", Side.BUY, "100", "1");
     web.perform(get("/admin/reconciliation").with(login())).andExpect(status().isOk());

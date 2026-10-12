@@ -46,6 +46,8 @@ month=$(date -u +%Y-%m-01)
 ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 \
   -v start_month="$month" -v month_count=4 <db/operations/create_partitions.sql >/dev/null
 ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo <dev/seed.sql
+./dev/services.sh exec -T -e PGOPTIONS='-c statement_timeout=10000 -c lock_timeout=3000' \
+  postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 <dev/opening-ledger.sql
 kill "$app_pid"
 wait "$app_pid" || true
 app_pid=''

@@ -30,7 +30,8 @@ INSERT INTO markets(id,symbol,base_asset,quote_asset,status,current_rule_version
 VALUES ('00000000-0000-0000-0000-000000000015','TBASE-TQUOTE','TBASE','TQUOTE','OPEN',1);
 INSERT INTO market_rules(market_id,version,price_tick,quantity_step,min_order_amount,max_order_amount,max_order_quantity,fee_rate)
 VALUES ('00000000-0000-0000-0000-000000000015',1,1,0.01,0.01,100000000,1000000,0);
--- 개발 시작 잔고입니다. 실제 입금·원장 기록을 생성하는 기능이 아닙니다.
+-- 개발 시작 잔고입니다. 다음 opening-ledger.sql이 고정 초기 금액을 검증하고 원장을 보완합니다.
+-- 두 단계가 모두 끝나야 거래 엔진을 시작합니다. 실제 자산 입금 기능은 아닙니다.
 INSERT INTO balances(account_id,account_kind,asset_code,available) VALUES
 ('00000000-0000-0000-0000-00000000000b','CUSTOMER','TQUOTE',1000000),
 ('00000000-0000-0000-0000-00000000000b','CUSTOMER','TBASE',0),
