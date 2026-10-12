@@ -31,17 +31,33 @@ def wait_ready():
     raise RuntimeError("Kibana가 준비되지 않았습니다. services.sh logs kibana로 확인하세요.")
 
 
+def prepare_data_view():
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        try:
+            try:
+                call(KIBANA + "/api/data_views/data_view/titan-local-logs")
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+                call(KIBANA + "/api/data_views/data_view", {"data_view": {
+                    "id": "titan-local-logs", "title": "titan-logs-*", "name": "Titan 로컬 거래 로그",
+                    "timeFieldName": "@timestamp", "allowNoIndex": True}})
+            return
+        except HTTPError as error:
+            # 상태 API가 준비되어도 데이터 보기 API는 잠시 준비 중일 수 있습니다.
+            if error.code != 503:
+                raise
+        except (URLError, OSError):
+            pass
+        time.sleep(1)
+    raise RuntimeError("Kibana 데이터 보기 준비 시간 초과. services.sh logs kibana로 확인하세요.")
+
+
 def main():
     call(SEARCH + "/_index_template/titan-local-logs", json.loads((HERE / "template.json").read_text()), "PUT")
     wait_ready()
-    try:
-        call(KIBANA + "/api/data_views/data_view/titan-local-logs")
-    except HTTPError as error:
-        if error.code != 404:
-            raise
-        call(KIBANA + "/api/data_views/data_view", {"data_view": {
-            "id": "titan-local-logs", "title": "titan-logs-*", "name": "Titan 로컬 거래 로그",
-            "timeFieldName": "@timestamp", "allowNoIndex": True}})
+    prepare_data_view()
     print("검색 스키마·데이터 보기 준비 완료")
 
 
