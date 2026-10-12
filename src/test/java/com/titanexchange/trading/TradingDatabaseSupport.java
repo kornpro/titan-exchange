@@ -49,7 +49,12 @@ abstract class TradingDatabaseSupport {
     // 기본 파티션은 이 전용 테스트 DB에서만 사용합니다. 운영은 월별 사전 생성입니다.
     for (String table :
         new String[] {
-          "trades", "account_trades", "ledger_transactions", "ledger_entries", "transaction_events"
+          "trades",
+          "account_trades",
+          "ledger_transactions",
+          "ledger_entries",
+          "transaction_events",
+          "admin_audit_logs"
         }) {
       sql.execute(
           "CREATE TABLE IF NOT EXISTS exchange."
@@ -94,6 +99,8 @@ abstract class TradingDatabaseSupport {
   @AfterEach
   void clean() {
     if (sql == null) return;
+    sql.execute("DROP TRIGGER IF EXISTS test_fail_audit ON exchange.admin_audit_logs");
+    sql.execute("DROP FUNCTION IF EXISTS exchange.test_fail_audit()");
     sql.execute("DROP TRIGGER IF EXISTS test_fail_outbox ON exchange.outbox");
     sql.execute("DROP FUNCTION IF EXISTS exchange.test_fail_outbox()");
     sql.execute("TRUNCATE exchange.principals, exchange.assets, exchange.commands CASCADE");

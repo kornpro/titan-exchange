@@ -27,7 +27,7 @@ public class AdminAuthorization {
     };
   }
 
-  private AdminAccess load(Authentication authentication) {
+  AdminAccess load(Authentication authentication) {
     // 고객 JWT나 다른 로그인 방식은 관리자 세션으로 인정하지 않습니다.
     if (!(authentication instanceof OAuth2AuthenticationToken token)
         || !token.isAuthenticated()

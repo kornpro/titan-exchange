@@ -22,10 +22,11 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 내부 주문 처리 서비스. 아직 HTTP 주문 접수에는 연결하지 않습니다. */
+/** 거래 큐에서 호출하는 주문 트랜잭션입니다. */
 @Service
 public class OrderTransactionService {
   private static final Logger log = LoggerFactory.getLogger(OrderTransactionService.class);
+  private final com.titanexchange.admin.AdminAuditService audit;
   private final TradingMapper mapper;
   private final LedgerWriter ledger;
   private final TransactionTemplate transaction;
@@ -35,10 +36,12 @@ public class OrderTransactionService {
 
   public OrderTransactionService(
       TradingMapper mapper,
+      com.titanexchange.admin.AdminAuditService audit,
       LedgerWriter ledger,
       PlatformTransactionManager transactionManager,
       @Value("${titan.trading.fee-account-id:}") String feeAccountSetting) {
     this.mapper = mapper;
+    this.audit = audit;
     this.ledger = ledger;
     this.feeAccountSetting = feeAccountSetting;
     transaction = new TransactionTemplate(transactionManager);
@@ -120,11 +123,35 @@ public class OrderTransactionService {
       Map<UUID, IndexedOrderBook> books,
       long expectedSequence) {
     return transaction.execute(
-        status -> cancel(request, trace, receivedAt, token, books, expectedSequence));
+        status -> cancel(request, null, trace, receivedAt, token, books, expectedSequence));
+  }
+
+  CommittedOrder adminCancelOnEngine(
+      AdminCancelOrder request,
+      TraceContext trace,
+      Instant receivedAt,
+      EngineToken token,
+      Map<UUID, IndexedOrderBook> books,
+      long expectedSequence) {
+    return transaction.execute(
+        status ->
+            cancel(
+                new CancelOrder(request.actorId(), request.requestId(), request.orderId()),
+                request,
+                trace,
+                receivedAt,
+                token,
+                books,
+                expectedSequence));
+  }
+
+  void auditAdminFailure(TradingRequest request, TraceContext trace, String code, boolean unknown) {
+    if (request instanceof AdminCancelOrder admin) audit.failed(admin, trace, code, unknown);
   }
 
   private CommittedOrder cancel(
       CancelOrder request,
+      AdminCancelOrder admin,
       TraceContext trace,
       Instant receivedAt,
       EngineToken token,
@@ -135,9 +162,21 @@ public class OrderTransactionService {
     verifyOwnership(state, token);
     if (state.sequence() != expectedSequence)
       throw new IllegalStateException("ENGINE_SEQUENCE_MISMATCH");
-    TradingRows.Customer customer = mapper.findCustomer(request.actorId());
-    if (customer == null) throw new OrderRequestException("활성 고객 인증 주체가 아닙니다.");
-    String payloadHash = digest("CANCEL_ORDER|v1|" + request.orderId());
+    UUID accountId;
+    if (admin == null) {
+      TradingRows.Customer customer = mapper.findCustomer(request.actorId());
+      if (customer == null) throw new OrderRequestException("활성 고객 인증 주체가 아닙니다.");
+      accountId = customer.id();
+    } else {
+      // HTTP 검사 후 큐에서 기다리는 동안 권한이 바뀔 수 있어 실행 시 다시 확인합니다.
+      if (!audit.canCancel(admin)) throw new OrderRequestException("ADMIN_CANCEL_FORBIDDEN");
+      String account = audit.orderAccount(request.orderId());
+      accountId = account == null ? null : UUID.fromString(account);
+    }
+    String payloadHash =
+        admin == null
+            ? digest("CANCEL_ORDER|v1|" + request.orderId())
+            : digest("ADMIN_CANCEL_ORDER|v1|" + request.orderId() + "|" + admin.reason());
     TradingRows.SavedCommand saved = mapper.findCommand(request.actorId(), request.requestId());
     if (saved != null) {
       if (!saved.payloadHash().equals(payloadHash))
@@ -162,9 +201,14 @@ public class OrderTransactionService {
     org.slf4j.MDC.put("transaction.id", command.id().toString());
     org.slf4j.MDC.put("command.sequence", Long.toString(command.sequence()));
 
-    // 2. 본인 주문만 잠급니다. 다른 고객의 주문 존재 여부를 노출하지 않습니다.
-    TradingRows.CancelTarget target = mapper.findCancelTarget(request.orderId(), customer.id());
-    if (target == null) return reject(command, "ORDER_NOT_FOUND");
+    // 2. 고객은 본인 계정으로 제한하고, 관리자는 권한 확인 후 대상 계정의 주문을 잠급니다.
+    TradingRows.CancelTarget target = mapper.findCancelTarget(request.orderId(), accountId);
+    String before = admin == null ? null : audit.snapshot(request.orderId());
+    if (target == null) {
+      var rejected = reject(command, "ORDER_NOT_FOUND");
+      if (admin != null) audit.committed(admin, command, before, "ORDER_NOT_FOUND", false);
+      return rejected;
+    }
     boolean active = target.status().equals("OPEN") || target.status().equals("PARTIALLY_FILLED");
     LimitOrder memory = null;
     BigDecimal canceled = target.canceledQuantity();
@@ -197,12 +241,12 @@ public class OrderTransactionService {
           null,
           List.of(
               entry(
-                  customer.id(),
+                  accountId,
                   target.reservedAsset(),
                   LedgerWriter.Bucket.RESERVED,
                   target.reservedAmount().negate()),
               entry(
-                  customer.id(),
+                  accountId,
                   target.reservedAsset(),
                   LedgerWriter.Bucket.AVAILABLE,
                   target.reservedAmount())));
@@ -229,6 +273,7 @@ public class OrderTransactionService {
             command.executionUuid());
     log.info("ORDER_CANCEL_STAGED order_id={} code={}", target.id(), code);
     saveResult(command, outcome);
+    if (admin != null) audit.committed(admin, command, before, code, true);
     // 5. 여기서는 메모리를 변경하지 않습니다. 실제 커밋 후 거래 스레드가 제거합니다.
     return new CommittedOrder(outcome, null, null, command.sequence(), memory);
   }

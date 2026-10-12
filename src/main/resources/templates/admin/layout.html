@@ -35,6 +35,7 @@
       <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/orders}">
         주문 조회
       </a>
+      <a th:if="${adminAccess.can('AUDIT_READ')}" th:href="@{/admin/audit}">감사 로그</a>
     </nav>
   </body>
 </html>

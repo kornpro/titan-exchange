@@ -97,16 +97,19 @@ public class TradingEngine implements SmartLifecycle {
     TraceContext parent = MdcScope.current();
     TraceContext trace = parent == null ? TraceContext.root() : parent.child();
     OrderTicket ticket = new OrderTicket(trace.uuid());
+    String rejected = null;
     synchronized (gate) {
       if (state != State.RUNNING) {
-        reject(ticket, trace, "ENGINE_NOT_READY");
+        rejected = "ENGINE_NOT_READY";
       } else if (!queue.offer(
           new Pending(request, trace, Instant.now().truncatedTo(ChronoUnit.MICROS), ticket))) {
-        reject(ticket, trace, "QUEUE_FULL");
+        rejected = "QUEUE_FULL";
       } else {
         log.info("ORDER_QUEUED child_uuid={}", trace.uuid());
       }
     }
+    // 거절 감사 저장 때문에 정상 고객의 큐 접수 잠금을 오래 잡지 않습니다.
+    if (rejected != null) reject(request, ticket, trace, rejected);
     return ticket;
   }
 
@@ -121,7 +124,7 @@ public class TradingEngine implements SmartLifecycle {
         // stop과 경합한 작업은 아직 실행하지 않았다면 거절합니다.
         synchronized (gate) {
           if (state != State.RUNNING) {
-            reject(pending.ticket(), pending.trace(), "ENGINE_NOT_READY");
+            reject(pending.request(), pending.ticket(), pending.trace(), "ENGINE_NOT_READY");
             continue;
           }
         }
@@ -134,6 +137,10 @@ public class TradingEngine implements SmartLifecycle {
               committed =
                   service.placeOnEngine(
                       place, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
+            } else if (pending.request() instanceof AdminCancelOrder admin) {
+              committed =
+                  service.adminCancelOnEngine(
+                      admin, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
             } else {
               CancelOrder cancel = (CancelOrder) pending.request();
               committed =
@@ -160,9 +167,13 @@ public class TradingEngine implements SmartLifecycle {
             pending.ticket().succeed(committed.outcome());
           } catch (OrderRequestException error) {
             log.info("ORDER_REQUEST_REJECTED reason={}", error.getMessage());
+            service.auditAdminFailure(
+                pending.request(), pending.trace(), error.getMessage(), false);
             pending.ticket().fail(error);
           } catch (Throwable error) {
             log.error("ORDER_EXECUTION_FAILED type={}", error.getClass().getSimpleName());
+            service.auditAdminFailure(
+                pending.request(), pending.trace(), "COMMIT_RESULT_UNKNOWN", true);
             pending.ticket().fail(error);
             throw error;
           }
@@ -205,9 +216,10 @@ public class TradingEngine implements SmartLifecycle {
     }
   }
 
-  private void reject(OrderTicket ticket, TraceContext trace, String code) {
+  private void reject(TradingRequest request, OrderTicket ticket, TraceContext trace, String code) {
     try (MdcScope ignored = MdcScope.open(trace)) {
       log.info("ORDER_QUEUE_REJECTED code={}", code);
+      service.auditAdminFailure(request, trace, code, false);
       ticket.fail(new TradingUnavailableException(code));
     }
   }
@@ -215,6 +227,6 @@ public class TradingEngine implements SmartLifecycle {
   private void failQueued() {
     Pending pending;
     while ((pending = queue.poll()) != null)
-      reject(pending.ticket(), pending.trace(), "ENGINE_NOT_READY");
+      reject(pending.request(), pending.ticket(), pending.trace(), "ENGINE_NOT_READY");
   }
 }

@@ -42,7 +42,8 @@ public class AdminSecurityConfiguration {
 
   @Bean
   @Order(1)
-  SecurityFilterChain adminSecurity(HttpSecurity http, AdminAuthorization access) throws Exception {
+  SecurityFilterChain adminSecurity(
+      HttpSecurity http, AdminAuthorization access, AdminDeniedAudit deniedAudit) throws Exception {
     http.securityMatcher(
         "/admin", "/admin/**", "/oauth2/authorization/admin", "/login/oauth2/code/admin");
     http.sessionManagement(
@@ -63,6 +64,12 @@ public class AdminSecurityConfiguration {
                 .access(access.require("MARKET_READ"))
                 .requestMatchers(HttpMethod.GET, "/admin/orders")
                 .access(access.require("ORDER_READ"))
+                .requestMatchers(HttpMethod.POST, "/admin/orders/*/cancel")
+                .access(access.require("ORDER_CANCEL"))
+                .requestMatchers(HttpMethod.GET, "/admin/cancel-result")
+                .access(access.require("ORDER_CANCEL"))
+                .requestMatchers(HttpMethod.GET, "/admin/audit")
+                .access(access.require("AUDIT_READ"))
                 .anyRequest()
                 .denyAll());
     http.oauth2Login(
@@ -85,6 +92,7 @@ public class AdminSecurityConfiguration {
                 .authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint("/admin/login"))
                 .accessDeniedHandler(
                     (request, response, error) -> {
+                      deniedAudit.record(request);
                       response.setStatus(403);
                       response.setContentType("text/html;charset=UTF-8");
                       response

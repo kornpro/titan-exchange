@@ -49,6 +49,7 @@ public class AdminController {
   String order(
       @RequestParam(required = false) UUID orderId, Model model, HttpServletResponse response) {
     model.addAttribute("orderId", orderId);
+    model.addAttribute("cancelRequestId", UUID.randomUUID().toString());
     if (orderId != null) {
       var order = mapper.findOrder(orderId);
       model.addAttribute("order", order);

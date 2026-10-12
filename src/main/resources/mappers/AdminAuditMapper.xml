@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.admin.AdminAuditMapper">
+  <select id="canCancel" resultType="boolean">
+    SELECT EXISTS (
+      SELECT 1 FROM exchange.admins a JOIN exchange.principals p ON p.id=a.principal_id
+      JOIN exchange.admin_role_members rm ON rm.admin_id=a.id
+      JOIN exchange.admin_role_permissions rp ON rp.role_id=rm.role_id
+      WHERE a.id=#{adminId} AND p.id=#{actorId} AND a.enabled AND p.enabled
+        AND p.kind='ADMIN' AND rp.permission_code='ORDER_CANCEL'
+    )
+  </select>
+  <select id="principalId" resultType="string">
+    SELECT principal_id::text FROM exchange.admins WHERE id=CAST(#{adminId} AS uuid)
+  </select>
+  <select id="orderAccount" resultType="string">
+    SELECT account_id::text FROM exchange.orders WHERE id=#{orderId}
+  </select>
+  <select id="orderSnapshot" resultType="string">
+    SELECT jsonb_build_object('status',status,'filledQuantity',filled_quantity::text,
+      'canceledQuantity',canceled_quantity::text,'remainingQuantity',remaining_quantity::text,
+      'reservedAsset',reserved_asset,'reservedAmount',reserved_amount::text)::text
+    FROM exchange.orders WHERE id=#{orderId}
+  </select>
+  <insert id="insert">
+    INSERT INTO exchange.admin_audit_logs(occurred_at,id,admin_id,command_id,action,target_type,target_id,
+      reason,outcome,before_values,after_values,error_code,root_uuid,uuid,parent_uuid,client_ip)
+    VALUES (#{occurredAt},#{id},#{adminId},#{commandId},'ORDER_CANCEL','ORDER',#{targetId},
+      #{reason},#{outcome},CAST(#{beforeValues} AS jsonb),CAST(#{afterValues} AS jsonb),#{errorCode},
+      #{rootUuid,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler},#{uuid},#{parentUuid},CAST(#{clientIp} AS inet))
+  </insert>
+  <resultMap id="audit" type="com.titanexchange.admin.AdminAuditRow">
+    <constructor>
+      <arg column="occurred_at" javaType="java.time.Instant"/>
+      <arg column="id" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="admin_id" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="command_id" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="target_id" javaType="string"/>
+      <arg column="reason" javaType="string"/>
+      <arg column="outcome" javaType="string"/>
+      <arg column="before_values" javaType="string"/>
+      <arg column="after_values" javaType="string"/>
+      <arg column="error_code" javaType="string"/>
+      <arg column="root_uuid" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="uuid" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="parent_uuid" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
+      <arg column="client_ip" javaType="string"/>
+    </constructor>
+  </resultMap>
+  <select id="findByRoot" resultMap="audit">
+    SELECT occurred_at,id,admin_id,command_id,target_id,reason,outcome,before_values::text,
+      after_values::text,error_code,root_uuid,uuid,parent_uuid,client_ip::text
+    FROM exchange.admin_audit_logs WHERE root_uuid=#{rootUuid,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler}
+      AND occurred_at &gt;= #{from} AND occurred_at &lt; #{to}
+      <if test="afterTime != null">AND (occurred_at,id) &gt; (#{afterTime},#{afterId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})</if>
+    ORDER BY occurred_at,id LIMIT 51
+  </select>
+  <select id="findResult" resultType="string">
+    SELECT r.response_body::text FROM exchange.commands c
+    JOIN exchange.admins a ON a.principal_id=c.actor_id
+    JOIN exchange.command_results r ON r.command_id=c.id
+    WHERE a.id=#{adminId} AND c.request_id=#{requestId}
+  </select>
+</mapper>

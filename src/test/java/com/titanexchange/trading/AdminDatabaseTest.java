@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-@SpringBootTest(properties = "titan.admin.enabled=true")
+@SpringBootTest(properties = {"titan.admin.enabled=true", "titan.trading.response-wait-millis=100"})
 class AdminDatabaseTest extends TradingDatabaseSupport {
   private static final UUID ADMIN = uuid(71);
   private static final UUID PRINCIPAL = uuid(72);
@@ -189,5 +189,310 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
     web.perform(post("/admin/logout").with(login()).with(csrf()))
         .andExpect(status().is3xxRedirection())
         .andExpect(redirectedUrl("/admin/login?logout"));
+  }
+
+  @Autowired TradingEngine engine;
+
+  void operatorRole() {
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    sql.update(
+        "INSERT INTO exchange.admin_role_members(admin_id,role_id) SELECT ?,id FROM"
+            + " exchange.admin_roles WHERE code='OPERATOR'",
+        ADMIN);
+  }
+
+  AdminCancelOrder adminCancel(UUID orderId, String key, String reason) {
+    return new AdminCancelOrder(PRINCIPAL, key, orderId, ADMIN, reason, "127.0.0.1");
+  }
+
+  @Test
+  void operatorCancelIsAtomicIdempotentAndVisibleInAudit() throws Exception {
+    operatorRole();
+    var placed = place(BUYER_ACTOR, "admin-order", Side.BUY, "100", "1");
+    engine.start();
+    try {
+      var command = adminCancel(placed.orderId(), "cancel-one", "고객 요청 확인");
+      var result = engine.submit(command).await(java.time.Duration.ofSeconds(5));
+      assertThat(result.code()).isEqualTo("ORDER_CANCELED");
+      assertThat(engine.submit(command).await(java.time.Duration.ofSeconds(5))).isEqualTo(result);
+      assertThat(count("admin_audit_logs")).isEqualTo(1);
+      balance(BUYER, "TQUOTE", "1000", "0");
+      assertThat(
+              sql.queryForObject(
+                  "SELECT actor_id FROM exchange.commands WHERE id=?",
+                  UUID.class,
+                  result.commandId()))
+          .isEqualTo(PRINCIPAL);
+      assertThat(
+              sql.queryForObject(
+                  "SELECT before_values->>'status' FROM exchange.admin_audit_logs", String.class))
+          .isEqualTo("OPEN");
+      assertThat(
+              sql.queryForObject(
+                  "SELECT after_values->>'status' FROM exchange.admin_audit_logs", String.class))
+          .isEqualTo("CANCELED");
+      web.perform(get("/admin/audit").param("rootUuid", result.rootUuid().toString()).with(login()))
+          .andExpect(status().isOk())
+          .andExpect(content().string(org.hamcrest.Matchers.containsString("고객 요청 확인")));
+      web.perform(get("/admin/cancel-result").param("requestId", "cancel-one").with(login()))
+          .andExpect(status().isOk())
+          .andExpect(content().string(org.hamcrest.Matchers.containsString("ORDER_CANCELED")));
+      assertLedgerAndReservations();
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void auditWriteFailureRollsBackOrderAndStopsEngine() throws Exception {
+    operatorRole();
+    var placed = place(BUYER_ACTOR, "admin-order", Side.BUY, "100", "1");
+    sql.execute(
+        "CREATE FUNCTION exchange.test_fail_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF"
+            + " NEW.outcome='SUCCEEDED' THEN RAISE EXCEPTION 'test audit failure'; END IF; RETURN"
+            + " NEW; END $$");
+    sql.execute(
+        "CREATE TRIGGER test_fail_audit BEFORE INSERT ON exchange.admin_audit_logs FOR EACH ROW"
+            + " EXECUTE FUNCTION exchange.test_fail_audit()");
+    engine.start();
+    try {
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () ->
+                  engine
+                      .submit(adminCancel(placed.orderId(), "fail", "감사 장애 검사"))
+                      .await(java.time.Duration.ofSeconds(5)))
+          .isInstanceOf(java.util.concurrent.ExecutionException.class);
+    } finally {
+      engine.stop();
+    }
+    balance(BUYER, "TQUOTE", "900", "100");
+    assertThat(
+            sql.queryForObject(
+                "SELECT status FROM exchange.orders WHERE id=?", String.class, placed.orderId()))
+        .isEqualTo("OPEN");
+    assertThat(
+            sql.queryForObject(
+                "SELECT count(*) FROM exchange.commands WHERE actor_id=?",
+                Integer.class,
+                PRINCIPAL))
+        .isZero();
+    assertThat(sql.queryForObject("SELECT outcome FROM exchange.admin_audit_logs", String.class))
+        .isEqualTo("UNKNOWN");
+    assertLedgerAndReservations();
+  }
+
+  @Test
+  void executionRechecksPermissionsAndRejectsChangedPayload() throws Exception {
+    operatorRole();
+    var placed = place(BUYER_ACTOR, "admin-order", Side.BUY, "100", "1");
+    engine.start();
+    try {
+      engine
+          .submit(adminCancel(placed.orderId(), "same", "사유 A"))
+          .await(java.time.Duration.ofSeconds(5));
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () ->
+                  engine
+                      .submit(adminCancel(placed.orderId(), "same", "사유 B"))
+                      .await(java.time.Duration.ofSeconds(5)))
+          .hasCauseInstanceOf(OrderRequestException.class);
+      sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () ->
+                  engine
+                      .submit(adminCancel(placed.orderId(), "revoked", "권한 회수"))
+                      .await(java.time.Duration.ofSeconds(5)))
+          .hasCauseInstanceOf(OrderRequestException.class);
+      assertThat(engine.isRunning()).isTrue();
+      assertThat(
+              sql.queryForObject(
+                  "SELECT count(*) FROM exchange.admin_audit_logs WHERE outcome='REJECTED'",
+                  Integer.class))
+          .isEqualTo(2);
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void formRequiresPermissionCsrfAndReason() throws Exception {
+    var placed = place(BUYER_ACTOR, "admin-order", Side.BUY, "100", "1");
+    String path = "/admin/orders/" + placed.orderId() + "/cancel";
+    web.perform(
+            post(path).param("requestId", "one").param("reason", "사유").with(login()).with(csrf()))
+        .andExpect(status().isForbidden());
+    operatorRole();
+    web.perform(post(path).param("requestId", "one").param("reason", "사유").with(login()))
+        .andExpect(status().isForbidden());
+    web.perform(
+            post(path).param("requestId", "one").param("reason", " ").with(login()).with(csrf()))
+        .andExpect(status().isBadRequest());
+    assertThat(
+            sql.queryForObject(
+                "SELECT count(*) FROM exchange.admin_audit_logs WHERE"
+                    + " error_code='HTTP_ACCESS_DENIED'",
+                Integer.class))
+        .isEqualTo(2);
+    engine.start();
+    try {
+      web.perform(
+              post(path)
+                  .param("requestId", "one")
+                  .param("reason", "운영 확인")
+                  .with(login())
+                  .with(csrf()))
+          .andExpect(status().isOk())
+          .andExpect(content().string(org.hamcrest.Matchers.containsString("ORDER_CANCELED")));
+      web.perform(get("/admin/orders").param("orderId", placed.orderId().toString()).with(login()))
+          .andExpect(status().isOk())
+          .andExpect(
+              content()
+                  .string(
+                      org.hamcrest.Matchers.not(
+                          org.hamcrest.Matchers.containsString("사유를 기록하고 잔여 주문 취소"))));
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void missingOrderAndUnavailableEngineAreAudited() throws Exception {
+    operatorRole();
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                engine
+                    .submit(adminCancel(uuid(555), "stopped", "엔진 중단"))
+                    .await(java.time.Duration.ofSeconds(5)))
+        .hasCauseInstanceOf(TradingUnavailableException.class);
+    engine.start();
+    try {
+      var result =
+          engine
+              .submit(adminCancel(uuid(555), "missing", "없는 주문"))
+              .await(java.time.Duration.ofSeconds(5));
+      assertThat(result.code()).isEqualTo("ORDER_NOT_FOUND");
+      assertThat(count("admin_audit_logs")).isEqualTo(2);
+      assertThat(engine.isRunning()).isTrue();
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void auditSearchRequiresPermissionAndBoundedPeriod() throws Exception {
+    web.perform(get("/admin/audit").with(login())).andExpect(status().isForbidden());
+    operatorRole();
+    web.perform(get("/admin/audit").with(login())).andExpect(status().isOk());
+    web.perform(
+            get("/admin/audit")
+                .param("rootUuid", uuid(555).toString())
+                .param("from", "2026-01-01T00:00:00Z")
+                .param("to", "2026-03-01T00:00:00Z")
+                .with(login()))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void partialFillIsPreservedAndRepeatedClosedCancelDoesNotMoveFunds() throws Exception {
+    operatorRole();
+    var placed = place(BUYER_ACTOR, "partial-buy", Side.BUY, "100", "2");
+    place(SELLER_ACTOR, "partial-sell", Side.SELL, "100", "0.5");
+    engine.start();
+    try {
+      var result =
+          engine
+              .submit(adminCancel(placed.orderId(), "partial-cancel", "잔여만 취소"))
+              .await(java.time.Duration.ofSeconds(5));
+      assertThat(new java.math.BigDecimal(result.filledQuantity())).isEqualByComparingTo("0.5");
+      assertThat(new java.math.BigDecimal(result.canceledQuantity())).isEqualByComparingTo("1.5");
+      int entries = count("ledger_entries");
+      assertThat(
+              engine
+                  .submit(adminCancel(placed.orderId(), "closed-cancel", "종료 확인"))
+                  .await(java.time.Duration.ofSeconds(5))
+                  .code())
+          .isEqualTo("ORDER_ALREADY_CLOSED");
+      assertThat(count("ledger_entries")).isEqualTo(entries);
+      balance(BUYER, "TQUOTE", "950", "0");
+      assertLedgerAndReservations();
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void responseTimeoutDoesNotCancelTheQueuedOperation() throws Exception {
+    operatorRole();
+    var placed = place(BUYER_ACTOR, "pending-buy", Side.BUY, "100", "1");
+    engine.start();
+    try {
+      try (var connection = dataSource.getConnection()) {
+        connection.setAutoCommit(false);
+        try (var statement = connection.createStatement()) {
+          statement
+              .executeQuery("SELECT id FROM exchange.engine_state WHERE id=1 FOR UPDATE")
+              .close();
+          web.perform(
+                  post("/admin/orders/" + placed.orderId() + "/cancel")
+                      .param("requestId", "pending-cancel")
+                      .param("reason", "대기 취소")
+                      .with(login())
+                      .with(csrf()))
+              .andExpect(status().isAccepted())
+              .andExpect(content().string(org.hamcrest.Matchers.containsString("처리 중")));
+        }
+        connection.commit();
+      }
+      var result =
+          engine
+              .submit(adminCancel(placed.orderId(), "pending-cancel", "대기 취소"))
+              .await(java.time.Duration.ofSeconds(5));
+      assertThat(result.code()).isEqualTo("ORDER_CANCELED");
+      assertThat(count("admin_audit_logs")).isEqualTo(1);
+      balance(BUYER, "TQUOTE", "1000", "0");
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void auditCursorReadsEqualTimestampsWithoutDuplicates() {
+    var mapper = context.getBean(com.titanexchange.admin.AdminAuditMapper.class);
+    var time = java.time.Instant.parse("2026-10-12T00:00:00Z");
+    var root = uuid(901);
+    for (int i = 1; i <= 51; i++)
+      mapper.insert(
+          new com.titanexchange.admin.AdminAuditRow(
+              time,
+              uuid(1000 + i),
+              ADMIN,
+              null,
+              uuid(555).toString(),
+              "페이지 검사",
+              "REJECTED",
+              null,
+              null,
+              "TEST",
+              root,
+              uuid(2000 + i),
+              null,
+              "127.0.0.1"));
+    var first =
+        mapper.findByRoot(
+            new com.titanexchange.admin.AdminAuditSearch(
+                root, time, time.plusSeconds(1), null, null));
+    assertThat(first).hasSize(51);
+    var lastDisplayed = first.get(49);
+    var second =
+        mapper.findByRoot(
+            new com.titanexchange.admin.AdminAuditSearch(
+                root, time, time.plusSeconds(1), lastDisplayed.occurredAt(), lastDisplayed.id()));
+    assertThat(second).hasSize(1);
+    assertThat(second.getFirst().id()).isEqualTo(uuid(1051));
+    assertThat(
+            mapper.findByRoot(
+                new com.titanexchange.admin.AdminAuditSearch(
+                    root, time.minusSeconds(1), time, null, null)))
+        .isEmpty();
   }
 }

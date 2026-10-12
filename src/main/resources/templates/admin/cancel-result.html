@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('운영 작업')}"></head>
+<body>
+  <header th:replace="~{admin/layout :: header}"></header>
+  <nav th:replace="~{admin/layout :: menu}"></nav>
+  <main class="container py-4">
+    <h1 class="h3">취소 처리 결과</h1>
+    <p>요청 ID: <code th:text="${requestId}"></code></p>
+    <p th:if="${message != null}" class="alert alert-warning" th:text="${message}"></p>
+    <p th:if="${attemptRoot != null}">이번 시도의 추적 UUID: <code th:text="${attemptRoot}"></code></p>
+    <section th:if="${result != null}" class="card p-4 mb-3">
+      <p>결과: <strong th:text="${result.code}"></strong></p>
+      <p>ORDER_CANCELED: 잔여 취소 완료 / ORDER_ALREADY_CLOSED: 이미 종료 / ORDER_NOT_FOUND: 주문 없음</p>
+      <p>추적 UUID: <code th:text="${result.rootUuid}"></code></p>
+      <a th:if="${result.orderId != null and adminAccess.can('ORDER_READ')}"
+         th:href="@{/admin/orders(orderId=${result.orderId})}">현재 주문 보기</a>
+      <a th:if="${adminAccess.can('AUDIT_READ')}" th:href="@{/admin/audit(rootUuid=${result.rootUuid})}">감사 기록 보기 (최근 24시간)</a>
+    </section>
+    <a class="btn btn-outline-primary" th:href="@{/admin/cancel-result(requestId=${requestId})}">이 요청의 확정 결과 다시 확인</a>
+  </main>
+</body></html>

@@ -110,6 +110,15 @@
         <p class="text-secondary mt-3">
           주문 상태와 외부 알림 발송 성공 여부는 별개입니다. Kibana 직접 연결은 수집 환경 설정 후 제공합니다.
         </p>
+        <form th:if="${adminAccess.can('ORDER_CANCEL') and (order.status == 'OPEN' or order.status == 'PARTIALLY_FILLED')}"
+              th:action="@{/admin/orders/{id}/cancel(id=${order.orderId})}" method="post" class="border-top pt-3 mt-4">
+          <h2 class="h5">잔여 주문 취소</h2>
+          <p>이미 체결된 거래는 유지하고 남은 수량만 취소합니다.</p>
+          <input type="hidden" name="requestId" th:value="${cancelRequestId}">
+          <label for="reason" class="form-label">취소 사유 (필수)</label>
+          <textarea id="reason" name="reason" class="form-control mb-3" required maxlength="1000" rows="3"></textarea>
+          <button class="btn btn-danger" type="submit">사유를 기록하고 잔여 주문 취소</button>
+        </form>
       </section>
     </main>
   </body>
