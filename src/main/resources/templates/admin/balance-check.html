@@ -16,12 +16,27 @@
   </form>
   <p th:if="${message}" th:text="${message}" class="alert alert-warning"></p>
   <section th:if="${result}">
+    <div th:if="${run}" class="alert alert-info">
+      <strong>저장된 과거 점검 결과입니다. 현재 잔고를 뜻하지 않습니다.</strong>
+      <p>결과 ID: <span th:text="${run.id}"></span> · 실행자 ID: <span th:text="${run.adminId}"></span></p>
+      <p>저장 시각 (UTC): <span th:text="${run.recordedAt}"></span></p>
+      <p>요청 ID: <span th:text="${run.requestId}"></span></p>
+      <p>로그 root_uuid: <code th:text="${run.rootUuid}"></code> / uuid: <code th:text="${run.uuid}"></code></p>
+    </div>
+    <a th:href="@{/admin/reconciliation/balance/runs(accountId=${accountId},asset=${asset})}">이 계정·자산의 저장 이력 보기</a>
+    <form th:if="${run == null and adminAccess.can('RECONCILIATION_RUN')}" th:action="@{/admin/reconciliation/balance/runs}" method="post" class="my-3">
+      <input type="hidden" name="accountId" th:value="${accountId}">
+      <input type="hidden" name="asset" th:value="${asset}">
+      <input type="hidden" name="requestId" th:value="${requestId}">
+      <button class="btn btn-outline-primary" type="submit">다시 점검하고 결과 저장</button>
+      <small>지금 다시 읽은 금액으로 저장하므로 위 조회 결과와 달라질 수 있습니다.</small>
+    </form>
     <h2 class="h5" th:text="${result.passed() ? '보관된 원장 누적액과 현재 잔고가 일치합니다' : '원장과 잔고에 차이가 있습니다'}"></h2>
     <p>조회 기준 시각 (UTC): <span th:text="${result.checkedAt}"></span></p>
     <p>원장 항목 수: <span th:text="${result.entryCount}"></span>건</p>
     <p th:if="${result.entryCount == 0}" class="alert alert-warning">원장 기록이 없습니다. 잔고가 0이면 수치상 일치하지만 과거 기록의 완전성을 보장하지 않습니다.</p>
     <div class="table-responsive"><table class="table table-bordered">
-      <thead><tr><th>잔고 구분</th><th>전체 원장 누적액</th><th>현재 잔고</th><th>차이 (현재 − 원장)</th><th>결과</th></tr></thead>
+      <thead><tr><th>잔고 구분</th><th>전체 원장 누적액</th><th>점검 당시 잔고</th><th>차이 (잔고 − 원장)</th><th>결과</th></tr></thead>
       <tbody><tr th:each="bucket : ${result.buckets}">
         <td th:text="${bucket.name}"></td><td th:text="${bucket.expectedText()}"></td>
         <td th:text="${bucket.actualText()}"></td><td th:text="${bucket.differenceText()}"></td>

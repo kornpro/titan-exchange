@@ -185,6 +185,20 @@ def main():
     print("PASS: 개시 원장 포함 고객·테스트 발행 계정의 자산별 전체 잔고 대사")
 
 
+    # 실제 관리자 폼의 CSRF·요청 ID로 저장하고 동일 요청을 한 번 더 보냅니다.
+    action = "/admin/reconciliation/balance/runs"
+    form = next(f for f in Forms(html).forms if f["action"] == action)
+    fields = form["inputs"]
+    for _ in range(2):
+        status, saved_html = request(admin, APP + action, data=fields, form=True)
+        assert status == 200 and "저장된 과거 점검 결과" in saved_html
+    request_id = str(uuid.UUID(fields["requestId"]))
+    assert sql("SELECT count(*) FROM exchange.balance_reconciliation_runs WHERE request_id='" + request_id + "'") == "1"
+    report_id = str(uuid.UUID(sql("SELECT id FROM exchange.balance_reconciliation_runs WHERE request_id='" + request_id + "'")))
+    status, history = request(admin, APP + action + "?" + urlencode({"accountId": account, "asset": asset}))
+    assert status == 200 and report_id in history
+    print("PASS: 대사 결과 저장·동일 요청 중복 방지·저장 이력 조회")
+
     # HTTP 400을 돌려주어 자동 재시도를 종료시킨 뒤 관리자 폼으로 재예약합니다.
     mode("reject")
     try:

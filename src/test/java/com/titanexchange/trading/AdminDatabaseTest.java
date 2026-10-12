@@ -71,6 +71,181 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
         .idToken(token -> token.issuer("https://login.test").subject("operator"));
   }
 
+  @Autowired com.titanexchange.reconciliation.BalanceRunService balanceRuns;
+  @Autowired com.titanexchange.reconciliation.BalanceRunMapper balanceReports;
+
+  void grantBalanceRun() {
+    sql.update(
+        "INSERT INTO exchange.admin_role_members(admin_id,role_id) SELECT ?,id FROM"
+            + " exchange.admin_roles WHERE code='OPERATOR'",
+        ADMIN);
+  }
+
+  @Test
+  void savedBalanceReportPreservesEvidenceAndRequiresPermissionAndCsrf() throws Exception {
+    var requestId = UUID.randomUUID();
+    var path = "/admin/reconciliation/balance/runs";
+    web.perform(
+            post(path)
+                .with(login())
+                .with(csrf())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .param("requestId", requestId.toString()))
+        .andExpect(status().isForbidden());
+    grantBalanceRun();
+    web.perform(
+            post(path)
+                .with(login())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .param("requestId", requestId.toString()))
+        .andExpect(status().isForbidden());
+    web.perform(
+            post(path)
+                .with(login())
+                .with(csrf())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .param("requestId", requestId.toString()))
+        .andExpect(status().is3xxRedirection());
+    var saved = balanceReports.request(ADMIN, requestId);
+    assertThat(saved.passed()).isFalse();
+    assertThat(saved.actualAvailable()).isEqualByComparingTo("1000");
+    sql.update(
+        "UPDATE exchange.balances SET available=0 WHERE account_id=? AND asset_code='TQUOTE'",
+        BUYER);
+    assertThat(balanceRuns.save(ADMIN, requestId, BUYER, "TQUOTE").id()).isEqualTo(saved.id());
+    assertThat(balanceReports.find(UUID.fromString(saved.id())).actualAvailable())
+        .isEqualByComparingTo("1000");
+    web.perform(get("/admin/reconciliation/balance/run").with(login()).param("id", saved.id()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("저장된 과거 점검 결과")));
+    web.perform(
+            get(path).with(login()).param("accountId", BUYER.toString()).param("asset", "TQUOTE"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString(saved.id())));
+    web.perform(
+            post(path)
+                .with(login())
+                .with(csrf())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TBASE")
+                .param("requestId", requestId.toString()))
+        .andExpect(status().isConflict());
+    assertThat(
+            sql.queryForObject(
+                "SELECT count(*) FROM exchange.balance_reconciliation_runs", Long.class))
+        .isEqualTo(1);
+    sql.update("UPDATE exchange.admins SET enabled=false WHERE id=?", ADMIN);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> balanceRuns.save(ADMIN, requestId, BUYER, "TQUOTE"))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  }
+
+  @Test
+  void failedBalanceReportInsertLeavesNoSavedResult() {
+    grantBalanceRun();
+    var requestId = UUID.randomUUID();
+    sql.execute(
+        "CREATE FUNCTION exchange.reject_balance_report() RETURNS trigger LANGUAGE plpgsql AS $$"
+            + " BEGIN RAISE EXCEPTION 'test storage failure'; END $$");
+    sql.execute(
+        "CREATE TRIGGER reject_balance_report BEFORE INSERT ON exchange.balance_reconciliation_runs"
+            + " FOR EACH ROW EXECUTE FUNCTION exchange.reject_balance_report()");
+    try {
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> balanceRuns.save(ADMIN, requestId, BUYER, "TQUOTE"))
+          .isInstanceOf(org.springframework.dao.DataAccessException.class);
+      assertThat(balanceReports.request(ADMIN, requestId)).isNull();
+    } finally {
+      sql.execute("DROP TRIGGER reject_balance_report ON exchange.balance_reconciliation_runs");
+      sql.execute("DROP FUNCTION exchange.reject_balance_report()");
+    }
+    assertThat(balanceRuns.save(ADMIN, requestId, BUYER, "TQUOTE")).isNotNull();
+  }
+
+  @Test
+  void concurrentBalanceSaveReturnsOneOriginalReport() throws Exception {
+    grantBalanceRun();
+    var requestId = UUID.randomUUID();
+    try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      var start = new java.util.concurrent.CountDownLatch(1);
+      java.util.concurrent.Callable<String> task =
+          () -> {
+            start.await();
+            return balanceRuns.save(ADMIN, requestId, BUYER, "TQUOTE").id();
+          };
+      var first = executor.submit(task);
+      var second = executor.submit(task);
+      start.countDown();
+      assertThat(first.get(10, java.util.concurrent.TimeUnit.SECONDS))
+          .isEqualTo(second.get(10, java.util.concurrent.TimeUnit.SECONDS));
+    }
+    assertThat(
+            sql.queryForObject(
+                "SELECT count(*) FROM exchange.balance_reconciliation_runs", Long.class))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void balanceHistoryCursorHandlesEqualTimestampsAndValidatesBounds() throws Exception {
+    grantBalanceRun();
+    var run = balanceRuns.save(ADMIN, UUID.randomUUID(), BUYER, "TQUOTE");
+    var at = java.time.Instant.parse("2026-01-01T00:00:00Z");
+    sql.update(
+        "UPDATE exchange.balance_reconciliation_runs SET recorded_at=?",
+        java.sql.Timestamp.from(at));
+    sql.update(
+        "INSERT INTO exchange.balance_reconciliation_runs SELECT"
+            + " gen_random_uuid(),admin_id,gen_random_uuid(),account_id,asset_code,checked_at,recorded_at,entry_count,expected_available,actual_available,expected_reserved,actual_reserved,root_uuid,uuid"
+            + " FROM exchange.balance_reconciliation_runs CROSS JOIN generate_series(1,50)");
+    var first =
+        balanceReports.history(
+            new com.titanexchange.reconciliation.BalanceRunSearch(
+                BUYER, "TQUOTE", at, at.plusSeconds(1), null, null));
+    assertThat(first).hasSize(51);
+    var cursor = first.get(49);
+    var next =
+        balanceReports.history(
+            new com.titanexchange.reconciliation.BalanceRunSearch(
+                BUYER,
+                "TQUOTE",
+                at,
+                at.plusSeconds(1),
+                cursor.recordedAt(),
+                UUID.fromString(cursor.id())));
+    assertThat(next).hasSize(1);
+    assertThat(next.getFirst().id()).isEqualTo(first.get(50).id());
+    web.perform(
+            get("/admin/reconciliation/balance/runs")
+                .with(login())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .param("from", at.toString())
+                .param("to", at.plusSeconds(1).toString()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("다음 50건")));
+    web.perform(
+            get("/admin/reconciliation/balance/runs")
+                .with(login())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .param("from", at.toString())
+                .param("to", at.plusSeconds(32 * 86400).toString()))
+        .andExpect(status().isBadRequest());
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                new com.titanexchange.reconciliation.BalanceRunSearch(
+                    BUYER, "TQUOTE", at, at.plusSeconds(1), at, null))
+        .isInstanceOf(IllegalArgumentException.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                new com.titanexchange.reconciliation.BalanceRunSearch(
+                    BUYER, "TQUOTE", at.plusNanos(1), at.plusSeconds(1), null, null))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
   @Test
   void balanceReconciliationShowsMissingOpeningAndProtectsItsRoute() throws Exception {
     web.perform(get("/admin/reconciliation/balance").with(login())).andExpect(status().isOk());

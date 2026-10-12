@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('잔고 대사 이력')}"></head>
+<body><header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4">
+<h1 class="h3">잔고 대사 이력</h1>
+<p>저장 시각·ID 순서로 50건씩 조회합니다. 저장된 결과는 당시의 비교값이며 현재 상태가 아닙니다.</p>
+<form th:action="@{/admin/reconciliation/balance/runs}" method="get" class="mb-4">
+<label class="form-label">계정 ID<input class="form-control" name="accountId" th:value="${search.accountId}" required></label>
+<label class="form-label">자산<input class="form-control" name="asset" th:value="${search.asset}" required></label>
+<label class="form-label">시작 시각 (UTC, 포함)<input class="form-control" name="from" th:value="${search.from}" required></label>
+<label class="form-label">종료 시각 (UTC, 미포함)<input class="form-control" name="to" th:value="${search.to}" required></label>
+<button class="btn btn-primary" type="submit">조회</button><p>최대 31일, 기본 최근 24시간입니다. 시각은 소수 6자리까지 입력하세요.</p>
+</form>
+<p th:if="${rows.isEmpty()}">이 기간에 저장한 점검 결과가 없습니다.</p>
+<div class="table-responsive"><table class="table"><thead><tr><th>저장 시각 (UTC)</th><th>실행자 ID</th><th>비교 결과</th><th>상세</th></tr></thead>
+<tbody><tr th:each="row : ${rows}"><td th:text="${row.recordedAt}"></td><td th:text="${row.adminId}"></td>
+<td th:text="${row.passed() ? '일치' : '불일치'}"></td><td><a th:href="@{/admin/reconciliation/balance/run(id=${row.id})}">저장 결과</a></td></tr></tbody></table></div>
+<a th:if="${next}" th:href="@{/admin/reconciliation/balance/runs(accountId=${search.accountId},asset=${search.asset},from=${search.from},to=${search.to},afterTime=${next.recordedAt},afterId=${next.id})}">다음 50건</a>
+<a th:href="@{/admin/reconciliation/balance(accountId=${search.accountId},asset=${search.asset})}">현재 잔고 점검</a>
+</main></body></html>

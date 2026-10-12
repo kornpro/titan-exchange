@@ -5,7 +5,7 @@
 ## 현재 구현 상태
 
 - Java 25, Gradle Wrapper 9.1.0, Spring Boot 4.1.1, MyBatis 4.1.0.
-- PostgreSQL 27개 테이블 스키마와 Flyway 자동 마이그레이션.
+- PostgreSQL 28개 테이블 스키마와 Flyway 자동 마이그레이션.
 - `GET /v1/markets`: 명시적인 Mapper XML과 커서 페이징.
 - 순수 Java 지정가 체결 계산: 가격·접수 우선, 부분 체결, 자기 체결 방지, 수수료.
 - 내부 주문 트랜잭션: 잔고 예약·체결 정산·원장·결과·Outbox를 함께 저장.
@@ -50,7 +50,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 44개와 DB·HTTP·화면 통합 테스트 115개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
+로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 44개와 DB·HTTP·화면 통합 테스트 119개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
@@ -118,3 +118,6 @@ Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 
 ### 개시 원장과 잔고 대사
 
 개발 시작 자금의 출처를 중복 없이 기록하고, 관리자 **잔고 대사**에서 계정·자산별 사용 가능·예약 잔고를 전체 원장 누적액과 비교합니다. 기존 고객 잔고를 덮어쓰지 않으며, 알려진 초기 금액으로 설명되지 않는 데이터는 보완을 거부합니다. [사용 안내와 보관 전제](https://github.com/kornpro/titan-exchange-docs/blob/main/development/balance-reconciliation-guide.md)를 확인하세요.
+
+
+잔고 대사 화면에서 OPERATOR는 ‘다시 점검하고 결과 저장’을 사용할 수 있습니다. 과거 결과와 실행자·로그 UUID는 별도로 보존되며, 계정·자산과 최대 31일의 기간으로 50건씩 이력을 조회합니다. 같은 요청 UUID의 재시도는 최초 결과를 반환합니다. 구현은 `BalanceRunService`와 `BalanceRunMapper.xml`, 스키마는 Flyway V7입니다.

@@ -64,8 +64,14 @@ public class AdminSecurityConfiguration {
                     HttpMethod.GET, "/admin/markets", "/admin/market", "/admin/market-result")
                 .access(access.require("MARKET_READ"))
                 .requestMatchers(
-                    HttpMethod.GET, "/admin/reconciliation", "/admin/reconciliation/balance")
+                    HttpMethod.GET,
+                    "/admin/reconciliation",
+                    "/admin/reconciliation/balance",
+                    "/admin/reconciliation/balance/run",
+                    "/admin/reconciliation/balance/runs")
                 .access(access.require("RECONCILIATION_READ"))
+                .requestMatchers(HttpMethod.POST, "/admin/reconciliation/balance/runs")
+                .access(access.require("RECONCILIATION_RUN"))
                 .requestMatchers(HttpMethod.GET, "/admin/orders")
                 .access(access.require("ORDER_READ"))
                 .requestMatchers(HttpMethod.POST, "/admin/orders/*/cancel")

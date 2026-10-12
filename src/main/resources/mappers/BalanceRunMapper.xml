@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.reconciliation.BalanceRunMapper">
+  <resultMap id="run" type="com.titanexchange.reconciliation.BalanceRun">
+    <constructor>
+      <arg column="id" javaType="java.lang.String"/>
+      <arg column="admin_id" javaType="java.lang.String"/>
+      <arg column="request_id" javaType="java.lang.String"/>
+      <arg column="account_id" javaType="java.lang.String"/>
+      <arg column="asset" javaType="java.lang.String"/>
+      <arg column="checked_at" javaType="java.time.Instant"/>
+      <arg column="recorded_at" javaType="java.time.Instant"/>
+      <arg column="entry_count" javaType="_long"/>
+      <arg column="expected_available" javaType="java.math.BigDecimal"/>
+      <arg column="actual_available" javaType="java.math.BigDecimal"/>
+      <arg column="expected_reserved" javaType="java.math.BigDecimal"/>
+      <arg column="actual_reserved" javaType="java.math.BigDecimal"/>
+      <arg column="root_uuid" javaType="java.lang.String"/>
+      <arg column="uuid" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="columns">
+    id::text, admin_id::text, request_id::text, account_id::text, asset_code AS asset,
+    checked_at, recorded_at, entry_count,
+    expected_available, actual_available, expected_reserved, actual_reserved,
+    root_uuid::text, uuid::text
+  </sql>
+
+  <select id="canRun" resultType="boolean">
+    SELECT EXISTS (
+      SELECT 1 FROM exchange.admins a
+      JOIN exchange.principals p ON p.id = a.principal_id
+      JOIN exchange.admin_role_members rm ON rm.admin_id = a.id
+      JOIN exchange.admin_role_permissions rp ON rp.role_id = rm.role_id
+      WHERE a.id = #{adminId} AND a.enabled AND p.enabled AND p.kind = 'ADMIN'
+        AND rp.permission_code = 'RECONCILIATION_RUN'
+    )
+  </select>
+
+  <select id="find" resultMap="run">
+    SELECT <include refid="columns"/> FROM exchange.balance_reconciliation_runs
+    WHERE id = #{id}
+  </select>
+
+  <select id="request" resultMap="run">
+    SELECT <include refid="columns"/> FROM exchange.balance_reconciliation_runs
+    WHERE admin_id = #{adminId} AND request_id = #{requestId}
+  </select>
+
+  <insert id="insert">
+    INSERT INTO exchange.balance_reconciliation_runs(
+      id, admin_id, request_id, account_id, asset_code, checked_at, entry_count,
+      expected_available, actual_available, expected_reserved, actual_reserved, root_uuid, uuid
+    ) VALUES (
+      CAST(#{id} AS uuid), CAST(#{adminId} AS uuid), CAST(#{requestId} AS uuid),
+      CAST(#{accountId} AS uuid), #{asset}, #{checkedAt}, #{entryCount},
+      #{expectedAvailable}, #{actualAvailable}, #{expectedReserved}, #{actualReserved},
+      CAST(#{rootUuid} AS uuid), CAST(#{uuid} AS uuid)
+    )
+    ON CONFLICT (admin_id,request_id) DO NOTHING
+  </insert>
+
+  <select id="history" resultMap="run">
+    SELECT <include refid="columns"/> FROM exchange.balance_reconciliation_runs
+    WHERE account_id = #{accountId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler}
+      AND asset_code = #{asset}
+      AND recorded_at &gt;= #{from} AND recorded_at &lt; #{to}
+    <if test="afterTime != null">
+      AND (recorded_at,id) &gt; (#{afterTime},#{afterId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})
+    </if>
+    ORDER BY recorded_at,id LIMIT 51
+  </select>
+</mapper>
