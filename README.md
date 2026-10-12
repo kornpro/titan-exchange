@@ -50,7 +50,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 44개와 DB·HTTP·화면 통합 테스트 102개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
+로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 44개와 DB·HTTP·화면 통합 테스트 106개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
@@ -113,4 +113,4 @@ Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 
 
 ### 주문 대사
 
-관리자 **주문 대사** 메뉴에서 주문 ID로 체결 수량·예약 잔고·정산 원장 연결과 합계를 비교합니다. 동일 DB 스냅샷의 읽기 전용 조회입니다. 전체 사용 가능 잔고와 원장, 체결별 수취인·정산 금액 검증은 아직 포함하지 않습니다. [상세 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/reconciliation-guide.md)를 참고하세요.
+관리자 **주문 대사** 메뉴에서 주문 ID로 체결 수량·예약 잔고·정산 원장 연결과 합계를 비교합니다. 동일 DB 스냅샷의 읽기 전용 조회입니다. 체결별 계정·자산·잔고 구분·금액도 비교합니다. 전체 사용 가능 잔고와 원장, 체결 기록 자체의 가격·수수료 계산 검증은 아직 포함하지 않습니다. [상세 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/reconciliation-guide.md)를 참고하세요.

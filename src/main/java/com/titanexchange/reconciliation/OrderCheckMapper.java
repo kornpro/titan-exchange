@@ -12,6 +12,11 @@ public interface OrderCheckMapper {
 
   TradeTotals tradeTotals(@Param("orderId") UUID orderId, @Param("createdAt") Instant createdAt);
 
+  long mismatchedSettlements(
+      @Param("orderId") UUID orderId,
+      @Param("createdAt") Instant createdAt,
+      @Param("feeAccount") String feeAccount);
+
   BigDecimal reservedBalance(@Param("accountId") String accountId, @Param("asset") String asset);
 
   BigDecimal reservedOrders(@Param("accountId") String accountId, @Param("asset") String asset);

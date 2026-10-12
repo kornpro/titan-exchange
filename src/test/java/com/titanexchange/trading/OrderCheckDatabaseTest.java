@@ -122,6 +122,10 @@ class OrderCheckDatabaseTest extends TradingDatabaseSupport {
             return mapper.tradeTotals(id, from);
           }
 
+          public long mismatchedSettlements(UUID id, java.time.Instant from, String feeAccount) {
+            return mapper.mismatchedSettlements(id, from, feeAccount);
+          }
+
           public java.math.BigDecimal reservedBalance(String account, String asset) {
             return mapper.reservedBalance(account, asset);
           }
@@ -130,9 +134,64 @@ class OrderCheckDatabaseTest extends TradingDatabaseSupport {
             return mapper.reservedOrders(account, asset);
           }
         };
-    var concurrentCheck = new OrderCheckService(changingMapper, transactionManager);
+    var concurrentCheck = new OrderCheckService(changingMapper, transactionManager, FEE.toString());
     assertThat(concurrentCheck.check(buy.orderId()).passed()).isTrue();
     assertThat(checks.check(buy.orderId()).passed()).isFalse();
+  }
+
+  @Test
+  void detectsWrongRecipientEvenWhenAssetTotalsAreZero() {
+    UUID order = matched();
+    sql.update(
+        "UPDATE exchange.ledger_entries SET account_id=? WHERE asset_code='TBASE' AND amount>0",
+        SELLER);
+    var report = checks.check(order);
+    assertThat(item(report, "항목이 없거나 자산별 합계가 0이 아닌 정산 원장 수").passed()).isTrue();
+    assertThat(item(report, "계정·자산·잔고 구분·금액이 다른 체결 수").actual()).isEqualTo("1");
+  }
+
+  @Test
+  void detectsBalancedWrongAmountsAndWrongBucket() {
+    UUID order = matched();
+    sql.execute(
+        "UPDATE exchange.ledger_entries SET amount=amount*2 WHERE asset_code='TBASE' AND"
+            + " ledger_transaction_id IN (SELECT id FROM exchange.ledger_transactions WHERE"
+            + " type='TRADE_SETTLEMENT')");
+    assertThat(item(checks.check(order), "계정·자산·잔고 구분·금액이 다른 체결 수").actual()).isEqualTo("1");
+    sql.execute(
+        "UPDATE exchange.ledger_entries SET amount=amount/2 WHERE asset_code='TBASE' AND"
+            + " ledger_transaction_id IN (SELECT id FROM exchange.ledger_transactions WHERE"
+            + " type='TRADE_SETTLEMENT')");
+    sql.execute(
+        "UPDATE exchange.ledger_entries SET bucket='RESERVED' WHERE asset_code='TBASE' AND"
+            + " amount>0");
+    assertThat(item(checks.check(order), "계정·자산·잔고 구분·금액이 다른 체결 수").actual()).isEqualTo("1");
+  }
+
+  @Test
+  void checksNonzeroFeesAndTheirRecipient() {
+    sql.execute("UPDATE exchange.market_rules SET fee_rate=0.01 WHERE version=1");
+    UUID order = matched();
+    sql.update(
+        "UPDATE exchange.ledger_entries SET account_id=? WHERE account_id=? AND"
+            + " asset_code='TQUOTE'",
+        SELLER,
+        FEE);
+    assertThat(item(checks.check(order), "계정·자산·잔고 구분·금액이 다른 체결 수").actual()).isEqualTo("1");
+  }
+
+  @Test
+  void extraBalancedEntriesAreNotHiddenBySummingThem() {
+    UUID order = matched();
+    sql.execute(
+        "INSERT INTO"
+            + " exchange.ledger_entries(recorded_at,id,ledger_transaction_id,entry_index,account_id,asset_code,bucket,amount)"
+            + " SELECT"
+            + " recorded_at,gen_random_uuid(),ledger_transaction_id,entry_index+100,account_id,asset_code,bucket,amount"
+            + " FROM exchange.ledger_entries WHERE ledger_transaction_id IN (SELECT id FROM"
+            + " exchange.ledger_transactions WHERE type='TRADE_SETTLEMENT')");
+    assertThat(item(checks.check(order), "항목이 없거나 자산별 합계가 0이 아닌 정산 원장 수").passed()).isTrue();
+    assertThat(item(checks.check(order), "계정·자산·잔고 구분·금액이 다른 체결 수").actual()).isEqualTo("1");
   }
 
   @Test

@@ -174,6 +174,7 @@ def main():
     print("PASS: 주문·체결·양측 잔고·원장 합계·정상 알림")
     status, html = request(admin, APP + "/admin/reconciliation?orderId=" + buy["orderId"])
     assert status == 200 and "검사한 항목이 모두 일치합니다" in html, "Order reconciliation failed"
+    assert "계정·자산·잔고 구분·금액이 다른 체결 수" in html, "Settlement comparison must be visible"
     assert "사용 가능 잔고의 전체 원장 대사" in html, "Reconciliation scope must be visible"
     print("PASS: 실제 관리자 로그인으로 주문·예약 잔고·체결 원장 대사")
 
