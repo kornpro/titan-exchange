@@ -2,6 +2,7 @@ package com.titanexchange.admin;
 
 import com.titanexchange.logging.TraceContext;
 import com.titanexchange.trading.AdminCancelOrder;
+import com.titanexchange.trading.AdminMarketChange;
 import com.titanexchange.trading.TradingRows;
 import java.time.Instant;
 import java.util.UUID;
@@ -90,5 +91,72 @@ public class AdminAuditService {
               request.orderId(),
               code);
     }
+  }
+
+  public void marketCommitted(
+      AdminMarketChange request,
+      TradingRows.Command command,
+      String before,
+      String after,
+      String code,
+      boolean succeeded) {
+    mapper.insert(
+        new AdminAuditRow(
+            command.recordedAt(),
+            UUID.randomUUID(),
+            request.adminId(),
+            command.id(),
+            request.marketId().toString(),
+            request.reason(),
+            succeeded ? "SUCCEEDED" : "REJECTED",
+            marketSnapshot(before),
+            marketSnapshot(after),
+            succeeded ? null : code,
+            command.rootUuid(),
+            command.executionUuid(),
+            command.parentUuid(),
+            request.clientIp(),
+            request.action().permission(),
+            "MARKET"));
+  }
+
+  public void marketFailed(
+      AdminMarketChange request, TraceContext trace, String code, boolean unknown) {
+    try {
+      separateTransaction.executeWithoutResult(
+          status ->
+              mapper.insert(
+                  new AdminAuditRow(
+                      Instant.now(),
+                      UUID.randomUUID(),
+                      request.adminId(),
+                      null,
+                      request.marketId().toString(),
+                      request.reason(),
+                      unknown ? "UNKNOWN" : "REJECTED",
+                      null,
+                      null,
+                      code,
+                      UUID.fromString(trace.rootUuid()),
+                      UUID.fromString(trace.uuid()),
+                      trace.parentUuid() == null ? null : UUID.fromString(trace.parentUuid()),
+                      request.clientIp(),
+                      request.action().permission(),
+                      "MARKET")));
+    } catch (RuntimeException error) {
+      LoggerFactory.getLogger(AdminAuditService.class)
+          .error(
+              "ADMIN_AUDIT_WRITE_FAILED admin_id={} market_id={} code={}",
+              request.adminId(),
+              request.marketId(),
+              code);
+    }
+  }
+
+  private String marketSnapshot(String status) {
+    if (status == null) return null;
+    return tools.jackson.databind.json.JsonMapper.builder()
+        .build()
+        .writeValueAsString(java.util.Map.of("status", status));
   }
 }

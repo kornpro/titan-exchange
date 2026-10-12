@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.admin.AdminMarketMapper">
+  <select id="findBySymbol" resultType="com.titanexchange.admin.AdminMarketMapper$Market">
+    SELECT id::text,symbol,status FROM exchange.markets WHERE symbol=#{symbol}
+  </select>
+  <select id="canChange" resultType="boolean">
+    SELECT EXISTS (
+      SELECT 1 FROM exchange.admins a JOIN exchange.principals p ON p.id=a.principal_id
+      JOIN exchange.admin_role_members rm ON rm.admin_id=a.id
+      JOIN exchange.admin_role_permissions rp ON rp.role_id=rm.role_id
+      WHERE a.id=#{adminId} AND p.id=#{actorId} AND a.enabled AND p.enabled
+        AND p.kind='ADMIN' AND rp.permission_code=#{permission}
+    )
+  </select>
+  <select id="lockStatus" resultType="string">
+    SELECT status FROM exchange.markets WHERE id=#{marketId} FOR UPDATE
+  </select>
+  <update id="updateStatus">
+    UPDATE exchange.markets SET status=#{status},updated_at=#{changedAt} WHERE id=#{marketId} AND status IN ('OPEN','PAUSED')
+  </update>
+</mapper>

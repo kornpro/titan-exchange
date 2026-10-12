@@ -137,6 +137,15 @@ public class TradingEngine implements SmartLifecycle {
               committed =
                   service.placeOnEngine(
                       place, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
+            } else if (pending.request() instanceof AdminMarketChange market) {
+              committed =
+                  service.changeMarketOnEngine(
+                      market,
+                      pending.trace(),
+                      pending.receivedAt(),
+                      lease.token(),
+                      books,
+                      sequence);
             } else if (pending.request() instanceof AdminCancelOrder admin) {
               committed =
                   service.adminCancelOnEngine(

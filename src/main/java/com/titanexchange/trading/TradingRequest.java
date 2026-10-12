@@ -3,7 +3,8 @@ package com.titanexchange.trading;
 import java.util.UUID;
 
 /** 같은 큐에 접수하는 고객·관리자 명령입니다. */
-public sealed interface TradingRequest permits PlaceOrder, CancelOrder, AdminCancelOrder {
+public sealed interface TradingRequest
+    permits PlaceOrder, CancelOrder, AdminCancelOrder, AdminMarketChange {
   UUID actorId();
 
   String requestId();

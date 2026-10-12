@@ -19,8 +19,9 @@
     <p>SUCCEEDED: 확정 / REJECTED: 거절 / UNKNOWN: 커밋 여부 확인 필요. UNKNOWN을 취소 실패로 단정하지 마세요.</p>
     <section th:each="row : ${rows}" class="card p-3 mb-3">
       <h2 class="h5" th:text="${row.outcome}"></h2>
+      <p>작업: <span th:text="${row.action}"></span> / 대상 종류: <span th:text="${row.targetType}"></span></p>
       <p>기록 시각: <span th:text="${row.occurredAt}"></span></p>
-      <p>관리자: <code th:text="${row.adminId}"></code> / 주문: <code th:text="${row.targetId}"></code></p>
+      <p>관리자: <code th:text="${row.adminId}"></code> / 대상: <code th:text="${row.targetId}"></code></p>
       <p>사유: <span th:text="${row.reason}"></span></p>
       <p>거절·오류 코드: <span th:text="${row.errorCode}"></span></p>
       <p>변경 전</p><pre th:text="${row.beforeValues}"></pre>

@@ -20,4 +20,6 @@ public interface AdminAuditMapper {
   List<AdminAuditRow> findByRoot(AdminAuditSearch search);
 
   String findResult(@Param("adminId") UUID adminId, @Param("requestId") String requestId);
+
+  String findMarketResult(@Param("adminId") UUID adminId, @Param("requestId") String requestId);
 }

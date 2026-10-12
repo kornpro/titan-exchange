@@ -3,13 +3,14 @@ package com.titanexchange.admin;
 import com.titanexchange.logging.MdcScope;
 import com.titanexchange.logging.TraceContext;
 import com.titanexchange.trading.AdminCancelOrder;
+import com.titanexchange.trading.AdminMarketChange;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-/** 거래 큐에 들어오기 전에 거절된 관리자 취소 시도를 별도로 기록합니다. */
+/** 거래 큐에 들어오기 전에 거절된 관리자 변경 시도를 별도로 기록합니다. */
 @Component
 public class AdminDeniedAudit {
   private final AdminAuthorization authorization;
@@ -26,26 +27,44 @@ public class AdminDeniedAudit {
   public void record(HttpServletRequest request) {
     String path = request.getRequestURI().substring(request.getContextPath().length());
     if (!request.getMethod().equals("POST")
-        || !path.matches("/admin/orders/[0-9a-fA-F-]{36}/cancel")) return;
+        || !(path.matches("/admin/orders/[0-9a-fA-F-]{36}/cancel")
+            || path.matches("/admin/markets/[0-9a-fA-F-]{36}/(pause|resume)"))) return;
     try {
       var admin = authorization.load(SecurityContextHolder.getContext().getAuthentication());
       // 익명 요청은 관리자 행동으로 가장하지 않으며 기존 HTTP 보안 로그로 확인합니다.
       if (admin == null) return;
-      UUID orderId = UUID.fromString(path.split("/")[3]);
+      UUID targetId = UUID.fromString(path.split("/")[3]);
       String reason = request.getParameter("reason");
-      if (reason == null || reason.isBlank()) reason = "[취소 사유 누락]";
+      if (reason == null || reason.isBlank()) reason = "[변경 사유 누락]";
       if (reason.length() > 1000) reason = reason.substring(0, 1000);
-      var command =
-          new AdminCancelOrder(
-              UUID.fromString(mapper.principalId(admin.id())),
-              UUID.randomUUID().toString(),
-              orderId,
-              UUID.fromString(admin.id()),
-              reason,
-              request.getRemoteAddr());
       TraceContext trace = MdcScope.current();
-      audit.failed(
-          command, trace == null ? TraceContext.root() : trace, "HTTP_ACCESS_DENIED", false);
+      if (trace == null) trace = TraceContext.root();
+      if (path.startsWith("/admin/markets/")) {
+        var action =
+            path.endsWith("/pause")
+                ? AdminMarketChange.Action.PAUSE
+                : AdminMarketChange.Action.RESUME;
+        var command =
+            new AdminMarketChange(
+                UUID.fromString(mapper.principalId(admin.id())),
+                UUID.randomUUID().toString(),
+                targetId,
+                UUID.fromString(admin.id()),
+                action,
+                reason,
+                request.getRemoteAddr());
+        audit.marketFailed(command, trace, "HTTP_ACCESS_DENIED", false);
+      } else {
+        var command =
+            new AdminCancelOrder(
+                UUID.fromString(mapper.principalId(admin.id())),
+                UUID.randomUUID().toString(),
+                targetId,
+                UUID.fromString(admin.id()),
+                reason,
+                request.getRemoteAddr());
+        audit.failed(command, trace, "HTTP_ACCESS_DENIED", false);
+      }
     } catch (RuntimeException error) {
       LoggerFactory.getLogger(AdminDeniedAudit.class).error("ADMIN_DENIED_AUDIT_FAILED");
     }

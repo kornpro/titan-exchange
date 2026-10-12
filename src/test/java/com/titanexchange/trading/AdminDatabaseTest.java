@@ -495,4 +495,290 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
                     root, time.minusSeconds(1), time, null, null)))
         .isEmpty();
   }
+
+  AdminMarketChange marketChange(String key, AdminMarketChange.Action action, String reason) {
+    return new AdminMarketChange(PRINCIPAL, key, MARKET, ADMIN, action, reason, "127.0.0.1");
+  }
+
+  @Test
+  void marketPauseSurvivesRestartAllowsCancelAndResumeUsesExistingBook() throws Exception {
+    operatorRole();
+    var first = place(BUYER_ACTOR, "first", Side.BUY, "100", "1");
+    place(BUYER_ACTOR, "second", Side.BUY, "100", "1");
+    engine.start();
+    try {
+      assertThat(
+              engine
+                  .submit(marketChange("pause", AdminMarketChange.Action.PAUSE, "점검"))
+                  .await(java.time.Duration.ofSeconds(5))
+                  .code())
+          .isEqualTo("MARKET_PAUSED");
+      balance(BUYER, "TQUOTE", "800", "200");
+      engine.stop();
+      engine.start();
+      var sell =
+          new PlaceOrder(
+              SELLER_ACTOR,
+              "blocked",
+              MARKET,
+              Side.SELL,
+              new java.math.BigDecimal("100"),
+              java.math.BigDecimal.ONE);
+      assertThat(engine.submit(sell).await(java.time.Duration.ofSeconds(5)).code())
+          .isEqualTo("MARKET_PAUSED");
+      assertThat(
+              engine
+                  .submit(new CancelOrder(BUYER_ACTOR, "cancel", first.orderId()))
+                  .await(java.time.Duration.ofSeconds(5))
+                  .code())
+          .isEqualTo("ORDER_CANCELED");
+      assertThat(
+              engine
+                  .submit(marketChange("resume", AdminMarketChange.Action.RESUME, "점검 완료"))
+                  .await(java.time.Duration.ofSeconds(5))
+                  .code())
+          .isEqualTo("MARKET_RESUMED");
+      var filled =
+          engine
+              .submit(
+                  new PlaceOrder(
+                      SELLER_ACTOR,
+                      "after-resume",
+                      MARKET,
+                      Side.SELL,
+                      new java.math.BigDecimal("100"),
+                      java.math.BigDecimal.ONE))
+              .await(java.time.Duration.ofSeconds(5));
+      assertThat(filled.status()).isEqualTo("FILLED");
+      balance(BUYER, "TQUOTE", "900", "0");
+      assertLedgerAndReservations();
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void replayedPauseDoesNotUndoLaterResumeAndNoOrderNotificationIsCreated() throws Exception {
+    operatorRole();
+    engine.start();
+    try {
+      var pause = marketChange("pause", AdminMarketChange.Action.PAUSE, "점검");
+      var saved = engine.submit(pause).await(java.time.Duration.ofSeconds(5));
+      engine
+          .submit(marketChange("resume", AdminMarketChange.Action.RESUME, "완료"))
+          .await(java.time.Duration.ofSeconds(5));
+      assertThat(engine.submit(pause).await(java.time.Duration.ofSeconds(5))).isEqualTo(saved);
+      assertThat(
+              sql.queryForObject(
+                  "SELECT status FROM exchange.markets WHERE id=?", String.class, MARKET))
+          .isEqualTo("OPEN");
+      assertThat(count("admin_audit_logs")).isEqualTo(2);
+      assertThat(count("outbox")).isZero();
+      assertThat(count("ledger_entries")).isZero();
+      web.perform(get("/admin/audit").param("rootUuid", saved.rootUuid().toString()).with(login()))
+          .andExpect(status().isOk())
+          .andExpect(content().string(org.hamcrest.Matchers.containsString("MARKET_PAUSE")));
+      web.perform(get("/admin/market-result").param("requestId", "pause").with(login()))
+          .andExpect(status().isOk())
+          .andExpect(content().string(org.hamcrest.Matchers.containsString("MARKET_PAUSED")));
+      web.perform(get("/admin/cancel-result").param("requestId", "pause").with(login()))
+          .andExpect(status().isNotFound());
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void marketAuditFailureRollsBackStatusAndResult() throws Exception {
+    operatorRole();
+    sql.execute(
+        "CREATE FUNCTION exchange.test_fail_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF"
+            + " NEW.outcome='SUCCEEDED' THEN RAISE EXCEPTION 'test audit failure'; END IF; RETURN"
+            + " NEW; END $$");
+    sql.execute(
+        "CREATE TRIGGER test_fail_audit BEFORE INSERT ON exchange.admin_audit_logs FOR EACH ROW"
+            + " EXECUTE FUNCTION exchange.test_fail_audit()");
+    engine.start();
+    try {
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () ->
+                  engine
+                      .submit(marketChange("fail", AdminMarketChange.Action.PAUSE, "점검"))
+                      .await(java.time.Duration.ofSeconds(5)))
+          .isInstanceOf(java.util.concurrent.ExecutionException.class);
+    } finally {
+      engine.stop();
+    }
+    assertThat(
+            sql.queryForObject(
+                "SELECT status FROM exchange.markets WHERE id=?", String.class, MARKET))
+        .isEqualTo("OPEN");
+    assertThat(count("commands")).isZero();
+    assertThat(count("command_results")).isZero();
+    assertThat(sql.queryForObject("SELECT outcome FROM exchange.admin_audit_logs", String.class))
+        .isEqualTo("UNKNOWN");
+    assertThat(
+            sql.queryForObject("SELECT target_type FROM exchange.admin_audit_logs", String.class))
+        .isEqualTo("MARKET");
+  }
+
+  @Test
+  void marketRechecksAuthorityAndRequestContent() throws Exception {
+    operatorRole();
+    engine.start();
+    try {
+      var request = marketChange("same", AdminMarketChange.Action.PAUSE, "점검");
+      engine.submit(request).await(java.time.Duration.ofSeconds(5));
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () ->
+                  engine
+                      .submit(marketChange("same", AdminMarketChange.Action.RESUME, "점검"))
+                      .await(java.time.Duration.ofSeconds(5)))
+          .hasCauseInstanceOf(OrderRequestException.class);
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () ->
+                  engine
+                      .submit(marketChange("same", AdminMarketChange.Action.PAUSE, "다른 사유"))
+                      .await(java.time.Duration.ofSeconds(5)))
+          .hasCauseInstanceOf(OrderRequestException.class);
+      sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () ->
+                  engine
+                      .submit(marketChange("revoked", AdminMarketChange.Action.RESUME, "권한 회수"))
+                      .await(java.time.Duration.ofSeconds(5)))
+          .hasCauseInstanceOf(OrderRequestException.class);
+      assertThat(engine.isRunning()).isTrue();
+      assertThat(
+              sql.queryForObject(
+                  "SELECT count(*) FROM exchange.admin_audit_logs WHERE outcome='REJECTED'",
+                  Integer.class))
+          .isEqualTo(3);
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void missingAndUnreadyMarketsAreRejected() throws Exception {
+    operatorRole();
+    engine.start();
+    try {
+      var missing =
+          new AdminMarketChange(
+              PRINCIPAL,
+              "missing",
+              uuid(777),
+              ADMIN,
+              AdminMarketChange.Action.PAUSE,
+              "없음",
+              "127.0.0.1");
+      assertThat(engine.submit(missing).await(java.time.Duration.ofSeconds(5)).code())
+          .isEqualTo("MARKET_NOT_FOUND");
+      engine
+          .submit(marketChange("pause", AdminMarketChange.Action.PAUSE, "점검"))
+          .await(java.time.Duration.ofSeconds(5));
+      sql.update("UPDATE exchange.assets SET enabled=false WHERE code='TBASE'");
+      assertThat(
+              engine
+                  .submit(marketChange("disabled", AdminMarketChange.Action.RESUME, "재개"))
+                  .await(java.time.Duration.ofSeconds(5))
+                  .code())
+          .isEqualTo("MARKET_NOT_READY");
+      sql.update("UPDATE exchange.assets SET enabled=true WHERE code='TBASE'");
+      sql.update("UPDATE exchange.market_rules SET price_tick=2 WHERE market_id=?", MARKET);
+      assertThat(
+              engine
+                  .submit(marketChange("mismatch", AdminMarketChange.Action.RESUME, "규칙 불일치"))
+                  .await(java.time.Duration.ofSeconds(5))
+                  .code())
+          .isEqualTo("MARKET_NOT_READY");
+      assertThat(engine.isRunning()).isTrue();
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void marketFormsRequirePermissionCsrfAndReason() throws Exception {
+    String path = "/admin/markets/" + MARKET + "/pause";
+    web.perform(get("/admin/market").param("symbol", "TBASE-TQUOTE").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("사유를 기록하고 신규 주문 중지"))));
+    web.perform(
+            post(path)
+                .param("requestId", "ui-pause")
+                .param("reason", "점검")
+                .with(login())
+                .with(csrf()))
+        .andExpect(status().isForbidden());
+    operatorRole();
+    web.perform(post(path).param("requestId", "ui-pause").param("reason", "점검").with(login()))
+        .andExpect(status().isForbidden());
+    web.perform(
+            post(path)
+                .param("requestId", "ui-pause")
+                .param("reason", " ")
+                .with(login())
+                .with(csrf()))
+        .andExpect(status().isBadRequest());
+    assertThat(
+            sql.queryForObject(
+                "SELECT count(*) FROM exchange.admin_audit_logs WHERE action='MARKET_PAUSE' AND"
+                    + " error_code='HTTP_ACCESS_DENIED'",
+                Integer.class))
+        .isEqualTo(2);
+    engine.start();
+    try {
+      web.perform(
+              post(path)
+                  .param("requestId", "ui-pause")
+                  .param("reason", "점검")
+                  .with(login())
+                  .with(csrf()))
+          .andExpect(status().isOk());
+      web.perform(get("/admin/market").param("symbol", "TBASE-TQUOTE").with(login()))
+          .andExpect(status().isOk())
+          .andExpect(content().string(org.hamcrest.Matchers.containsString("사유를 기록하고 신규 주문 재개")));
+      web.perform(
+              post("/admin/markets/" + MARKET + "/resume")
+                  .param("requestId", "ui-resume")
+                  .param("reason", "완료")
+                  .with(login())
+                  .with(csrf()))
+          .andExpect(status().isOk());
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void unavailableMarketOperationIsAuditedAndAlreadyPausedDoesNotMutateAgain() throws Exception {
+    operatorRole();
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                engine
+                    .submit(marketChange("stopped", AdminMarketChange.Action.PAUSE, "점검"))
+                    .await(java.time.Duration.ofSeconds(5)))
+        .hasCauseInstanceOf(TradingUnavailableException.class);
+    engine.start();
+    try {
+      engine
+          .submit(marketChange("pause", AdminMarketChange.Action.PAUSE, "점검"))
+          .await(java.time.Duration.ofSeconds(5));
+      assertThat(
+              engine
+                  .submit(marketChange("already", AdminMarketChange.Action.PAUSE, "상태 확인"))
+                  .await(java.time.Duration.ofSeconds(5))
+                  .code())
+          .isEqualTo("MARKET_ALREADY_PAUSED");
+      assertThat(count("admin_audit_logs")).isEqualTo(3);
+    } finally {
+      engine.stop();
+    }
+  }
 }

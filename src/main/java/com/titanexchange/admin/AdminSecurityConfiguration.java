@@ -60,7 +60,8 @@ public class AdminSecurityConfiguration {
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/admin", "/admin/")
                 .access(access.require(null))
-                .requestMatchers(HttpMethod.GET, "/admin/markets")
+                .requestMatchers(
+                    HttpMethod.GET, "/admin/markets", "/admin/market", "/admin/market-result")
                 .access(access.require("MARKET_READ"))
                 .requestMatchers(HttpMethod.GET, "/admin/orders")
                 .access(access.require("ORDER_READ"))
@@ -70,6 +71,10 @@ public class AdminSecurityConfiguration {
                 .access(access.require("ORDER_CANCEL"))
                 .requestMatchers(HttpMethod.GET, "/admin/audit")
                 .access(access.require("AUDIT_READ"))
+                .requestMatchers(HttpMethod.POST, "/admin/markets/*/pause")
+                .access(access.require("MARKET_PAUSE"))
+                .requestMatchers(HttpMethod.POST, "/admin/markets/*/resume")
+                .access(access.require("MARKET_RESUME"))
                 .anyRequest()
                 .denyAll());
     http.oauth2Login(

@@ -25,7 +25,7 @@
   <insert id="insert">
     INSERT INTO exchange.admin_audit_logs(occurred_at,id,admin_id,command_id,action,target_type,target_id,
       reason,outcome,before_values,after_values,error_code,root_uuid,uuid,parent_uuid,client_ip)
-    VALUES (#{occurredAt},#{id},#{adminId},#{commandId},'ORDER_CANCEL','ORDER',#{targetId},
+    VALUES (#{occurredAt},#{id},#{adminId},#{commandId},#{action},#{targetType},#{targetId},
       #{reason},#{outcome},CAST(#{beforeValues} AS jsonb),CAST(#{afterValues} AS jsonb),#{errorCode},
       #{rootUuid,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler},#{uuid},#{parentUuid},CAST(#{clientIp} AS inet))
   </insert>
@@ -45,11 +45,13 @@
       <arg column="uuid" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
       <arg column="parent_uuid" javaType="java.util.UUID" typeHandler="org.apache.ibatis.type.ObjectTypeHandler"/>
       <arg column="client_ip" javaType="string"/>
+      <arg column="action" javaType="string"/>
+      <arg column="target_type" javaType="string"/>
     </constructor>
   </resultMap>
   <select id="findByRoot" resultMap="audit">
     SELECT occurred_at,id,admin_id,command_id,target_id,reason,outcome,before_values::text,
-      after_values::text,error_code,root_uuid,uuid,parent_uuid,client_ip::text
+      after_values::text,error_code,root_uuid,uuid,parent_uuid,client_ip::text,action,target_type
     FROM exchange.admin_audit_logs WHERE root_uuid=#{rootUuid,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler}
       AND occurred_at &gt;= #{from} AND occurred_at &lt; #{to}
       <if test="afterTime != null">AND (occurred_at,id) &gt; (#{afterTime},#{afterId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})</if>
@@ -59,6 +61,13 @@
     SELECT r.response_body::text FROM exchange.commands c
     JOIN exchange.admins a ON a.principal_id=c.actor_id
     JOIN exchange.command_results r ON r.command_id=c.id
+    WHERE a.id=#{adminId} AND c.request_id=#{requestId} AND c.command_type='CANCEL_ORDER'
+  </select>
+  <select id="findMarketResult" resultType="string">
+    SELECT r.response_body::text FROM exchange.commands c
+    JOIN exchange.admins a ON a.principal_id=c.actor_id
+    JOIN exchange.command_results r ON r.command_id=c.id
     WHERE a.id=#{adminId} AND c.request_id=#{requestId}
+      AND c.command_type IN ('PAUSE_MARKET','RESUME_MARKET')
   </select>
 </mapper>

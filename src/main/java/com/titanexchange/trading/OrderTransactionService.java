@@ -28,6 +28,7 @@ public class OrderTransactionService {
   private static final Logger log = LoggerFactory.getLogger(OrderTransactionService.class);
   private final com.titanexchange.admin.AdminAuditService audit;
   private final TradingMapper mapper;
+  private final com.titanexchange.admin.AdminMarketMapper marketAdmin;
   private final LedgerWriter ledger;
   private final TransactionTemplate transaction;
   private final JsonMapper json = JsonMapper.builder().build();
@@ -36,11 +37,13 @@ public class OrderTransactionService {
 
   public OrderTransactionService(
       TradingMapper mapper,
+      com.titanexchange.admin.AdminMarketMapper marketAdmin,
       com.titanexchange.admin.AdminAuditService audit,
       LedgerWriter ledger,
       PlatformTransactionManager transactionManager,
       @Value("${titan.trading.fee-account-id:}") String feeAccountSetting) {
     this.mapper = mapper;
+    this.marketAdmin = marketAdmin;
     this.audit = audit;
     this.ledger = ledger;
     this.feeAccountSetting = feeAccountSetting;
@@ -147,6 +150,8 @@ public class OrderTransactionService {
 
   void auditAdminFailure(TradingRequest request, TraceContext trace, String code, boolean unknown) {
     if (request instanceof AdminCancelOrder admin) audit.failed(admin, trace, code, unknown);
+    if (request instanceof AdminMarketChange market)
+      audit.marketFailed(market, trace, code, unknown);
   }
 
   private CommittedOrder cancel(
@@ -276,6 +281,112 @@ public class OrderTransactionService {
     if (admin != null) audit.committed(admin, command, before, code, true);
     // 5. 여기서는 메모리를 변경하지 않습니다. 실제 커밋 후 거래 스레드가 제거합니다.
     return new CommittedOrder(outcome, null, null, command.sequence(), memory);
+  }
+
+  CommittedOrder changeMarketOnEngine(
+      AdminMarketChange request,
+      TraceContext trace,
+      Instant receivedAt,
+      EngineToken token,
+      Map<UUID, IndexedOrderBook> books,
+      long expectedSequence) {
+    return transaction.execute(
+        tx -> {
+          TradingRows.EngineState state = mapper.lockEngine();
+          verifyOwnership(state, token);
+          if (state.sequence() != expectedSequence)
+            throw new IllegalStateException("ENGINE_SEQUENCE_MISMATCH");
+          if (!marketAdmin.canChange(
+              request.adminId(), request.actorId(), request.action().permission()))
+            throw new OrderRequestException("ADMIN_MARKET_FORBIDDEN");
+          String payloadHash =
+              digest(
+                  request.action().commandType()
+                      + "|v1|"
+                      + request.marketId()
+                      + "|"
+                      + request.reason());
+          var saved = mapper.findCommand(request.actorId(), request.requestId());
+          if (saved != null) {
+            if (!saved.payloadHash().equals(payloadHash))
+              throw new OrderRequestException("IDEMPOTENCY_KEY_CONFLICT");
+            return new CommittedOrder(
+                json.readValue(saved.responseBody(), OrderOutcome.class),
+                null,
+                null,
+                state.sequence());
+          }
+          var command =
+              new TradingRows.Command(
+                  UUID.randomUUID(),
+                  request.actorId(),
+                  request.requestId(),
+                  payloadHash,
+                  Math.addExact(state.sequence(), 1),
+                  UUID.fromString(trace.rootUuid()),
+                  UUID.fromString(trace.uuid()),
+                  trace.parentUuid() == null ? null : UUID.fromString(trace.parentUuid()),
+                  receivedAt,
+                  Instant.now().truncatedTo(ChronoUnit.MICROS),
+                  request.action().commandType());
+          org.slf4j.MDC.put("transaction.id", command.id().toString());
+          org.slf4j.MDC.put("command.sequence", Long.toString(command.sequence()));
+          String before = marketAdmin.lockStatus(request.marketId());
+          String after = before;
+          String code;
+          boolean succeeded = false;
+          if (before == null) code = "MARKET_NOT_FOUND";
+          else if (before.equals(request.action().targetStatus())) {
+            code = "MARKET_ALREADY_" + before;
+            succeeded = true;
+          } else {
+            // 재개 전에 기존 주문장과 현재 규칙·자산 상태가 일치하는지 확인합니다.
+            if (request.action() == AdminMarketChange.Action.RESUME
+                && !readyToResume(request.marketId(), books)) code = "MARKET_NOT_READY";
+            else {
+              after = request.action().targetStatus();
+              if (marketAdmin.updateStatus(request.marketId(), after, command.recordedAt()) != 1)
+                throw new IllegalStateException("시장 상태 저장 실패");
+              code =
+                  request.action() == AdminMarketChange.Action.PAUSE
+                      ? "MARKET_PAUSED"
+                      : "MARKET_RESUMED";
+              succeeded = true;
+            }
+          }
+          var outcome =
+              new OrderOutcome(
+                  command.id(),
+                  code,
+                  null,
+                  after,
+                  null,
+                  null,
+                  null,
+                  command.rootUuid(),
+                  command.executionUuid(),
+                  request.marketId());
+          mapper.insertCommand(command, code, succeeded);
+          mapper.insertResult(command.id(), json.writeValueAsString(outcome));
+          audit.marketCommitted(request, command, before, after, code, succeeded);
+          if (mapper.advanceEngine(command.sequence()) != 1)
+            throw new IllegalStateException("엔진 순번 저장 실패");
+          log.info("MARKET_STATUS_STAGED market_id={} code={}", request.marketId(), code);
+          // 시장 상태는 신규 주문 때 DB에서 읽습니다. 기존 메모리 주문장은 그대로 유지합니다.
+          return new CommittedOrder(outcome, null, null, command.sequence());
+        });
+  }
+
+  private boolean readyToResume(UUID marketId, Map<UUID, IndexedOrderBook> books) {
+    var market = mapper.findMarket(marketId);
+    var book = books.get(marketId);
+    if (market == null || book == null || !market.baseEnabled() || !market.quoteEnabled())
+      return false;
+    try {
+      return book.rules().equals(market.rules());
+    } catch (IllegalArgumentException error) {
+      return false;
+    }
   }
 
   private void verifyOwnership(TradingRows.EngineState state, EngineToken token) {

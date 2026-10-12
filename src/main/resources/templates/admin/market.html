@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('시장 운영')}"></head>
+<body>
+  <header th:replace="~{admin/layout :: header}"></header>
+  <nav th:replace="~{admin/layout :: menu}"></nav>
+  <main class="container py-4">
+    <h1 class="h3" th:text="${market.symbol}"></h1>
+    <p>현재 상태: <strong th:text="${market.status}"></strong></p>
+    <p>중지하면 신규 주문을 받지 않습니다. 기존 주문과 예약 잔고는 유지되며 취소는 가능합니다.</p>
+    <p>중지 이전에 큐에 들어온 주문은 먼저 처리될 수 있습니다. 재개하면 기존 주문장을 사용합니다.</p>
+    <form th:if="${market.status == 'OPEN' and adminAccess.can('MARKET_PAUSE')}"
+          th:action="@{/admin/markets/{id}/pause(id=${market.id})}" method="post" class="card p-4">
+      <input type="hidden" name="requestId" th:value="${requestId}">
+      <label for="pauseReason">중지 사유 (필수)</label>
+      <textarea id="pauseReason" name="reason" class="form-control mb-3" required maxlength="1000" rows="3"></textarea>
+      <button class="btn btn-danger" type="submit">사유를 기록하고 신규 주문 중지</button>
+    </form>
+    <form th:if="${market.status == 'PAUSED' and adminAccess.can('MARKET_RESUME')}"
+          th:action="@{/admin/markets/{id}/resume(id=${market.id})}" method="post" class="card p-4">
+      <input type="hidden" name="requestId" th:value="${requestId}">
+      <label for="resumeReason">재개 사유 (필수)</label>
+      <textarea id="resumeReason" name="reason" class="form-control mb-3" required maxlength="1000" rows="3"></textarea>
+      <button class="btn btn-primary" type="submit">사유를 기록하고 신규 주문 재개</button>
+    </form>
+    <a th:href="@{/admin/markets}">시장 목록으로</a>
+  </main>
+</body></html>

@@ -12,7 +12,7 @@
         시장 목록
       </h1>
       <p class="text-secondary">
-        심볼 오름차순으로 조회합니다. OPEN: 거래 가능 / PAUSED: 중지 / CLOSED: 종료
+        심볼 오름차순으로 조회합니다. OPEN: 거래 가능 / PAUSED: 중지
       </p>
       <form method="get" th:action="@{/admin/markets}" class="d-flex align-items-end gap-2 mb-3">
         <div>
@@ -45,7 +45,8 @@
           </thead>
           <tbody>
             <tr th:each="market : ${page.items}">
-              <td th:text="${market.symbol}">
+              <td>
+                <a th:href="@{/admin/market(symbol=${market.symbol})}" th:text="${market.symbol}"></a>
               </td>
               <td th:text="${market.baseAsset}">
               </td>

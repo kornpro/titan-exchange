@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('시장 운영')}"></head>
+<body>
+  <header th:replace="~{admin/layout :: header}"></header>
+  <nav th:replace="~{admin/layout :: menu}"></nav>
+  <main class="container py-4">
+    <h1 class="h3">시장 상태 변경 결과</h1>
+    <p>요청 ID: <code th:text="${requestId}"></code></p>
+    <p th:if="${attemptRoot != null}">이번 시도 UUID: <code th:text="${attemptRoot}"></code></p>
+    <p th:if="${message != null}" class="alert alert-warning" th:text="${message}"></p>
+    <section th:if="${result != null}" class="card p-4 mb-3">
+      <p>결과: <strong th:text="${result.code}"></strong></p>
+      <p>시장 ID: <code th:text="${result.marketId}"></code></p>
+      <p>처리 당시 상태: <span th:text="${result.status}"></span></p>
+      <p>MARKET_PAUSED: 중지 완료 / MARKET_RESUMED: 재개 완료 / MARKET_ALREADY_*: 이미 요청한 상태</p>
+      <p>MARKET_NOT_READY: 자산·주문장 규칙 확인 필요 / MARKET_NOT_FOUND: 시장 없음</p>
+      <p>확정 결과 UUID: <code th:text="${result.rootUuid}"></code></p>
+      <a th:if="${adminAccess.can('AUDIT_READ')}" th:href="@{/admin/audit(rootUuid=${result.rootUuid})}">감사 기록 보기 (최근 24시간)</a>
+    </section>
+    <a class="btn btn-outline-primary" th:href="@{/admin/market-result(requestId=${requestId})}">이 요청의 확정 결과 다시 확인</a>
+    <a th:href="@{/admin/markets}">현재 시장 목록</a>
+  </main>
+</body></html>
