@@ -1,0 +1,28 @@
+# 로컬 통합 실습
+
+운영 프로그램은 그대로 실행하고 주변 인증·DB·알림 수신 환경을 로컬에 준비합니다. Java 25, Docker Compose, Python 3, OpenSSL이 필요합니다.
+
+```sh
+# JAVA_HOME을 JDK 25 경로로 설정한 뒤 저장소 루트에서 실행
+./dev/start.sh
+```
+
+준비 완료 문구가 나오면 다른 터미널에서 실행합니다.
+
+```sh
+python3 dev/smoke.py
+```
+
+관리자 화면은 `https://localhost:18443/admin`입니다. 로그인 ID는 `operator`, 비밀번호는 생성된 `dev/runtime/access.json`의 operator 값입니다. buyer·seller도 각각 별도 비밀번호를 사용합니다. 이 파일을 Git이나 대화에 공유하지 않습니다.
+
+로컬 자체 서명 인증서는 30일 유효합니다. 브라우저에서 최초 접속 시 `localhost:18443`과 인증 서버 `localhost:18444`에 인증서 경고가 나타날 수 있습니다. 이 개발 주소와 생성된 인증서를 확인한 후에만 해당 사이트 예외를 허용하세요. 전역 인증서 검증 해제나 OS 신뢰 저장소 변경은 하지 않습니다. 자동 실습은 생성한 인증서를 명시적으로 신뢰하며 TLS 검증을 유지합니다.
+
+앱과 수신기는 실행 터미널의 Ctrl+C로 종료합니다. DB와 인증 서버는 별도로 종료합니다.
+
+```sh
+./dev/services.sh stop
+```
+
+다시 `./dev/start.sh`를 실행하면 기존 가상 잔고·거래·수신 이력을 보존합니다. 자동 초기화·볼륨 삭제는 하지 않습니다. 두 실행을 동시에 시작하지 마세요. 일반 개발 DB(titan), 테스트 DB(titan_test)와 별도의 titan_demo DB·Compose 프로젝트를 사용합니다.
+
+자세한 흐름·파일 설명·제약은 [개발 환경 통합 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/local-integration-guide.md)에 있습니다.

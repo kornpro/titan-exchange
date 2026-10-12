@@ -1,0 +1,26 @@
+name: titan-demo
+services:
+  postgres:
+    image: postgres:18.1
+    environment:
+      POSTGRES_DB: titan_demo
+      POSTGRES_USER: titan_demo
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?Run dev/prepare.sh first}
+    ports: ["127.0.0.1:55439:5432"]
+    volumes: ["demo-postgres:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U titan_demo -d titan_demo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.0
+    command: ["start-dev", "--import-realm", "--http-enabled=false", "--https-port=18444", "--hostname=https://localhost:18444", "--https-certificate-file=/certs/localhost.crt", "--https-certificate-key-file=/certs/localhost.key"]
+    ports: ["127.0.0.1:18444:18444"]
+    volumes:
+      - ./runtime/titan-demo-realm.json:/opt/keycloak/data/import/titan-demo-realm.json:ro
+      - ./runtime/certs:/certs:ro
+      - demo-keycloak:/opt/keycloak/data
+volumes:
+  demo-postgres:
+  demo-keycloak:

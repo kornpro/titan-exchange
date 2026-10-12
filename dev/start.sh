@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${JAVA_HOME:?Set JAVA_HOME to JDK 25}"
+# 다른 실행의 포트를 사용 중이면 기존 프로세스를 건드리지 않고 종료합니다.
+python3 - <<'CHECK_PORTS'
+import socket
+for port in (18443,18445):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1",port))
+CHECK_PORTS
+./dev/prepare.sh
+./dev/services.sh up -d --wait
+for attempt in {1..120}; do
+  if curl --silent --fail --cacert dev/runtime/certs/localhost.crt \
+    https://localhost:18444/realms/titan-demo/.well-known/openid-configuration >/dev/null; then break; fi
+  if [ "$attempt" = 120 ]; then echo 'Keycloak did not become ready.'; exit 1; fi
+  sleep 1
+done
+./gradlew bootJar --no-daemon
+source dev/runtime/app.env
+# 이 프로세스에만 인증서를 신뢰합니다. OS/JDK의 전역 인증서 저장소는 변경하지 않습니다.
+java_demo=("$JAVA_HOME/bin/java" "-Djavax.net.ssl.trustStore=$PWD/dev/runtime/certs/trust.p12" "-Djavax.net.ssl.trustStorePassword=local-demo-only" -jar build/libs/titan-exchange-0.1.0-SNAPSHOT.jar)
+app_pid=''
+receiver_pid=''
+cleanup() {
+  if [ -n "$app_pid" ]; then kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true; fi
+  if [ -n "$receiver_pid" ]; then kill "$receiver_pid" 2>/dev/null || true; wait "$receiver_pid" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+wait_app() {
+  for attempt in {1..90}; do
+    kill -0 "$app_pid" 2>/dev/null || { echo 'Application failed. Check dev/runtime/app.log'; exit 1; }
+    if curl --silent --fail --cacert dev/runtime/certs/localhost.crt https://localhost:18443/actuator/health >/dev/null; then return; fi
+    sleep 1
+  done
+  echo 'Application did not become ready.'; exit 1
+}
+# Flyway가 먼저 실행된 뒤, 엔진을 시작하기 전에 개발 데이터를 등록합니다.
+ADMIN_ENABLED=false CUSTOMER_API_ENABLED=false TRADING_ENGINE_ENABLED=false OUTBOX_ENABLED=false \
+  "${java_demo[@]}" >>dev/runtime/app.log 2>&1 &
+app_pid=$!
+wait_app
+month=$(date -u +%Y-%m-01)
+./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 \
+  -v start_month="$month" -v month_count=4 <db/operations/create_partitions.sql >/dev/null
+./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo <dev/seed.sql
+kill "$app_pid"
+wait "$app_pid" || true
+app_pid=''
+python3 dev/receiver.py >>dev/runtime/receiver.log 2>&1 &
+receiver_pid=$!
+"${java_demo[@]}" >>dev/runtime/app.log 2>&1 &
+app_pid=$!
+wait_app
+kill -0 "$receiver_pid"
+printf '\n개발 환경 준비 완료: https://localhost:18443/admin\n실습: python3 dev/smoke.py\n종료: Ctrl+C (DB·인증 서버 종료는 dev/services.sh stop)\n'
+wait "$app_pid"

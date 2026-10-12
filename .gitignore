@@ -13,3 +13,8 @@ out/
 # Independent documentation repository and preserved pre-split documents
 /titan-exchange-docs/
 /docs/
+
+# Isolated local demo secrets, certificates and received messages
+/dev/runtime/
+
+/dev/__pycache__/

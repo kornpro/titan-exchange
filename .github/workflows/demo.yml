@@ -1,0 +1,33 @@
+name: Verify local integration demo
+on:
+  workflow_dispatch:
+  push:
+    paths: ['dev/**', 'src/main/**', 'build.gradle', 'gradle.lockfile', '.github/workflows/demo.yml']
+  pull_request:
+    paths: ['dev/**', 'src/main/**', 'build.gradle', 'gradle.lockfile', '.github/workflows/demo.yml']
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Start isolated demo and exercise real authentication
+        shell: bash
+        run: |
+          ./dev/start.sh > /tmp/titan-demo-start.log 2>&1 &
+          demo_pid=$!
+          trap 'kill "$demo_pid" 2>/dev/null || true; wait "$demo_pid" || true; ./dev/services.sh down' EXIT
+          ready=false
+          for attempt in {1..480}; do
+            kill -0 "$demo_pid" || { cat /tmp/titan-demo-start.log; exit 1; }
+            if grep -q '개발 환경 준비 완료:' /tmp/titan-demo-start.log; then ready=true; break; fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then cat /tmp/titan-demo-start.log; exit 1; fi
+          python3 dev/smoke.py
