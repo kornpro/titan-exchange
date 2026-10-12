@@ -1,5 +1,9 @@
 # 로컬 통합 실습
 
+처음 사용한다면 [단계별 실행·로그인·오류 해결 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/local-integration-guide.md)를 먼저 읽으세요.
+
+**접속 주소는 https://localhost:18443/admin 입니다.** `http://`는 이 포트에서 동작하지 않습니다. `requires TLS`는 주소 문제이고, `ERR_CERT_AUTHORITY_INVALID`는 개발 인증서 신뢰 문제입니다. 내장 브라우저에서 인증서 오류로 멈추면 Chrome에서 정확한 HTTPS 주소를 직접 열어 경고를 확인하세요. 인증서 경고 확인과 진행은 사용자가 직접 해야 합니다.
+
 운영 프로그램은 그대로 실행하고 주변 인증·DB·알림 수신 환경을 로컬에 준비합니다. Java 25, Docker Compose, Python 3, OpenSSL이 필요합니다.
 
 ```sh
