@@ -72,6 +72,24 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void reconciliationShowsReportAndRequiresItsOwnPermission() throws Exception {
+    var buy = place(BUYER_ACTOR, "admin-reconciliation", Side.BUY, "100", "1");
+    web.perform(get("/admin/reconciliation").with(login())).andExpect(status().isOk());
+    web.perform(
+            get("/admin/reconciliation").param("orderId", buy.orderId().toString()).with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("검사한 항목이 모두 일치합니다")));
+    web.perform(get("/admin/reconciliation").param("orderId", "bad-id").with(login()))
+        .andExpect(status().isBadRequest());
+    web.perform(get("/admin/reconciliation").param("orderId", uuid(999).toString()).with(login()))
+        .andExpect(status().isNotFound());
+    web.perform(get("/admin/reconciliation").with(jwt())).andExpect(status().isForbidden());
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/reconciliation").with(login())).andExpect(status().isForbidden());
+    balance(BUYER, "TQUOTE", "900", "100");
+  }
+
+  @Test
   void loginAndAuthorizationRedirectUseOnlyAdminProvider() throws Exception {
     web.perform(get("/admin"))
         .andExpect(status().is3xxRedirection())

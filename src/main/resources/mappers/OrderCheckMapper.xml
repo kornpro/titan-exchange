@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.reconciliation.OrderCheckMapper">
+  <resultMap id="order" type="com.titanexchange.reconciliation.OrderCheckMapper$Order">
+    <constructor>
+      <arg column="order_id" javaType="string"/>
+      <arg column="account_id" javaType="string"/>
+      <arg column="side" javaType="string"/>
+      <arg column="price" javaType="java.math.BigDecimal"/>
+      <arg column="remaining_quantity" javaType="java.math.BigDecimal"/>
+      <arg column="filled_quantity" javaType="java.math.BigDecimal"/>
+      <arg column="reserved_asset" javaType="string"/>
+      <arg column="reserved_amount" javaType="java.math.BigDecimal"/>
+      <arg column="base_asset" javaType="string"/>
+      <arg column="quote_asset" javaType="string"/>
+      <arg column="fee_rate" javaType="java.math.BigDecimal"/>
+      <arg column="quote_decimal_places" javaType="_int"/>
+      <arg column="created_at" javaType="java.time.Instant"/>
+      <arg column="checked_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+  <resultMap id="totals" type="com.titanexchange.reconciliation.OrderCheckMapper$TradeTotals">
+    <constructor>
+      <arg column="quantity" javaType="java.math.BigDecimal"/>
+      <arg column="trade_count" javaType="_long"/>
+      <arg column="broken_links" javaType="_long"/>
+      <arg column="broken_ledgers" javaType="_long"/>
+    </constructor>
+  </resultMap>
+  <select id="findOrder" resultMap="order">
+    SELECT o.id::text AS order_id, o.account_id::text, o.side, o.limit_price AS price,
+      o.remaining_quantity, o.filled_quantity, o.reserved_asset, o.reserved_amount,
+      m.base_asset, m.quote_asset, r.fee_rate, a.decimal_places AS quote_decimal_places,
+      o.created_at, transaction_timestamp() AS checked_at
+    FROM exchange.orders o
+    JOIN exchange.markets m ON m.id=o.market_id
+    JOIN exchange.market_rules r ON r.market_id=o.market_id AND r.version=o.market_rule_version
+    JOIN exchange.assets a ON a.code=m.quote_asset
+    WHERE o.id=#{orderId}
+  </select>
+  <select id="reservedBalance" resultType="java.math.BigDecimal">
+    SELECT reserved FROM exchange.balances
+    WHERE account_id=CAST(#{accountId} AS uuid) AND asset_code=#{asset}
+  </select>
+  <select id="reservedOrders" resultType="java.math.BigDecimal">
+    SELECT COALESCE(SUM(reserved_amount),0) FROM exchange.orders
+    WHERE account_id=CAST(#{accountId} AS uuid) AND reserved_asset=#{asset}
+      AND status IN ('OPEN','PARTIALLY_FILLED')
+  </select>
+  <select id="tradeTotals" resultMap="totals">
+    <!-- 주문 ID와 생성 시각으로 범위를 줄입니다. Java로 전체 체결 목록을 가져오지 않습니다. -->
+    WITH target_trades AS MATERIALIZED (
+      SELECT recorded_at, id, quantity FROM exchange.trades
+      WHERE recorded_at &gt;= #{createdAt} AND buyer_order_id=#{orderId}
+      UNION ALL
+      SELECT recorded_at, id, quantity FROM exchange.trades
+      WHERE recorded_at &gt;= #{createdAt} AND seller_order_id=#{orderId}
+    ), settlements AS MATERIALIZED (
+      SELECT l.recorded_at, l.id, l.trade_id
+      FROM target_trades t JOIN exchange.ledger_transactions l
+        ON l.recorded_at=t.recorded_at AND l.trade_id=t.id
+      WHERE l.type='TRADE_SETTLEMENT' AND l.recorded_at &gt;= #{createdAt}
+    ), broken_links AS (
+      SELECT t.recorded_at, t.id FROM target_trades t
+      LEFT JOIN settlements l ON l.recorded_at=t.recorded_at AND l.trade_id=t.id
+      GROUP BY t.recorded_at, t.id HAVING COUNT(l.id) &lt;&gt; 1
+    ), asset_totals AS (
+      SELECT l.recorded_at, l.id, e.asset_code, COUNT(e.id) AS entry_count, SUM(e.amount) AS amount
+      FROM settlements l LEFT JOIN exchange.ledger_entries e
+        ON e.recorded_at=l.recorded_at AND e.ledger_transaction_id=l.id
+          AND e.recorded_at &gt;= #{createdAt}
+      GROUP BY l.recorded_at, l.id, e.asset_code
+    ), broken_ledgers AS (
+      SELECT DISTINCT recorded_at, id FROM asset_totals WHERE entry_count=0 OR amount &lt;&gt; 0
+    )
+    SELECT COALESCE(SUM(quantity),0) AS quantity, COUNT(*) AS trade_count,
+      (SELECT COUNT(*) FROM broken_links) AS broken_links,
+      (SELECT COUNT(*) FROM broken_ledgers) AS broken_ledgers
+    FROM target_trades
+  </select>
+</mapper>

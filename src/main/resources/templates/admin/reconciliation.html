@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('주문 대사')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header}"></header>
+<nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4">
+  <h1 class="h3">주문 대사</h1>
+  <p>주문 한 건의 체결 기록과 예약 금액, 정산 원장을 서로 비교합니다. 조회만 수행하며 금액을 변경하지 않습니다.</p>
+  <form th:action="@{/admin/reconciliation}" method="get" class="d-flex gap-2 mb-4">
+    <label for="orderId" class="visually-hidden">주문 ID</label>
+    <input id="orderId" name="orderId" th:value="${orderId}" class="form-control" required placeholder="주문 ID (UUID)">
+    <button type="submit" class="btn btn-primary text-nowrap">점검하기</button>
+  </form>
+  <p th:if="${message}" th:text="${message}" class="alert alert-warning"></p>
+  <section th:if="${result}">
+    <h2 class="h5" th:text="${result.passed() ? '검사한 항목이 모두 일치합니다' : '불일치 항목이 있습니다'}"></h2>
+    <p>조회 기준 시각 (UTC): <span th:text="${result.checkedAt}"></span></p>
+    <p>점검한 체결: <span th:text="${result.tradeCount}"></span>건</p>
+    <div class="table-responsive">
+      <table class="table table-bordered align-middle">
+        <thead><tr><th>점검 항목</th><th>계산·기준값</th><th>저장·관측값</th><th>결과</th></tr></thead>
+        <tbody><tr th:each="item : ${result.items}">
+          <td th:text="${item.name}"></td><td th:text="${item.expected}"></td><td th:text="${item.actual}"></td>
+          <td th:text="${item.passed ? '일치' : '불일치'}" th:class="${item.passed ? 'text-success' : 'text-danger fw-bold'}"></td>
+        </tr></tbody>
+      </table>
+    </div>
+    <a th:href="@{/admin/orders(orderId=${result.orderId})}">주문 상세 보기</a>
+  </section>
+  <aside class="alert alert-secondary mt-4">
+    <strong>점검 범위</strong>
+    <p class="mb-0">선택한 주문의 체결과 정산 원장, 같은 계정·자산의 예약 잔고를 확인합니다.
+      사용 가능 잔고의 전체 원장 대사, 체결별 수취인·수수료 금액 검증, 외부 지갑·입출금 대사는 포함하지 않습니다.
+      원장 합계가 0이어도 잘못된 상대에게 같은 금액을 보낸 경우는 찾아내지 못합니다.
+      체결이 없는 주문의 정산 원장 오류 수는 0입니다. 불일치는 담당자가 원인을 조사하며 자동 보정하지 않습니다.</p>
+  </aside>
+</main>
+</body>
+</html>
