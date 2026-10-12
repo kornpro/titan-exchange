@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.admin.AdminMapper">
+  <select id="findEnabled" resultType="com.titanexchange.admin.AdminMapper$Identity">
+    SELECT a.id::text, a.display_name
+    FROM exchange.admins a JOIN exchange.principals p ON p.id=a.principal_id
+    WHERE p.issuer=#{issuer} AND p.subject=#{subject} AND p.kind='ADMIN' AND p.enabled AND a.enabled
+  </select>
+  <select id="findPermissions" resultType="string">
+    SELECT DISTINCT rp.permission_code
+    FROM exchange.admin_role_members rm
+    JOIN exchange.admin_role_permissions rp ON rp.role_id=rm.role_id
+    WHERE rm.admin_id=CAST(#{adminId} AS uuid)
+  </select>
+  <resultMap id="order" type="com.titanexchange.admin.AdminOrder">
+    <constructor>
+      <arg column="order_id" javaType="string"/>
+      <arg column="account_id" javaType="string"/>
+      <arg column="symbol" javaType="string"/>
+      <arg column="side" javaType="string"/>
+      <arg column="price" javaType="string"/>
+      <arg column="original_quantity" javaType="string"/>
+      <arg column="filled_quantity" javaType="string"/>
+      <arg column="canceled_quantity" javaType="string"/>
+      <arg column="remaining_quantity" javaType="string"/>
+      <arg column="status" javaType="string"/>
+      <arg column="created_at" javaType="java.time.Instant"/>
+      <arg column="updated_at" javaType="java.time.Instant"/>
+      <arg column="created_root_uuid" javaType="string"/>
+      <arg column="last_root_uuid" javaType="string"/>
+    </constructor>
+  </resultMap>
+  <select id="findOrder" resultMap="order">
+    SELECT o.id::text AS order_id,o.account_id::text,m.symbol,o.side,o.limit_price::text AS price,
+      o.original_quantity::text,o.filled_quantity::text,o.canceled_quantity::text,
+      o.remaining_quantity::text,o.status,o.created_at,o.updated_at,
+      created.root_uuid::text AS created_root_uuid,last.root_uuid::text AS last_root_uuid
+    FROM exchange.orders o
+    JOIN exchange.markets m ON m.id=o.market_id
+    JOIN exchange.commands created ON created.id=o.created_command_id
+    JOIN exchange.commands last ON last.id=o.last_command_id
+    WHERE o.id=#{orderId}
+  </select>
+</mapper>

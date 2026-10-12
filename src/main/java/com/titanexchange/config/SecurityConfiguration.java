@@ -21,6 +21,7 @@ public class SecurityConfiguration {
   }
 
   @Bean
+  @org.springframework.core.annotation.Order(2)
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
       @Value("${titan.security.enabled:false}") boolean enabled,

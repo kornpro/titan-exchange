@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+  <head th:replace="~{admin/layout :: head('로그인')}">
+  </head>
+  <body>
+    <main class="container py-5">
+      <div class="card p-4 mx-auto login-card">
+        <p class="text-secondary">
+          TITAN / 운영
+        </p>
+        <h1 class="h3">
+          관리자 로그인
+        </h1>
+        <p>
+          등록된 관리자 계정으로 로그인하세요.
+        </p>
+        <p th:if="${param.error != null}" class="alert alert-danger">
+          로그인에 실패했습니다. 다시 시도하세요.
+        </p>
+        <p th:if="${param.logout != null}" class="alert alert-success">
+          이 서비스에서 로그아웃했습니다.
+        </p>
+        <a class="btn btn-primary" th:href="@{/oauth2/authorization/admin}">
+          인증 서버로 이동
+        </a>
+      </div>
+    </main>
+  </body>
+</html>

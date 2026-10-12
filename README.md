@@ -15,7 +15,8 @@
 - 기간·시장·방향·상태 검색과 주문·체결 목록의 복합 커서 페이징. 인증 설정 전에는 기본 차단합니다.
 - 제한된 거래 큐·단일 거래 스레드·메모리 주문장·DB 기반 재시작 복구.
 - Outbox 병렬 발송·재시도·만료 복구와 RestClient 연동. 기본 발송 비활성.
-- 관리자 화면, 실제 수신 서버 연결 및 Elastic 수집은 다음 단계입니다.
+- 관리자 OIDC 세션·DB 권한 검사와 Thymeleaf 시장 목록·주문 상세 조회. 기본 비활성.
+- 관리자 변경 기능, 실제 인증·수신 서버 연결 및 Elastic 수집은 다음 단계입니다.
 
 ## 빠른 실행
 
@@ -44,7 +45,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 43개와 DB·HTTP 통합 테스트 64개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
+로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 43개와 DB·HTTP·화면 통합 테스트 70개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
@@ -84,3 +85,5 @@ read_queries.sql의 `:변수`는 설명용이며 실제 Mapper에서는 `#{변�
 잔고 조회는 [잔고 API 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/balance-guide.md)를 참고하세요. `balances:read` 권한이 필요합니다.
 
 Outbox는 [발송·재시도 설명](https://github.com/kornpro/titan-exchange-docs/blob/main/development/outbox-guide.md)을 참고하세요. 기본 `OUTBOX_ENABLED=false`이며 수신 서버의 중복 처리 방지 계약이 필요합니다.
+
+관리자 화면은 [로그인·권한·조회 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/admin-guide.md)를 참고하세요. `ADMIN_ENABLED=false`가 기본이며 실제 OIDC 서버와 관리자 등록이 필요합니다.

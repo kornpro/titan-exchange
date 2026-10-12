@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+  <head th:replace="~{admin/layout :: head('시장 목록')}">
+  </head>
+  <body>
+    <header th:replace="~{admin/layout :: header}">
+    </header>
+    <nav th:replace="~{admin/layout :: menu}">
+    </nav>
+    <main class="container py-4">
+      <h1 class="h3">
+        시장 목록
+      </h1>
+      <p class="text-secondary">
+        심볼 오름차순으로 조회합니다. OPEN: 거래 가능 / PAUSED: 중지 / CLOSED: 종료
+      </p>
+      <form method="get" th:action="@{/admin/markets}" class="d-flex align-items-end gap-2 mb-3">
+        <div>
+          <label for="size" class="form-label">
+            한 번에 보기
+          </label>
+          <input id="size" class="form-control" name="size" type="number" min="1" max="200" th:value="${size}">
+        </div>
+        <button class="btn btn-primary" type="submit">
+          처음부터 조회
+        </button>
+      </form>
+      <div class="table-responsive">
+        <table class="table bg-white">
+          <thead>
+            <tr>
+              <th>
+                시장
+              </th>
+              <th>
+                기준 자산
+              </th>
+              <th>
+                결제 자산
+              </th>
+              <th>
+                상태
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="market : ${page.items}">
+              <td th:text="${market.symbol}">
+              </td>
+              <td th:text="${market.baseAsset}">
+              </td>
+              <td th:text="${market.quoteAsset}">
+              </td>
+              <td th:text="${market.status}">
+              </td>
+            </tr>
+            <tr th:if="${page.items.isEmpty()}">
+              <td colspan="4">
+                조회 결과가 없습니다.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <a th:if="${page.hasNext}" class="btn btn-outline-primary" th:href="@{/admin/markets(cursor=${page.nextCursor},size=${size})}">
+        다음 페이지 →
+      </a>
+      <p class="mt-3 text-secondary">
+        전체 건수를 세지 않고 마지막 심볼 다음부터 읽습니다.
+      </p>
+    </main>
+  </body>
+</html>

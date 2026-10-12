@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+  <head th:fragment="head(title)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · Titan 운영'">
+      Titan 운영
+    </title>
+    <link rel="stylesheet" th:href="@{/admin/assets/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/admin/assets/admin.css}">
+  </head>
+  <body>
+    <header th:fragment="header" class="navbar bg-dark text-white px-4 py-3">
+      <a class="navbar-brand text-white" th:href="@{/admin}">
+        TITAN / 운영
+      </a>
+      <div class="d-flex align-items-center gap-3">
+        <span th:text="${adminAccess.displayName}">
+          관리자
+        </span>
+        <form th:action="@{/admin/logout}" method="post">
+          <button class="btn btn-outline-light btn-sm" type="submit">
+            로그아웃
+          </button>
+        </form>
+      </div>
+    </header>
+    <nav th:fragment="menu" class="d-flex flex-wrap gap-3 border-bottom px-4 py-3" aria-label="관리자 메뉴">
+      <a th:href="@{/admin}">
+        운영 홈
+      </a>
+      <a th:if="${adminAccess.can('MARKET_READ')}" th:href="@{/admin/markets}">
+        시장 목록
+      </a>
+      <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/orders}">
+        주문 조회
+      </a>
+    </nav>
+  </body>
+</html>

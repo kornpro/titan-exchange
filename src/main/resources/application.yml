@@ -20,6 +20,13 @@ spring:
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      timeout: 20m
+      cookie:
+        http-only: true
+        secure: true
+        same-site: lax
   error:
     include-message: never
     include-stacktrace: never
@@ -41,6 +48,11 @@ logging:
       console: ecs
 
 titan:
+  admin:
+    enabled: ${ADMIN_ENABLED:false}
+    issuer: ${ADMIN_OIDC_ISSUER:}
+    client-id: ${ADMIN_OIDC_CLIENT_ID:}
+    client-secret: ${ADMIN_OIDC_CLIENT_SECRET:}
   outbox:
     enabled: ${OUTBOX_ENABLED:false}
     order-result-url: ${OUTBOX_ORDER_RESULT_URL:}

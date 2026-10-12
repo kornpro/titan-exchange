@@ -1,0 +1,99 @@
+package com.titanexchange.admin;
+
+import java.net.URI;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.client.registration.*;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+
+@Configuration
+@ConditionalOnProperty(name = "titan.admin.enabled", havingValue = "true")
+public class AdminSecurityConfiguration {
+  @Bean
+  @ConditionalOnMissingBean(ClientRegistrationRepository.class)
+  ClientRegistrationRepository adminClients(
+      @Value("${titan.admin.issuer}") String issuer,
+      @Value("${titan.admin.client-id}") String clientId,
+      @Value("${titan.admin.client-secret}") String secret) {
+    if (!"https".equalsIgnoreCase(URI.create(issuer).getScheme())
+        || clientId.isBlank()
+        || secret.isBlank()) {
+      throw new IllegalArgumentException("관리자 OIDC HTTPS issuer, client-id, client-secret이 필요합니다.");
+    }
+    var client =
+        ClientRegistrations.fromIssuerLocation(issuer)
+            .registrationId("admin")
+            .clientName("관리자 로그인")
+            .clientId(clientId)
+            .clientSecret(secret)
+            .scope("openid")
+            .redirectUri("{baseUrl}/login/oauth2/code/admin")
+            .build();
+    return new InMemoryClientRegistrationRepository(client);
+  }
+
+  @Bean
+  @Order(1)
+  SecurityFilterChain adminSecurity(HttpSecurity http, AdminAuthorization access) throws Exception {
+    http.securityMatcher(
+        "/admin", "/admin/**", "/oauth2/authorization/admin", "/login/oauth2/code/admin");
+    http.sessionManagement(
+        session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED));
+    http.authorizeHttpRequests(
+        rules ->
+            rules
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/admin/login",
+                    "/admin/assets/**",
+                    "/oauth2/authorization/admin",
+                    "/login/oauth2/code/admin")
+                .permitAll()
+                .requestMatchers(HttpMethod.GET, "/admin", "/admin/")
+                .access(access.require(null))
+                .requestMatchers(HttpMethod.GET, "/admin/markets")
+                .access(access.require("MARKET_READ"))
+                .requestMatchers(HttpMethod.GET, "/admin/orders")
+                .access(access.require("ORDER_READ"))
+                .anyRequest()
+                .denyAll());
+    http.oauth2Login(
+        login ->
+            login
+                .loginPage("/admin/login")
+                .defaultSuccessUrl("/admin", true)
+                .failureUrl("/admin/login?error"));
+    http.logout(
+        logout ->
+            logout
+                .logoutUrl("/admin/logout")
+                .logoutSuccessUrl("/admin/login?logout")
+                .invalidateHttpSession(true)
+                .deleteCookies("JSESSIONID"));
+    // CSRF 기본 보호를 유지합니다. 로그아웃도 POST + CSRF 토큰이 필요합니다.
+    http.exceptionHandling(
+        errors ->
+            errors
+                .authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint("/admin/login"))
+                .accessDeniedHandler(
+                    (request, response, error) -> {
+                      response.setStatus(403);
+                      response.setContentType("text/html;charset=UTF-8");
+                      response
+                          .getWriter()
+                          .write(
+                              "<!doctype html><html lang='ko'><meta charset='utf-8'><title>접근"
+                                  + " 제한</title><h1>접근 권한이 없습니다.</h1><p>관리자 등록 상태와 메뉴 권한을"
+                                  + " 확인하세요.</p><a href='/admin'>관리자 홈</a></html>");
+                    }));
+    return http.build();
+  }
+}

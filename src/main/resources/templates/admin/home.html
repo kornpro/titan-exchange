@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+  <head th:replace="~{admin/layout :: head('운영 홈')}">
+  </head>
+  <body>
+    <header th:replace="~{admin/layout :: header}">
+    </header>
+    <nav th:replace="~{admin/layout :: menu}">
+    </nav>
+    <main class="container py-4">
+      <h1 class="h3">
+        운영 홈
+      </h1>
+      <p class="text-secondary">
+        권한이 있는 메뉴에서 현재 저장된 거래 정보를 조회합니다.
+      </p>
+      <div class="row g-3">
+        <section th:if="${adminAccess.can('MARKET_READ')}" class="col-md-6">
+          <div class="card p-4 h-100">
+            <h2 class="h5">
+              시장 목록
+            </h2>
+            <p>
+              거래쌍과 거래 가능 상태를 확인합니다.
+            </p>
+            <a th:href="@{/admin/markets}">
+              시장 보기 →
+            </a>
+          </div>
+        </section>
+        <section th:if="${adminAccess.can('ORDER_READ')}" class="col-md-6">
+          <div class="card p-4 h-100">
+            <h2 class="h5">
+              주문 조회
+            </h2>
+            <p>
+              주문 ID로 체결·취소 수량과 로그 추적 UUID를 확인합니다.
+            </p>
+            <a th:href="@{/admin/orders}">
+              주문 찾기 →
+            </a>
+          </div>
+        </section>
+      </div>
+      <p th:if="${adminAccess.permissions.isEmpty()}" class="alert alert-warning mt-3">
+        부여된 메뉴 권한이 없습니다.
+      </p>
+      <p class="mt-4 text-secondary">
+        현재 화면은 조회 전용입니다. 주문 취소·시장 변경·발송 재시도는 후속 단계에서 제공합니다.
+      </p>
+    </main>
+  </body>
+</html>

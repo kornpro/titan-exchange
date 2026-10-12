@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+  <head th:replace="~{admin/layout :: head('입력 확인')}">
+  </head>
+  <body>
+    <header th:replace="~{admin/layout :: header}">
+    </header>
+    <nav th:replace="~{admin/layout :: menu}">
+    </nav>
+    <main class="container py-4">
+      <h1 class="h3">
+        입력을 확인하세요
+      </h1>
+      <p th:text="${message}" class="alert alert-warning">
+      </p>
+      <a th:href="@{/admin}">
+        운영 홈으로
+      </a>
+    </main>
+  </body>
+</html>

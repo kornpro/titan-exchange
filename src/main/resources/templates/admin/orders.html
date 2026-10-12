@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+  <head th:replace="~{admin/layout :: head('주문 조회')}">
+  </head>
+  <body>
+    <header th:replace="~{admin/layout :: header}">
+    </header>
+    <nav th:replace="~{admin/layout :: menu}">
+    </nav>
+    <main class="container py-4">
+      <h1 class="h3">
+        주문 조회
+      </h1>
+      <p class="text-secondary">
+        전체 고객의 주문을 정확한 주문 ID로 조회합니다. 시각은 UTC입니다.
+      </p>
+      <form method="get" th:action="@{/admin/orders}" class="d-flex align-items-end gap-2 mb-4">
+        <div class="flex-grow-1">
+          <label for="orderId" class="form-label">
+            주문 ID
+          </label>
+          <input id="orderId" name="orderId" th:value="${orderId}" class="form-control font-monospace" required maxlength="36" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+        </div>
+        <button class="btn btn-primary" type="submit">
+          조회
+        </button>
+      </form>
+      <p th:if="${message != null}" th:text="${message}" class="alert alert-warning">
+      </p>
+      <section th:if="${order != null}" class="card p-4">
+        <h2 class="h5">
+          주문 상세
+        </h2>
+        <dl class="detail-grid">
+          <dt>
+            주문 ID
+          </dt>
+          <dd th:text="${order.orderId}">
+          </dd>
+          <dt>
+            고객 계정 ID
+          </dt>
+          <dd th:text="${order.accountId}">
+          </dd>
+          <dt>
+            시장
+          </dt>
+          <dd th:text="${order.market}">
+          </dd>
+          <dt>
+            매수 / 매도
+          </dt>
+          <dd th:text="${order.side}">
+          </dd>
+          <dt>
+            지정 가격
+          </dt>
+          <dd th:text="${order.price}">
+          </dd>
+          <dt>
+            주문 수량
+          </dt>
+          <dd th:text="${order.originalQuantity}">
+          </dd>
+          <dt>
+            체결 수량
+          </dt>
+          <dd th:text="${order.filledQuantity}">
+          </dd>
+          <dt>
+            취소 수량
+          </dt>
+          <dd th:text="${order.canceledQuantity}">
+          </dd>
+          <dt>
+            잔여 수량
+          </dt>
+          <dd th:text="${order.remainingQuantity}">
+          </dd>
+          <dt>
+            상태
+          </dt>
+          <dd th:text="${order.status}">
+          </dd>
+          <dt>
+            생성 시각 (UTC)
+          </dt>
+          <dd th:text="${order.createdAt}">
+          </dd>
+          <dt>
+            변경 시각 (UTC)
+          </dt>
+          <dd th:text="${order.updatedAt}">
+          </dd>
+        </dl>
+        <h2 class="h5 mt-3">
+          로그 추적
+        </h2>
+        <p>
+          아래 UUID를 복사해 Kibana에서 root_uuid로 검색하세요. 주문 생성과 이후 변경은 서로 다른 요청입니다.
+        </p>
+        <label for="createdRoot" class="form-label">
+          생성 요청 UUID
+        </label>
+        <input id="createdRoot" class="form-control font-monospace mb-3" readonly th:value="${order.createdRootUuid}">
+        <label for="lastRoot" class="form-label">
+          마지막 변경 요청 UUID
+        </label>
+        <input id="lastRoot" class="form-control font-monospace" readonly th:value="${order.lastRootUuid}">
+        <p class="text-secondary mt-3">
+          주문 상태와 외부 알림 발송 성공 여부는 별개입니다. Kibana 직접 연결은 수집 환경 설정 후 제공합니다.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>
