@@ -81,6 +81,45 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
         ADMIN);
   }
 
+  @Autowired com.titanexchange.reconciliation.BalanceBatchService scheduledChecks;
+  @Autowired com.titanexchange.reconciliation.BalanceBatchMapper scheduledReports;
+
+  @Test
+  void scheduledBalancePagesShowIncompleteMismatchAndFailedStatesWithReadPermission()
+      throws Exception {
+    web.perform(get("/admin/reconciliation/batches").with(login())).andExpect(status().isOk());
+    scheduledChecks.tick(3600);
+    var batch = scheduledReports.running();
+    web.perform(get("/admin/reconciliation/batch").param("id", batch.id()).with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("전체 판정 미완료")));
+    for (int i = 0; i < 5; i++) scheduledChecks.tick(3600);
+    web.perform(get("/admin/reconciliation/batch").param("id", batch.id()).with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("잔고 불일치")));
+    web.perform(
+            get("/admin/reconciliation/batch")
+                .param("id", UUID.randomUUID().toString())
+                .with(login()))
+        .andExpect(status().isNotFound());
+    web.perform(
+            get("/admin/reconciliation/batch")
+                .param("id", batch.id())
+                .param("afterAsset", "TBASE")
+                .with(login()))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            get("/admin/reconciliation/batches")
+                .param("from", "2026-01-01T00:00:00Z")
+                .param("to", "2026-03-01T00:00:00Z")
+                .with(login()))
+        .andExpect(status().isBadRequest());
+    web.perform(get("/admin/reconciliation/batches").with(jwt())).andExpect(status().isForbidden());
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/reconciliation/batch").param("id", batch.id()).with(login()))
+        .andExpect(status().isForbidden());
+  }
+
   @Test
   void savedBalanceReportPreservesEvidenceAndRequiresPermissionAndCsrf() throws Exception {
     var requestId = UUID.randomUUID();

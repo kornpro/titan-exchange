@@ -32,3 +32,6 @@ python3 dev/smoke.py
 자세한 흐름·파일 설명·제약은 [개발 환경 통합 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/local-integration-guide.md)에 있습니다.
 
 개발 시작 자금은 `opening-ledger.sql`로 출처를 기록합니다. 기존 고객 잔고는 바꾸지 않으며, 알려진 초기 금액과 기존 원장으로 현재 잔고를 설명할 수 없으면 시작을 중단합니다. 관리자 **잔고 대사**에서 계정·자산별 누적 원장과 현재 잔고를 비교할 수 있습니다.
+
+
+개발 서버는 초기 자금·개시 원장 준비 후 정기 잔고 점검을 켭니다. 관리자 ‘정기 점검’에서 확인하세요. 한 회차 종료 후 기본 3600초를 기다리며, 필요하면 `RECONCILIATION_INTERVAL_SECONDS`(최소 60)를 설정합니다. `RECONCILIATION_ITEMS_PER_TICK`(기본 50)은 한 번 깨어나서 순차 처리할 최대 항목 수입니다. 전체 실습은 정기 점검이 켜진 상태를 전제로 합니다.

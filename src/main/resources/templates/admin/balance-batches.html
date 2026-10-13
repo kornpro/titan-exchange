@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('정기 점검')}"></head>
+<body><header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4">
+<h1 class="h3">정기 잔고 점검</h1>
+<p th:text="${enabled ? '이 서버의 자동 점검이 켜져 있습니다.' : '이 서버의 자동 점검은 꺼져 있습니다. 과거 이력은 조회할 수 있습니다.'}"></p>
+<p>계정·자산을 하나씩 점검합니다. 진행 중이거나 실패 항목이 있으면 전체 정상으로 판단할 수 없습니다.</p>
+<form th:action="@{/admin/reconciliation/batches}" method="get" class="mb-4">
+<label>시작 (UTC, 포함)<input class="form-control" name="from" th:value="${from}" required></label>
+<label>종료 (UTC, 미포함)<input class="form-control" name="to" th:value="${to}" required></label>
+<button class="btn btn-primary" type="submit">조회</button><p>기본 최근 24시간, 최대 31일. 시각은 소수 6자리까지 입력하세요.</p>
+</form>
+<p th:if="${rows.isEmpty()}">이 기간에 시작한 점검이 없습니다.</p>
+<div class="table-responsive"><table class="table"><thead><tr><th>시작 (UTC)</th><th>상태</th><th>처리</th><th>불일치</th><th>실패</th><th>상세</th></tr></thead>
+<tbody><tr th:each="row : ${rows}"><td th:text="${row.startedAt}"></td><td th:text="${row.statusText()}"></td>
+<td th:text="${row.checkedCount}"></td><td th:text="${row.mismatchCount}"></td><td th:text="${row.errorCount}"></td>
+<td><a th:href="@{/admin/reconciliation/batch(id=${row.id})}">확인할 항목</a></td></tr></tbody></table></div>
+<a th:if="${next}" th:href="@{/admin/reconciliation/batches(from=${from},to=${to},afterTime=${next.startedAt},afterId=${next.id})}">다음 50건</a>
+</main></body></html>

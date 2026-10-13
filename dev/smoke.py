@@ -246,7 +246,16 @@ def main():
         assert "MARKET_RESUMED" in html
     assert sql("SELECT count(*) FROM exchange.admin_audit_logs WHERE action='OUTBOX_RETRY' AND target_id='" + outbox_id + "' AND outcome='SUCCEEDED'") == "1"
     print("PASS: 시장 중지·신규 주문 차단·재개·감사 기록")
+    # 시작 시 자동 점검은 기존 고객 잔고를 수정하지 않고 순서대로 진행합니다.
+    batch_id = wait_for(lambda: sql("SELECT id FROM exchange.balance_check_batches WHERE status='COMPLETED' AND mismatch_count=0 AND error_count=0 ORDER BY started_at DESC LIMIT 1"), "scheduled balance checks")
+    batch_id = str(uuid.UUID(batch_id))
+    status, batch_html = request(admin, APP + "/admin/reconciliation/batch?id=" + batch_id)
+    assert status == 200 and "완료 · 점검한 잔고가 일치함" in batch_html
+    assert request(admin, APP + "/admin/reconciliation/batches")[0] == 200
+    print("PASS: 자동 정기 점검 완료·관리자 결과 조회")
     report = {"buyOrderId": buy["orderId"], "sellOrderId": sell["orderId"],
+              "balanceBatchId": batch_id,
+              "balanceBatchRootUuid": sql("SELECT root_uuid FROM exchange.balance_check_batches WHERE id='" + batch_id + "'"),
               "retryOutboxId": outbox_id, "retryTradeRootUuid": root,
               "retryExecutionUuids": [a[2] for a in attempts]}
     (RUNTIME / "smoke-result.json").write_text(json.dumps(report, indent=2) + "\n")

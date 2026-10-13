@@ -103,7 +103,7 @@ abstract class TradingDatabaseSupport {
     sql.execute("DROP FUNCTION IF EXISTS exchange.test_fail_audit()");
     sql.execute("DROP TRIGGER IF EXISTS test_fail_outbox ON exchange.outbox");
     sql.execute("DROP FUNCTION IF EXISTS exchange.test_fail_outbox()");
-    sql.execute("TRUNCATE exchange.principals, exchange.assets, exchange.commands CASCADE");
+    sql.execute("TRUNCATE exchange.balance_check_batches, exchange.principals, exchange.assets, exchange.commands CASCADE");
     sql.execute(
         "UPDATE exchange.engine_state SET last_command_sequence=0, owner_uuid=NULL WHERE id=1");
   }

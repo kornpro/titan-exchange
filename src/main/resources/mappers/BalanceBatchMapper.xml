@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.reconciliation.BalanceBatchMapper">
+  <sql id="batchColumns">
+    id::text,status,started_at,completed_at,upper_account::text,upper_asset,
+    after_account::text,after_asset,checked_count,mismatch_count,error_count,root_uuid::text
+  </sql>
+  <select id="acquire" resultType="boolean">
+    SELECT pg_try_advisory_xact_lock(71003,1)
+  </select>
+  <select id="running" resultType="com.titanexchange.reconciliation.BalanceBatch">
+    SELECT <include refid="batchColumns"/> FROM exchange.balance_check_batches WHERE status='RUNNING'
+  </select>
+  <select id="due" resultType="boolean">
+    SELECT COALESCE((SELECT completed_at &lt;= clock_timestamp() - make_interval(secs => #{intervalSeconds})
+      FROM exchange.balance_check_batches WHERE completed_at IS NOT NULL
+      ORDER BY completed_at DESC LIMIT 1),TRUE)
+  </select>
+  <select id="upper" resultType="com.titanexchange.reconciliation.BalanceBatchMapper$Target">
+    SELECT account_id::text,asset_code FROM exchange.balances ORDER BY account_id DESC,asset_code DESC LIMIT 1
+  </select>
+  <insert id="start">
+    INSERT INTO exchange.balance_check_batches(id,status,upper_account,upper_asset,root_uuid)
+    VALUES(CAST(#{id} AS uuid),'RUNNING',CAST(#{upper.accountId} AS uuid),#{upper.asset},CAST(#{rootUuid} AS uuid))
+  </insert>
+  <select id="next" resultType="com.titanexchange.reconciliation.BalanceBatchMapper$Target">
+    SELECT account_id::text,asset_code FROM exchange.balances
+    WHERE (account_id,asset_code) &lt;= (CAST(#{upperAccount} AS uuid),#{upperAsset})
+    <if test="afterAccount != null">
+      AND (account_id,asset_code) > (CAST(#{afterAccount} AS uuid),#{afterAsset})
+    </if>
+    ORDER BY account_id,asset_code LIMIT 1
+  </select>
+  <insert id="issue">
+    INSERT INTO exchange.balance_check_issues(batch_id,account_id,asset_code,outcome,checked_at,entry_count,
+      expected_available,actual_available,expected_reserved,actual_reserved,error_code,uuid)
+    VALUES(CAST(#{batchId} AS uuid),CAST(#{accountId} AS uuid),#{asset},#{outcome},#{checkedAt},#{entryCount},
+      #{expectedAvailable},#{actualAvailable},#{expectedReserved},#{actualReserved},#{errorCode},CAST(#{uuid} AS uuid))
+  </insert>
+  <update id="advance">
+    UPDATE exchange.balance_check_batches SET after_account=CAST(#{target.accountId} AS uuid),after_asset=#{target.asset},
+      checked_count=checked_count+1,mismatch_count=mismatch_count+#{mismatch},error_count=error_count+#{error}
+    WHERE id=CAST(#{id} AS uuid) AND status='RUNNING'
+  </update>
+  <update id="complete">
+    UPDATE exchange.balance_check_batches SET completed_at=clock_timestamp(),
+      status=CASE WHEN error_count > 0 THEN 'WITH_ERRORS' ELSE 'COMPLETED' END
+    WHERE id=CAST(#{id} AS uuid) AND status='RUNNING'
+  </update>
+  <select id="find" resultType="com.titanexchange.reconciliation.BalanceBatch">
+    SELECT <include refid="batchColumns"/> FROM exchange.balance_check_batches WHERE id=CAST(#{id} AS uuid)
+  </select>
+  <select id="history" resultType="com.titanexchange.reconciliation.BalanceBatch">
+    SELECT <include refid="batchColumns"/> FROM exchange.balance_check_batches
+    WHERE started_at &gt;= #{from} AND started_at &lt; #{to}
+    <if test="afterTime != null">AND (started_at,id) > (#{afterTime},CAST(#{afterId} AS uuid))</if>
+    ORDER BY started_at,id LIMIT 51
+  </select>
+  <select id="issues" resultType="com.titanexchange.reconciliation.BalanceIssue">
+    SELECT batch_id::text,account_id::text,asset_code,outcome,checked_at,entry_count,
+      expected_available,actual_available,expected_reserved,actual_reserved,error_code,uuid::text
+    FROM exchange.balance_check_issues WHERE batch_id=CAST(#{batchId} AS uuid)
+    <if test="afterAccount != null">
+      AND (account_id,asset_code) > (CAST(#{afterAccount} AS uuid),#{afterAsset})
+    </if>
+    ORDER BY account_id,asset_code LIMIT 51
+  </select>
+</mapper>

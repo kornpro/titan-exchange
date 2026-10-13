@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('정기 점검 상세')}"></head>
+<body><header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4">
+<h1 class="h3">정기 점검 · 확인할 항목</h1>
+<p th:text="${batch.statusText()}"></p>
+<p>시작 (UTC): <span th:text="${batch.startedAt}"></span> / 종료: <span th:text="${batch.completedAt}"></span></p>
+<p>처리: <span th:text="${batch.checkedCount}"></span> / 불일치: <span th:text="${batch.mismatchCount}"></span> / 실패: <span th:text="${batch.errorCount}"></span></p>
+<p>전체 로그 root_uuid: <code th:text="${batch.rootUuid}"></code></p>
+<p class="alert alert-secondary">각 항목은 서로 다른 시각에 점검했습니다. 모든 계정의 한 시점 스냅샷이 아닙니다. 실행 중 추가된 잔고는 다음 회차에 포함될 수 있습니다. 빈 목록만으로 정상 판정하지 마세요. 원장만 있고 잔고 행이 없는 계정, 외부 지갑·은행 잔액은 이 점검에 포함되지 않습니다.</p>
+<p th:if="${batch.checkedCount == 0}" class="alert alert-warning">아직 점검한 항목이 없습니다. 잔고가 정상이라는 뜻이 아닙니다.</p>
+<p th:if="${rows.isEmpty()}">이 페이지에 저장된 불일치·실패 항목이 없습니다.</p>
+<section th:each="row : ${rows}" class="card p-3 mb-3">
+<h2 class="h5" th:text="${row.outcome == 'ERROR' ? '점검 실패' : '잔고 불일치'}"></h2>
+<p><span th:text="${row.accountId}"></span> / <span th:text="${row.asset}"></span></p>
+<p>점검 시각 (UTC): <span th:text="${row.checkedAt}"></span> / uuid: <code th:text="${row.uuid}"></code></p>
+<p th:if="${row.errorCode}" th:text="${'실패 유형: ' + row.errorCode}"></p>
+<table th:if="${row.outcome == 'MISMATCH'}" class="table"><thead><tr><th>구분</th><th>원장 누적액</th><th>당시 잔고</th><th>차이</th></tr></thead>
+<tbody><tr th:each="bucket : ${row.buckets()}"><td th:text="${bucket.name}"></td><td th:text="${bucket.expectedText()}"></td><td th:text="${bucket.actualText()}"></td><td th:text="${bucket.differenceText()}"></td></tr></tbody></table>
+<a th:href="@{/admin/reconciliation/balance(accountId=${row.accountId},asset=${row.asset})}">현재 잔고 다시 점검</a>
+</section>
+<a th:if="${next}" th:href="@{/admin/reconciliation/batch(id=${batch.id},afterAccount=${next.accountId},afterAsset=${next.asset})}">다음 50건</a>
+<a th:href="@{/admin/reconciliation/batches}">정기 점검 목록</a>
+</main></body></html>

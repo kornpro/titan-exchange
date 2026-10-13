@@ -69,6 +69,28 @@ def main():
         assert children and all(row.get("parent_uuid") for row in children)
     print(f"PASS: 재시도 흐름 {len(rows)}개 로그, {len(groups)}개 실행 UUID, 숫자 순서·부모 연결·원본 내용 일치")
 
+    batch_root = report["balanceBatchRootUuid"]
+    batch_source = []
+    for line in (RUNTIME / "app.log").read_text().splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if row.get("root_uuid") == batch_root and "sequence" in row:
+            batch_source.append(row)
+    assert any(row["message"].startswith("BALANCE_BATCH_COMPLETED") for row in batch_source)
+    batch_rows = wait_documents(batch_root, len(batch_source))
+    assert sorted(map(signature, batch_rows)) == sorted(map(signature, batch_source))
+    batch_groups = defaultdict(list)
+    for row in batch_rows:
+        assert isinstance(row["sequence"], int)
+        batch_groups[row["uuid"]].append(row["sequence"])
+        if row["uuid"] != batch_root:
+            assert row["parent_uuid"] == batch_root
+    for numbers in batch_groups.values():
+        assert numbers == sorted(set(numbers))
+    print("PASS: 정기 점검의 루트·항목별 실행 UUID와 커밋 후 완료 로그 수집")
+
     tls = ssl.create_default_context(cafile=RUNTIME / "certs/localhost.crt")
     with urlopen("https://localhost:18443/actuator/health", context=tls, timeout=10) as response:
         fresh_root = response.headers["X-Header-Token"]
@@ -78,6 +100,7 @@ def main():
     print("PASS: 새 HTTPS 요청의 시작·종료 로그가 자동 수집됨")
     links = {
         "rootUuid": root,
+        "balanceBatch": discover_link('root_uuid : "' + batch_root + '"', True),
         "flow": discover_link('root_uuid : "' + root + '"', False),
         "executions": discover_link('root_uuid : "' + root + '"', True),
         "oneExecution": discover_link('uuid : "' + report["retryExecutionUuids"][0] + '"', True)}
