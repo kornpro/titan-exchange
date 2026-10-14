@@ -86,6 +86,215 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
 
   @Autowired com.titanexchange.reconciliation.BalanceOverviewService balanceOverview;
 
+  @Autowired com.titanexchange.reconciliation.BalanceIssueNoteService issueNotes;
+  @Autowired com.titanexchange.reconciliation.BalanceIssueNoteMapper issueNoteMapper;
+
+  UUID noteTarget() {
+    scheduledChecks.tick(3600);
+    var id = UUID.fromString(scheduledReports.running().id());
+    for (int i = 0; i < 5; i++) scheduledChecks.tick(3600);
+    return id;
+  }
+
+  void grantIssueNotes() {
+    sql.update(
+        "INSERT INTO exchange.admin_role_members(admin_id,role_id) SELECT ?,id FROM"
+            + " exchange.admin_roles WHERE code='OPERATOR'",
+        ADMIN);
+  }
+
+  @Test
+  void issueNotesRequirePermissionAndCsrfEscapeTextAndNeverChangeEvidence() throws Exception {
+    var batch = noteTarget();
+    var request = UUID.randomUUID();
+    var before = issueNoteMapper.issue(batch.toString(), BUYER.toString(), "TQUOTE");
+    String text = "확인 <script>alert(1)</script>\n원장 담당자와 대조 예정";
+    String path = "/admin/reconciliation/issue/notes";
+    web.perform(
+            post(path)
+                .with(login())
+                .with(csrf())
+                .param("batchId", batch.toString())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .param("requestId", request.toString())
+                .param("kind", "ACKNOWLEDGED")
+                .param("memo", text))
+        .andExpect(status().isForbidden());
+    grantIssueNotes();
+    web.perform(
+            post(path)
+                .with(login())
+                .param("batchId", batch.toString())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .param("requestId", request.toString())
+                .param("kind", "ACKNOWLEDGED")
+                .param("memo", text))
+        .andExpect(status().isForbidden());
+    for (int i = 0; i < 2; i++)
+      web.perform(
+              post(path)
+                  .with(login())
+                  .with(csrf())
+                  .param("batchId", batch.toString())
+                  .param("accountId", BUYER.toString())
+                  .param("asset", "TQUOTE")
+                  .param("requestId", request.toString())
+                  .param("kind", "ACKNOWLEDGED")
+                  .param("memo", text))
+          .andExpect(status().is3xxRedirection());
+    var rows = issueNoteMapper.history(batch.toString(), BUYER.toString(), "TQUOTE", 0);
+    assertThat(rows).hasSize(1);
+    assertThat(rows.getFirst().adminId()).isEqualTo(ADMIN.toString());
+    assertThat(rows.getFirst().memo()).isEqualTo(text);
+    assertThat(issueNoteMapper.issue(batch.toString(), BUYER.toString(), "TQUOTE"))
+        .isEqualTo(before);
+    web.perform(
+            get("/admin/reconciliation/issue")
+                .with(login())
+                .param("batchId", batch.toString())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("&lt;script&gt;")))
+        .andExpect(
+            content()
+                .string(
+                    org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("<script>"))));
+    web.perform(
+            post(path)
+                .with(login())
+                .with(csrf())
+                .param("batchId", batch.toString())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .param("requestId", request.toString())
+                .param("kind", "ACKNOWLEDGED")
+                .param("memo", "변경"))
+        .andExpect(status().isConflict());
+    web.perform(
+            post(path)
+                .with(login())
+                .with(csrf())
+                .param("batchId", batch.toString())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .param("requestId", UUID.randomUUID().toString())
+                .param("kind", "ACTION_NOTE")
+                .param("memo", " "))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            get("/admin/reconciliation/issue")
+                .with(login())
+                .param("batchId", batch.toString())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TBASE"))
+        .andExpect(status().isNotFound());
+    sql.update("UPDATE exchange.admins SET enabled=false WHERE id=?", ADMIN);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> issueNotes.add(ADMIN, request, batch, BUYER, "TQUOTE", "ACKNOWLEDGED", text))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  }
+
+  @Test
+  void concurrentIssueNoteRequestsReturnOneRecordAndRejectChangedTarget() throws Exception {
+    var batch = noteTarget();
+    grantIssueNotes();
+    var request = UUID.randomUUID();
+    try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      var start = new java.util.concurrent.CountDownLatch(1);
+      java.util.concurrent.Callable<Long> task =
+          () -> {
+            start.await();
+            return issueNotes
+                .add(ADMIN, request, batch, BUYER, "TQUOTE", "ACTION_NOTE", "조치 확인")
+                .id();
+          };
+      var a = executor.submit(task);
+      var b = executor.submit(task);
+      start.countDown();
+      assertThat(a.get(10, java.util.concurrent.TimeUnit.SECONDS))
+          .isEqualTo(b.get(10, java.util.concurrent.TimeUnit.SECONDS));
+    }
+    assertThat(issueNoteMapper.history(batch.toString(), BUYER.toString(), "TQUOTE", 0)).hasSize(1);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> issueNotes.add(ADMIN, request, batch, SELLER, "TBASE", "ACTION_NOTE", "조치 확인"))
+        .isInstanceOf(com.titanexchange.reconciliation.BalanceIssueNoteService.Conflict.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                issueNotes.add(
+                    ADMIN, UUID.randomUUID(), batch, BUYER, "TBASE", "ACTION_NOTE", "조치 확인"))
+        .isInstanceOf(com.titanexchange.reconciliation.BalanceIssueNoteService.MissingIssue.class);
+  }
+
+  @Test
+  void issueNoteHistoryUsesFiftyRowCursorAndRejectsInvalidPosition() throws Exception {
+    var batch = noteTarget();
+    grantIssueNotes();
+    issueNotes.add(ADMIN, UUID.randomUUID(), batch, BUYER, "TQUOTE", "ACKNOWLEDGED", "확인");
+    sql.execute(
+        "INSERT INTO"
+            + " exchange.balance_issue_notes(admin_id,request_id,batch_id,account_id,asset_code,kind,memo,created_at,root_uuid,uuid)"
+            + " SELECT"
+            + " admin_id,gen_random_uuid(),batch_id,account_id,asset_code,kind,memo,created_at,root_uuid,uuid"
+            + " FROM exchange.balance_issue_notes CROSS JOIN generate_series(1,50)");
+    var rows = issueNoteMapper.history(batch.toString(), BUYER.toString(), "TQUOTE", 0);
+    assertThat(rows).hasSize(51);
+    var next =
+        issueNoteMapper.history(batch.toString(), BUYER.toString(), "TQUOTE", rows.get(49).id());
+    assertThat(next).hasSize(1);
+    assertThat(next.getFirst().id()).isEqualTo(rows.get(50).id());
+    web.perform(
+            get("/admin/reconciliation/issue")
+                .with(login())
+                .param("batchId", batch.toString())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("다음 50건")));
+    web.perform(
+            get("/admin/reconciliation/issue")
+                .with(login())
+                .param("batchId", batch.toString())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE")
+                .param("afterId", "-1"))
+        .andExpect(status().isBadRequest());
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(
+            get("/admin/reconciliation/issue")
+                .with(login())
+                .param("batchId", batch.toString())
+                .param("accountId", BUYER.toString())
+                .param("asset", "TQUOTE"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void failedIssueNoteSaveLeavesNoRecordAndRetryWorks() {
+    var batch = noteTarget();
+    grantIssueNotes();
+    var request = UUID.randomUUID();
+    sql.execute(
+        "CREATE FUNCTION exchange.reject_issue_note() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
+            + " RAISE EXCEPTION 'test write failure'; END $$");
+    sql.execute(
+        "CREATE TRIGGER reject_issue_note BEFORE INSERT ON exchange.balance_issue_notes FOR EACH"
+            + " ROW EXECUTE FUNCTION exchange.reject_issue_note()");
+    try {
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> issueNotes.add(ADMIN, request, batch, BUYER, "TQUOTE", "ACTION_NOTE", "조치 메모"))
+          .isInstanceOf(org.springframework.dao.DataAccessException.class);
+      assertThat(issueNoteMapper.request(ADMIN.toString(), request.toString())).isNull();
+    } finally {
+      sql.execute("DROP TRIGGER reject_issue_note ON exchange.balance_issue_notes");
+      sql.execute("DROP FUNCTION exchange.reject_issue_note()");
+    }
+    assertThat(issueNotes.add(ADMIN, request, batch, BUYER, "TQUOTE", "ACTION_NOTE", "조치 메모"))
+        .isNotNull();
+  }
+
   @Test
   void homeShowsUnknownStalledAndResumedProgressWithoutCallingOldResultsHealthy() throws Exception {
     web.perform(get("/admin").with(login()))

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('점검 문제 확인·조치 이력')}"></head>
+<body><header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4">
+<h1 class="h3">점검 문제 확인·조치 이력</h1>
+<p class="alert alert-secondary">확인·조치 기록은 운영자가 남긴 설명입니다. 잔고 정상 판정이나 문제 해결 인증이 아니며, 원래 점검 결과와 금액을 바꾸지 않습니다. 잘못 쓴 내용은 새 메모로 정정하세요.</p>
+<h2 class="h5" th:text="${issue.outcome == 'ERROR' ? '점검 실패' : '잔고 불일치'}"></h2>
+<p><span th:text="${issue.accountId}"></span> / <span th:text="${issue.asset}"></span></p>
+<p>점검 기준 (UTC): <span th:text="${issue.checkedAt}"></span> / 점검 uuid: <code th:text="${issue.uuid}"></code></p>
+<p th:if="${issue.errorCode}" th:text="${issue.errorCode}"></p>
+<table th:if="${issue.outcome == 'MISMATCH'}" class="table"><thead><tr><th>구분</th><th>원장 합계</th><th>당시 잔고</th><th>차이</th></tr></thead>
+<tbody><tr th:each="bucket : ${issue.buckets()}"><td th:text="${bucket.name}"></td><td th:text="${bucket.expectedText()}"></td><td th:text="${bucket.actualText()}"></td><td th:text="${bucket.differenceText()}"></td></tr></tbody></table>
+<form th:if="${adminAccess.can('RECONCILIATION_NOTE')}" th:action="@{/admin/reconciliation/issue/notes}" method="post" class="card p-3 my-4">
+<h2 class="h5">새 기록 남기기</h2>
+<input type="hidden" name="batchId" th:value="${issue.batchId}"><input type="hidden" name="accountId" th:value="${issue.accountId}">
+<input type="hidden" name="asset" th:value="${issue.asset}"><input type="hidden" name="requestId" th:value="${requestId}">
+<label for="kind">기록 구분</label><select id="kind" name="kind" class="form-select mb-2"><option value="ACKNOWLEDGED">확인 기록</option><option value="ACTION_NOTE">조치 메모</option></select>
+<label for="memo">확인 내용 또는 수행한 조치 (1~2000자)</label><textarea id="memo" name="memo" class="form-control mb-2" maxlength="2000" rows="4" required></textarea>
+<button class="btn btn-primary" type="submit">기록 저장</button>
+</form>
+<h2 class="h5">저장된 이력</h2>
+<p th:if="${rows.isEmpty()}">이 페이지에 기록이 없습니다.</p>
+<section th:each="note : ${rows}" class="card p-3 mb-3">
+<h3 class="h6" th:text="${note.kindText()}"></h3>
+<p>기록 번호 <span th:text="${note.id}"></span> / 관리자 ID <span th:text="${note.adminId}"></span></p>
+<p>저장 (UTC): <span th:text="${note.createdAt}"></span> / 요청 ID: <span th:text="${note.requestId}"></span></p>
+<p style="white-space: pre-wrap; overflow-wrap: anywhere" th:text="${note.memo}"></p>
+<p>root_uuid: <code th:text="${note.rootUuid}"></code> / uuid: <code th:text="${note.uuid}"></code></p>
+</section>
+<a th:if="${next}" th:href="@{/admin/reconciliation/issue(batchId=${issue.batchId},accountId=${issue.accountId},asset=${issue.asset},afterId=${next.id})}">다음 50건</a>
+<a th:href="@{/admin/reconciliation/issue(batchId=${issue.batchId},accountId=${issue.accountId},asset=${issue.asset})}">처음부터 보기</a>
+<a th:href="@{/admin/reconciliation/batch(id=${issue.batchId})}">원래 점검 회차</a>
+<a th:href="@{/admin/reconciliation/balance(accountId=${issue.accountId},asset=${issue.asset})}">현재 잔고 다시 점검</a>
+</main></body></html>

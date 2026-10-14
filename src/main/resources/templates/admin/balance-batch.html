@@ -18,6 +18,7 @@
 <p th:if="${row.errorCode}" th:text="${'실패 유형: ' + row.errorCode}"></p>
 <table th:if="${row.outcome == 'MISMATCH'}" class="table"><thead><tr><th>구분</th><th>원장 누적액</th><th>당시 잔고</th><th>차이</th></tr></thead>
 <tbody><tr th:each="bucket : ${row.buckets()}"><td th:text="${bucket.name}"></td><td th:text="${bucket.expectedText()}"></td><td th:text="${bucket.actualText()}"></td><td th:text="${bucket.differenceText()}"></td></tr></tbody></table>
+<a th:href="@{/admin/reconciliation/issue(batchId=${row.batchId},accountId=${row.accountId},asset=${row.asset})}">확인·조치 이력 보기</a>
 <a th:href="@{/admin/reconciliation/balance(accountId=${row.accountId},asset=${row.asset})}">현재 잔고 다시 점검</a>
 </section>
 <a th:if="${next}" th:href="@{/admin/reconciliation/batch(id=${batch.id},afterAccount=${next.accountId},afterAsset=${next.asset})}">다음 50건</a>

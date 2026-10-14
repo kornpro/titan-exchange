@@ -70,8 +70,11 @@ public class AdminSecurityConfiguration {
                     "/admin/reconciliation/balance/run",
                     "/admin/reconciliation/balance/runs",
                     "/admin/reconciliation/batches",
-                    "/admin/reconciliation/batch")
+                    "/admin/reconciliation/batch",
+                    "/admin/reconciliation/issue")
                 .access(access.require("RECONCILIATION_READ"))
+                .requestMatchers(HttpMethod.POST, "/admin/reconciliation/issue/notes")
+                .access(access.require("RECONCILIATION_NOTE"))
                 .requestMatchers(HttpMethod.POST, "/admin/reconciliation/balance/runs")
                 .access(access.require("RECONCILIATION_RUN"))
                 .requestMatchers(HttpMethod.GET, "/admin/orders")

@@ -5,7 +5,7 @@
 ## 현재 구현 상태
 
 - Java 25, Gradle Wrapper 9.1.0, Spring Boot 4.1.1, MyBatis 4.1.0.
-- PostgreSQL 30개 테이블 스키마와 Flyway 자동 마이그레이션.
+- PostgreSQL 31개 테이블 스키마와 Flyway 자동 마이그레이션.
 - `GET /v1/markets`: 명시적인 Mapper XML과 커서 페이징.
 - 순수 Java 지정가 체결 계산: 가격·접수 우선, 부분 체결, 자기 체결 방지, 수수료.
 - 내부 주문 트랜잭션: 잔고 예약·체결 정산·원장·결과·Outbox를 함께 저장.
@@ -50,7 +50,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 45개와 DB·HTTP·화면 통합 테스트 129개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
+로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 45개와 DB·HTTP·화면 통합 테스트 133개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
@@ -125,3 +125,5 @@ Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 
 정기 잔고 점검과 불일치·실패 목록을 추가했습니다. `RECONCILIATION_ENABLED=true`로 켜며, 개발 실행은 기본 켜짐입니다. 한 항목씩 커밋하고 DB 커서로 중단 지점부터 이어갑니다. 상세 설정과 범위는 문서 저장소의 `development/scheduled-balance-check-guide.md`에 정리했습니다.
 
 운영 홈에서 진행 중·최근 종료 점검의 건수와 시각을 확인합니다. 마지막 처리 기록이 RECONCILIATION_STALE_SECONDS(기본 300초, 최소 60초) 동안 갱신되지 않으면 진행 정체를 의심하도록 표시합니다. 페이지 조회 시 판단하며 점검 상태나 금액은 바꾸지 않습니다.
+
+점검 문제 상세에서 확인 기록·조치 메모를 별도로 남깁니다. 관리자·시각·추적 UUID를 보존하며 동일 요청은 중복 저장하지 않습니다. 원래 점검 결과나 잔고는 변경하지 않습니다.
