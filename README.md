@@ -141,3 +141,5 @@ Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 
 DB 연결 중단 검증은 부분 체결·정산 SQL 실행 후 커밋 직전에 실제 거래 연결을 종료합니다. 롤백·엔진 차단·재시작·같은 요청의 중복 방지를 확인합니다. [DB 연결 장애 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/database-disconnect-guide.md)를 참고하세요.
 
 커밋 성공 응답 유실 검증은 테스트용 PostgreSQL 중계기가 실제 COMMIT 완료 응답을 차단합니다. 새 JVM에서 저장된 체결·잔고를 중복 없이 복구하고 남은 주문도 체결합니다. [커밋 응답 유실 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/commit-reply-loss-guide.md)를 참고하세요.
+
+DB 서버 자체의 중단·재시작은 `python3 dev/recovery/database_restart.py`로 별도 검증합니다. 일반 테스트 184개와 분리된 서버 복구 테스트 1개이며, 도구가 직접 만든 임시 DB만 종료합니다. [실행 안내](dev/recovery/README.md)를 참고하세요.
