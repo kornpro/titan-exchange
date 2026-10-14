@@ -14,7 +14,8 @@
     SELECT <include refid="jobColumns"/> FROM exchange.outbox
     WHERE status='FAILED' AND created_at &gt;= #{from} AND created_at &lt; #{to}
     <if test="afterTime != null">AND (created_at,id) &gt; (#{afterTime},#{afterId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})</if>
-    ORDER BY created_at,id LIMIT 51
+    <!-- 커서 비교와 같은 원본 UUID로 정렬하여 동시각 기록도 인덱스 순서대로 읽습니다. -->
+    ORDER BY outbox.created_at,outbox.id LIMIT 51
   </select>
   <select id="find" resultType="com.titanexchange.admin.AdminOutboxMapper$Job">
     SELECT <include refid="jobColumns"/> FROM exchange.outbox WHERE id=#{id}

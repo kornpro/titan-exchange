@@ -18,7 +18,12 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "postgres:18.1"
-MAPPER = ROOT / "src/main/resources/mappers/CustomerHistoryMapper.xml"
+MAPPERS = {
+    "orders": ("CustomerHistoryMapper.xml", "findOrders"),
+    "trades": ("CustomerHistoryMapper.xml", "findTrades"),
+    "audit": ("AdminAuditMapper.xml", "findByRoot"),
+    "outbox": ("AdminOutboxMapper.xml", "failed"),
+}
 
 
 def run(arguments, input_text=None):
@@ -28,17 +33,24 @@ def run(arguments, input_text=None):
 
 def history_sql(resource, after, mapper_text):
     # SQL을 따로 복사하지 않습니다. 이 도구가 지원하지 않는 동적 태그가 생기면 중단합니다.
-    select_id = "findOrders" if resource == "orders" else "findTrades"
-    select = ET.fromstring(mapper_text).find(f"select[@id='{select_id}']")
+    select_id = MAPPERS[resource][1]
+    mapper = ET.fromstring(mapper_text)
+    select = mapper.find(f"select[@id='{select_id}']")
     pieces = [select.text or ""]
     for child in select:
+        if child.tag == "include":
+            fragment = mapper.find("sql[@id='" + child.attrib["refid"] + "']")
+            if fragment is None or len(fragment):
+                raise ValueError("검토가 필요한 SQL 조각입니다.")
+            pieces.extend([fragment.text or "", child.tail or ""])
+            continue
         if child.tag != "if" or len(child):
             raise ValueError("이력 Mapper의 새 동적 태그를 검토해주세요.")
         condition = child.attrib["test"]
-        if condition == "after != null":
+        if condition in ("after != null", "afterTime != null"):
             if after:
                 pieces.append(child.text or "")
-        elif condition == "after == null":
+        elif condition in ("after == null", "afterTime == null"):
             if not after:
                 pieces.append(child.text or "")
         elif condition not in ("market != null", "side != null", "status != null"):
@@ -51,11 +63,14 @@ def history_sql(resource, after, mapper_text):
         "from": f"timestamptz '{from_date} 00:00:00+00'",
         "to": f"timestamptz '{to_date} 00:00:00+00'",
         "limit": "51",
+        "rootUuid": "'" + hashlib.md5(b"root-0").hexdigest() + "'::uuid",
     }
     if after:
         # 커서는 이 임시 DB에서 읽은 시각과 UUID뿐입니다.
         values["after.time"] = "timestamptz '" + after["time"].replace("'", "''") + "'"
         values["after.id"] = "'" + str(uuid.UUID(after["id"])) + "'::uuid"
+        values["afterTime"] = values["after.time"]
+        values["afterId"] = values["after.id"]
     return re.sub(r"#\{([^},]+)[^}]*\}", lambda match: values[match[1]], "".join(pieces))
 
 
@@ -75,7 +90,8 @@ def measure(sql, query, samples, reference, depth, resource):
     """).splitlines()
     actual_lines = sql(query).splitlines()
     expected = [line.split("|", 1)[0] for line in expected_lines]
-    actual = [line.split("|", 1)[0] for line in actual_lines]
+    id_column = 1 if resource == "audit" else 0
+    actual = [line.split("|")[id_column] for line in actual_lines]
     if len(expected) != 51 or actual != expected:
         raise ValueError("페이지의 ID와 정렬 순서가 기대 결과와 다릅니다.")
     if resource == "trades":
@@ -98,8 +114,8 @@ def measure(sql, query, samples, reference, depth, resource):
         if plan["Plan"]["Actual Rows"] != 51:
             raise ValueError("51건 페이지를 얻지 못했습니다. 데이터와 Mapper를 확인해주세요.")
         relations = scanned_relations(plan["Plan"])
-        if resource == "trades" and any(name.endswith(("202512", "202603")) for name in relations):
-            raise ValueError("검색 기간 밖의 체결 파티션을 읽었습니다.")
+        if resource in ("trades", "audit") and any(name.endswith(("202512", "202603")) for name in relations):
+            raise ValueError("검색 기간 밖의 파티션을 읽었습니다.")
         plans.append(plan)
     elapsed = [plan["Execution Time"] for plan in plans]
     return {"sql": query, "median_ms": statistics.median(elapsed),
@@ -111,11 +127,15 @@ def main(resource):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rows", type=int, default=100000)
     parser.add_argument("--samples", type=int, default=5)
+    parser.add_argument("--same-time", action="store_true",
+                        help="실패 알림의 생성 시각을 모두 같게 만들어 동시각 집중을 검증합니다.")
     args = parser.parse_args()
     if not 10000 <= args.rows <= 1000000:
         parser.error("rows는 10000~1000000입니다.")
     if not 3 <= args.samples <= 20:
         parser.error("samples는 3~20입니다.")
+    if args.same_time and resource != "outbox":
+        parser.error("same-time은 outbox 측정에만 사용합니다.")
     docker = shutil.which("docker")
     if not docker:
         parser.error("실행 중인 Docker가 필요합니다.")
@@ -123,7 +143,8 @@ def main(resource):
     name = f"titan-{resource}-benchmark-" + uuid.uuid4().hex
     output = ROOT / "dev/runtime/performance" / name
     output.mkdir(parents=True)
-    mapper_text = MAPPER.read_text()
+    mapper_path = ROOT / "src/main/resources/mappers" / MAPPERS[resource][0]
+    mapper_text = mapper_path.read_text()
 
     def sql(statement):
         return run([docker, "exec", "-i", name, "psql", "-X", "-qAt",
@@ -154,10 +175,17 @@ def main(resource):
         if resource == "trades":
             sql(base_seed.replace(":rows", "10000"))
         seed = Path(__file__).with_name(f"seed-{resource}.sql").read_text()
-        sql(seed.replace(":rows", str(args.rows)))
+        seed_sql = seed.replace(":rows", str(args.rows))
+        seed_sql = seed_sql.replace(":same_time", "TRUE" if args.same_time else "FALSE")
+        sql(seed_sql)
 
         # OFFSET은 커서 준비와 정답 대조에만 씁니다. 측정 SQL에는 없습니다.
-        target_rows = args.rows // 2 if resource == "orders" else args.rows
+        if resource in ("orders", "audit"):
+            target_rows = args.rows // 2
+        elif resource == "outbox":
+            target_rows = args.rows // 10
+        else:
+            target_rows = args.rows
         depth = int(target_rows * 0.9)
         if resource == "orders":
             reference = """
@@ -165,11 +193,21 @@ def main(resource):
                 WHERE account_id=md5('account-0')::uuid
                 ORDER BY created_at DESC,id DESC
             """
-        else:
+        elif resource == "trades":
             reference = """
                 SELECT recorded_at AS time,trade_id AS id,side FROM exchange.account_trades
                 WHERE account_id=md5('account-0')::uuid
                 ORDER BY recorded_at DESC,trade_id DESC
+            """
+        elif resource == "audit":
+            reference = """
+                SELECT occurred_at AS time,id FROM exchange.admin_audit_logs
+                WHERE root_uuid=md5('root-0')::uuid ORDER BY occurred_at,id
+            """
+        else:
+            reference = """
+                SELECT created_at AS time,id FROM exchange.outbox
+                WHERE status='FAILED' ORDER BY created_at,id
             """
         after = json.loads(sql(f"""
             SELECT json_build_object('time',time,'id',id)
@@ -181,18 +219,21 @@ def main(resource):
             results[label] = measure(
                 sql, history_sql(resource, cursor, mapper_text), args.samples,
                 reference, depth if cursor else 0, resource)
-        if resource == "orders":
-            table_bytes = int(sql("SELECT pg_total_relation_size('exchange.orders');"))
+        table = {"orders": "orders", "trades": "trades",
+                 "audit": "admin_audit_logs", "outbox": "outbox"}[resource]
+        if resource in ("orders", "outbox"):
+            table_bytes = int(sql(f"SELECT pg_total_relation_size('exchange.{table}');"))
         else:
-            table_bytes = int(sql("""
+            table_bytes = int(sql(f"""
                 SELECT sum(pg_total_relation_size(relid))
-                FROM pg_partition_tree('exchange.trades') WHERE isleaf;
+                FROM pg_partition_tree('exchange.{table}') WHERE isleaf;
             """))
         report = {
             "image": IMAGE, "postgres": sql("SELECT version();").strip(),
             "docker": json.loads(run([docker, "info", "--format", "{{json .}}"])),
             "container_limits": {"memory_bytes": 1073741824, "cpus": 2},
             "resource": resource, "rows": args.rows, "target_account_rows": target_rows,
+            "same_time": args.same_time,
             "cursor_depth": depth, "samples": args.samples, "warmup": 1,
             "mapper_sha256": hashlib.sha256(mapper_text.encode()).hexdigest(),
             "migrations": {path.name: hashlib.sha256(path.read_bytes()).hexdigest()

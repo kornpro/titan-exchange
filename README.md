@@ -131,3 +131,5 @@ Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 
 주문 이력의 대용량 조회는 `python3 dev/performance/orders.py --rows 1000000`으로 측정합니다. 별도 임시 PostgreSQL에서 실제 Mapper의 첫 페이지·깊은 페이지를 비교합니다. 기존 개발 DB를 사용하지 않습니다. [실행 방법과 측정 범위](dev/performance/README.md)를 확인하세요.
 
 체결 이력은 `python3 dev/performance/trades.py --rows 1000000`으로 별도 측정합니다. 월별 파티션·시각+ID 커서와 고객별 매수/매도·수수료를 대조합니다. 서비스 조회는 Java·MyBatis를 유지하며 측정 도구의 공통 실행만 공유합니다.
+
+운영 이력은 `python3 dev/performance/audit.py --rows 1000000`, `python3 dev/performance/outbox.py --rows 1000000`으로 검증합니다. 실패 알림의 동시각 집중은 `--same-time` 옵션을 추가합니다. [측정 안내](dev/performance/README.md)에 데이터 분포와 검증 범위를 설명했습니다.
