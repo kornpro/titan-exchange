@@ -23,6 +23,7 @@ MAPPERS = {
     "trades": ("CustomerHistoryMapper.xml", "findTrades"),
     "audit": ("AdminAuditMapper.xml", "findByRoot"),
     "outbox": ("AdminOutboxMapper.xml", "failed"),
+    "reconciliation": ("BalanceRunMapper.xml", "history"),
 }
 
 
@@ -64,6 +65,8 @@ def history_sql(resource, after, mapper_text):
         "to": f"timestamptz '{to_date} 00:00:00+00'",
         "limit": "51",
         "rootUuid": "'" + hashlib.md5(b"root-0").hexdigest() + "'::uuid",
+        "accountId": "'" + hashlib.md5(b"account-0").hexdigest() + "'::uuid",
+        "asset": "'QUOTE'",
     }
     if after:
         # 커서는 이 임시 DB에서 읽은 시각과 UUID뿐입니다.
@@ -81,6 +84,12 @@ def scanned_relations(plan):
     for child in plan.get("Plans", []):
         names.update(scanned_relations(child))
     return names
+
+
+def has_sort(plan):
+    if plan["Node Type"] in ("Sort", "Incremental Sort"):
+        return True
+    return any(has_sort(child) for child in plan.get("Plans", []))
 
 
 def measure(sql, query, samples, reference, depth, resource):
@@ -106,6 +115,16 @@ def measure(sql, query, samples, reference, depth, resource):
                     or amounts != [Decimal("100"), Decimal("1"), Decimal("100")]
                     or Decimal(fields[7]) != fee):
                 raise ValueError("체결의 고객 주문·매수/매도·수수료가 기대 결과와 다릅니다.")
+    if resource == "reconciliation":
+        account_id = str(uuid.UUID(hashlib.md5(b"account-0").hexdigest()))
+        for line in actual_lines:
+            fields = line.split("|")
+            entry_count = int(fields[7])
+            actual_available = Decimal("999") if entry_count % 10 == 0 else Decimal("1000")
+            amounts = [Decimal(value) for value in fields[8:12]]
+            if (fields[3:5] != [account_id, "QUOTE"]
+                    or amounts != [Decimal("1000"), actual_available, Decimal("100"), Decimal("100")]):
+                raise ValueError("대사 이력의 계정·자산·비교 금액이 기대 결과와 다릅니다.")
     # 첫 1회는 워밍업입니다. 콜드 캐시나 HTTP 응답 시간으로 해석하면 안 됩니다.
     sql(query)
     plans = []
@@ -113,6 +132,8 @@ def measure(sql, query, samples, reference, depth, resource):
         plan = json.loads(sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + query))[0]
         if plan["Plan"]["Actual Rows"] != 51:
             raise ValueError("51건 페이지를 얻지 못했습니다. 데이터와 Mapper를 확인해주세요.")
+        if resource == "reconciliation" and has_sort(plan["Plan"]):
+            raise ValueError("대사 이력에서 추가 정렬이 발생했습니다. UUID 컬럼 정렬과 인덱스를 확인해주세요.")
         relations = scanned_relations(plan["Plan"])
         if resource in ("trades", "audit") and any(name.endswith(("202512", "202603")) for name in relations):
             raise ValueError("검색 기간 밖의 파티션을 읽었습니다.")
@@ -128,14 +149,14 @@ def main(resource):
     parser.add_argument("--rows", type=int, default=100000)
     parser.add_argument("--samples", type=int, default=5)
     parser.add_argument("--same-time", action="store_true",
-                        help="실패 알림의 생성 시각을 모두 같게 만들어 동시각 집중을 검증합니다.")
+                        help="실패 알림 또는 대사 이력의 저장 시각을 같게 만들어 동시각 집중을 검증합니다.")
     args = parser.parse_args()
     if not 10000 <= args.rows <= 1000000:
         parser.error("rows는 10000~1000000입니다.")
     if not 3 <= args.samples <= 20:
         parser.error("samples는 3~20입니다.")
-    if args.same_time and resource != "outbox":
-        parser.error("same-time은 outbox 측정에만 사용합니다.")
+    if args.same_time and resource not in ("outbox", "reconciliation"):
+        parser.error("same-time은 outbox 또는 reconciliation 측정에만 사용합니다.")
     docker = shutil.which("docker")
     if not docker:
         parser.error("실행 중인 Docker가 필요합니다.")
@@ -180,7 +201,7 @@ def main(resource):
         sql(seed_sql)
 
         # OFFSET은 커서 준비와 정답 대조에만 씁니다. 측정 SQL에는 없습니다.
-        if resource in ("orders", "audit"):
+        if resource in ("orders", "audit", "reconciliation"):
             target_rows = args.rows // 2
         elif resource == "outbox":
             target_rows = args.rows // 10
@@ -204,6 +225,14 @@ def main(resource):
                 SELECT occurred_at AS time,id FROM exchange.admin_audit_logs
                 WHERE root_uuid=md5('root-0')::uuid ORDER BY occurred_at,id
             """
+        elif resource == "reconciliation":
+            reference = """
+                SELECT recorded_at AS time,id FROM exchange.balance_reconciliation_runs
+                WHERE account_id=md5('account-0')::uuid AND asset_code='QUOTE'
+                  AND recorded_at >= timestamptz '2026-01-15 00:00:00+00'
+                  AND recorded_at < timestamptz '2026-02-15 00:00:00+00'
+                ORDER BY recorded_at,id
+            """
         else:
             reference = """
                 SELECT created_at AS time,id FROM exchange.outbox
@@ -220,8 +249,9 @@ def main(resource):
                 sql, history_sql(resource, cursor, mapper_text), args.samples,
                 reference, depth if cursor else 0, resource)
         table = {"orders": "orders", "trades": "trades",
-                 "audit": "admin_audit_logs", "outbox": "outbox"}[resource]
-        if resource in ("orders", "outbox"):
+                 "audit": "admin_audit_logs", "outbox": "outbox",
+                 "reconciliation": "balance_reconciliation_runs"}[resource]
+        if resource in ("orders", "outbox", "reconciliation"):
             table_bytes = int(sql(f"SELECT pg_total_relation_size('exchange.{table}');"))
         else:
             table_bytes = int(sql(f"""

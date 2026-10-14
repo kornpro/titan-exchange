@@ -9,6 +9,8 @@ python3 dev/performance/trades.py --rows 1000000
 python3 dev/performance/audit.py --rows 1000000
 python3 dev/performance/outbox.py --rows 1000000
 python3 dev/performance/outbox.py --rows 100000 --same-time
+python3 dev/performance/reconciliation.py --rows 1000000
+python3 dev/performance/reconciliation.py --rows 1000000 --same-time
 ```
 
 각 실행은 PostgreSQL 18.1 컨테이너를 새로 만듭니다. 외부 DB 주소를 받지 않고 네트워크·호스트 포트를 연결하지 않습니다. 컨테이너 이름은 매번 무작위이며 종료 시 해당 컨테이너와 데이터 볼륨만 삭제합니다. 기존 개발 PostgreSQL·관리자 화면·Kibana의 데이터를 사용하지 않습니다. 실행 중에는 최대 CPU 2개·메모리 1GiB와 데이터 저장 공간을 사용합니다. 강제 종료(SIGKILL)나 Docker 종료 시에는 화면에 출력한 컨테이너 이름으로 남은 자원을 확인해야 합니다.
@@ -36,3 +38,7 @@ python3 dev/performance/outbox.py --rows 100000 --same-time
 실패 알림은 성공 90%·실패 10%의 분포에서 실제 `AdminOutboxMapper.failed`를 실행합니다. `--same-time`은 생성 시각을 모두 같게 하여 한 시각에 많은 실패 기록이 쌓이는 경우를 재현합니다. 알림을 발송하지 않으며 실제 거래 정합성을 재현하는 데이터가 아닙니다. 두 운영 조회는 오래된 시각·ID부터 읽고, ID·정렬 순서를 기준 조회와 대조합니다. 관리자 로그인·읽기 권한은 이 단일 SQL 측정에 포함되지 않으며 별도 HTTP 통합 테스트가 검증합니다.
 
 운영 이력의 결과와 설명은 문서 저장소의 `development/operations-query-performance-guide.md`를 참고하세요.
+
+잔고 대사 이력은 실제 `BalanceRunMapper.history`를 측정합니다. 전체의 절반은 한 계정의 QUOTE 자산이며 나머지는 다른 계정·자산 또는 기간 밖 기록입니다. 기간은 시작 이상·끝 미만입니다. `--same-time`은 대상 기록의 시각을 모두 같게 만듭니다. 첫 페이지와 90% 깊이 페이지의 51개 ID·순서·계정·자산·비교 금액을 대조하고, 인덱스 외 추가 정렬이 발생하면 실패합니다. 금액을 수정하거나 원장을 합산하지 않으므로 대사 실행 비용을 측정하는 도구는 아닙니다.
+
+결과와 수정 이유는 문서 저장소의 `development/reconciliation-query-performance-guide.md`에 기록합니다. 정기 점검 배치·불일치 목록·조치 메모의 대용량 조회는 이번 측정 범위에 포함하지 않습니다.

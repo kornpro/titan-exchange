@@ -134,6 +134,8 @@ Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 
 
 운영 이력은 `python3 dev/performance/audit.py --rows 1000000`, `python3 dev/performance/outbox.py --rows 1000000`으로 검증합니다. 실패 알림의 동시각 집중은 `--same-time` 옵션을 추가합니다. [측정 안내](dev/performance/README.md)에 데이터 분포와 검증 범위를 설명했습니다.
 
+저장된 잔고 대사 이력은 `python3 dev/performance/reconciliation.py --rows 1000000 --same-time`으로 검증합니다. 계정·자산·기간 필터와 시각+UUID 커서를 대조하고, 불필요한 추가 정렬도 검사합니다. 기존 개발 DB와 잔고는 변경하지 않습니다.
+
 강제 종료 검증은 별도 자식 JVM을 커밋 직전·직후에 종료한 뒤 새 JVM에서 재요청과 체결을 확인합니다. [복구 검증 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/crash-recovery-guide.md)를 참고하세요.
 
 알림 복구 검증은 수신 측 커밋 후 발송 JVM을 강제 종료합니다. 새 발송 JVM의 재전달 키·실행 UUID와 수신 측 업무 처리 1회를 확인합니다. [알림 중단·재전달 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/outbox-crash-recovery-guide.md)를 참고하세요.

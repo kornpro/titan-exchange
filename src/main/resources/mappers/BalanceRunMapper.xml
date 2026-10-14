@@ -69,6 +69,7 @@
     <if test="afterTime != null">
       AND (recorded_at,id) &gt; (#{afterTime},#{afterId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})
     </if>
-    ORDER BY recorded_at,id LIMIT 51
+    <!-- 반환용 id::text가 아니라 UUID 컬럼으로 정렬하여 기존 인덱스를 사용합니다. -->
+    ORDER BY balance_reconciliation_runs.recorded_at,balance_reconciliation_runs.id LIMIT 51
   </select>
 </mapper>
