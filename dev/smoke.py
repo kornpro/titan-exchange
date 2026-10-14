@@ -252,7 +252,10 @@ def main():
     status, batch_html = request(admin, APP + "/admin/reconciliation/batch?id=" + batch_id)
     assert status == 200 and "완료 · 점검한 잔고가 일치함" in batch_html
     assert request(admin, APP + "/admin/reconciliation/batches")[0] == 200
-    print("PASS: 자동 정기 점검 완료·관리자 결과 조회")
+    status, home = request(admin, APP + "/admin")
+    assert status == 200 and "잔고 점검 운영 요약" in home and "최근 종료된 점검" in home
+    assert "점검 상태를 읽지 못했습니다" not in home
+    print("PASS: 자동 정기 점검 완료·관리자 결과 조회·운영 요약")
     report = {"buyOrderId": buy["orderId"], "sellOrderId": sell["orderId"],
               "balanceBatchId": batch_id,
               "balanceBatchRootUuid": sql("SELECT root_uuid FROM exchange.balance_check_batches WHERE id='" + batch_id + "'"),

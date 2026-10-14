@@ -14,10 +14,15 @@ import org.springframework.web.bind.annotation.*;
 public class AdminController {
   private final MarketQueryService markets;
   private final AdminMapper mapper;
+  private final com.titanexchange.reconciliation.BalanceOverviewService overview;
 
-  public AdminController(MarketQueryService markets, AdminMapper mapper) {
+  public AdminController(
+      MarketQueryService markets,
+      AdminMapper mapper,
+      com.titanexchange.reconciliation.BalanceOverviewService overview) {
     this.markets = markets;
     this.mapper = mapper;
+    this.overview = overview;
   }
 
   @ModelAttribute("adminAccess")
@@ -31,7 +36,19 @@ public class AdminController {
   }
 
   @GetMapping({"", "/"})
-  String home() {
+  String home(
+      @ModelAttribute("adminAccess") AdminAccess access,
+      Model model,
+      HttpServletResponse response) {
+    if (access.can("RECONCILIATION_READ")) {
+      try {
+        model.addAttribute("overview", overview.read());
+      } catch (org.springframework.dao.DataAccessException
+          | org.springframework.transaction.TransactionException error) {
+        response.setStatus(503);
+        model.addAttribute("overviewUnavailable", true);
+      }
+    }
     return "admin/home";
   }
 

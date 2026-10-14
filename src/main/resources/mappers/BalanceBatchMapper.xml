@@ -20,8 +20,8 @@
     SELECT account_id::text,asset_code FROM exchange.balances ORDER BY account_id DESC,asset_code DESC LIMIT 1
   </select>
   <insert id="start">
-    INSERT INTO exchange.balance_check_batches(id,status,upper_account,upper_asset,root_uuid)
-    VALUES(CAST(#{id} AS uuid),'RUNNING',CAST(#{upper.accountId} AS uuid),#{upper.asset},CAST(#{rootUuid} AS uuid))
+    INSERT INTO exchange.balance_check_batches(id,status,upper_account,upper_asset,root_uuid,last_progress_at)
+    VALUES(CAST(#{id} AS uuid),'RUNNING',CAST(#{upper.accountId} AS uuid),#{upper.asset},CAST(#{rootUuid} AS uuid),clock_timestamp())
   </insert>
   <select id="next" resultType="com.titanexchange.reconciliation.BalanceBatchMapper$Target">
     SELECT account_id::text,asset_code FROM exchange.balances
@@ -39,11 +39,11 @@
   </insert>
   <update id="advance">
     UPDATE exchange.balance_check_batches SET after_account=CAST(#{target.accountId} AS uuid),after_asset=#{target.asset},
-      checked_count=checked_count+1,mismatch_count=mismatch_count+#{mismatch},error_count=error_count+#{error}
+      last_progress_at=clock_timestamp(),checked_count=checked_count+1,mismatch_count=mismatch_count+#{mismatch},error_count=error_count+#{error}
     WHERE id=CAST(#{id} AS uuid) AND status='RUNNING'
   </update>
   <update id="complete">
-    UPDATE exchange.balance_check_batches SET completed_at=clock_timestamp(),
+    UPDATE exchange.balance_check_batches SET completed_at=clock_timestamp(),last_progress_at=clock_timestamp(),
       status=CASE WHEN error_count > 0 THEN 'WITH_ERRORS' ELSE 'COMPLETED' END
     WHERE id=CAST(#{id} AS uuid) AND status='RUNNING'
   </update>

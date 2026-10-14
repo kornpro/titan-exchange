@@ -50,7 +50,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 44개와 DB·HTTP·화면 통합 테스트 127개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
+로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 45개와 DB·HTTP·화면 통합 테스트 129개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
@@ -123,3 +123,5 @@ Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 
 잔고 대사 화면에서 OPERATOR는 ‘다시 점검하고 결과 저장’을 사용할 수 있습니다. 과거 결과와 실행자·로그 UUID는 별도로 보존되며, 계정·자산과 최대 31일의 기간으로 50건씩 이력을 조회합니다. 같은 요청 UUID의 재시도는 최초 결과를 반환합니다. 구현은 `BalanceRunService`와 `BalanceRunMapper.xml`, 스키마는 Flyway V7입니다.
 
 정기 잔고 점검과 불일치·실패 목록을 추가했습니다. `RECONCILIATION_ENABLED=true`로 켜며, 개발 실행은 기본 켜짐입니다. 한 항목씩 커밋하고 DB 커서로 중단 지점부터 이어갑니다. 상세 설정과 범위는 문서 저장소의 `development/scheduled-balance-check-guide.md`에 정리했습니다.
+
+운영 홈에서 진행 중·최근 종료 점검의 건수와 시각을 확인합니다. 마지막 처리 기록이 RECONCILIATION_STALE_SECONDS(기본 300초, 최소 60초) 동안 갱신되지 않으면 진행 정체를 의심하도록 표시합니다. 페이지 조회 시 판단하며 점검 상태나 금액은 바꾸지 않습니다.

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.reconciliation.BalanceOverviewMapper">
+  <sql id="columns">id::text,started_at,completed_at,last_progress_at,checked_count,mismatch_count,error_count</sql>
+  <select id="now" resultType="java.time.Instant">SELECT transaction_timestamp()</select>
+  <select id="running" resultType="com.titanexchange.reconciliation.BalanceOverview$Row">
+    SELECT <include refid="columns"/> FROM exchange.balance_check_batches WHERE status='RUNNING'
+  </select>
+  <select id="completed" resultType="com.titanexchange.reconciliation.BalanceOverview$Row">
+    SELECT <include refid="columns"/> FROM exchange.balance_check_batches
+    WHERE completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 1
+  </select>
+</mapper>

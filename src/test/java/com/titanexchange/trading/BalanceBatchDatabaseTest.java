@@ -98,6 +98,11 @@ class BalanceBatchDatabaseTest extends TradingDatabaseSupport {
   void issueStorageFailureRollsBackCursorAndCanRetry() {
     batches.tick(3600); // BUYER / TBASE는 일치합니다.
     var before = latest();
+    var progressBefore =
+        sql.queryForObject(
+            "SELECT last_progress_at FROM exchange.balance_check_batches WHERE id=?",
+            java.sql.Timestamp.class,
+            UUID.fromString(before.id()));
     sql.execute(
         "CREATE FUNCTION exchange.reject_batch_issue() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
             + " RAISE EXCEPTION 'test issue failure'; END $$");
@@ -108,6 +113,12 @@ class BalanceBatchDatabaseTest extends TradingDatabaseSupport {
       assertThatThrownBy(() -> batches.tick(3600))
           .isInstanceOf(org.springframework.dao.DataAccessException.class);
       assertThat(latest().checkedCount()).isEqualTo(before.checkedCount());
+      assertThat(
+              sql.queryForObject(
+                  "SELECT last_progress_at FROM exchange.balance_check_batches WHERE id=?",
+                  java.sql.Timestamp.class,
+                  UUID.fromString(before.id())))
+          .isEqualTo(progressBefore);
       assertThat(latest().afterAsset()).isEqualTo(before.afterAsset());
       assertThat(mapper.issues(before.id(), null, null)).isEmpty();
     } finally {

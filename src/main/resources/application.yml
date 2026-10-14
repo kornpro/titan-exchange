@@ -52,6 +52,7 @@ titan:
     enabled: ${RECONCILIATION_ENABLED:false}
     interval-seconds: ${RECONCILIATION_INTERVAL_SECONDS:3600}
     items-per-tick: ${RECONCILIATION_ITEMS_PER_TICK:50}
+    stale-seconds: ${RECONCILIATION_STALE_SECONDS:300}
   admin:
     enabled: ${ADMIN_ENABLED:false}
     issuer: ${ADMIN_OIDC_ISSUER:}

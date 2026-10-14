@@ -84,6 +84,71 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   @Autowired com.titanexchange.reconciliation.BalanceBatchService scheduledChecks;
   @Autowired com.titanexchange.reconciliation.BalanceBatchMapper scheduledReports;
 
+  @Autowired com.titanexchange.reconciliation.BalanceOverviewService balanceOverview;
+
+  @Test
+  void homeShowsUnknownStalledAndResumedProgressWithoutCallingOldResultsHealthy() throws Exception {
+    web.perform(get("/admin").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("종료된 점검 이력이 없습니다")));
+    scheduledChecks.tick(3600);
+    var batch = scheduledReports.running();
+    sql.update(
+        "UPDATE exchange.balance_check_batches SET started_at=clock_timestamp()-interval '1"
+            + " day',last_progress_at=clock_timestamp()-interval '10 minutes'");
+    assertThat(balanceOverview.read().stalled()).isTrue();
+    web.perform(get("/admin").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("진행 정체 의심:")));
+    scheduledChecks.tick(3600);
+    assertThat(balanceOverview.read().stalled()).isFalse();
+    web.perform(get("/admin").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("진행 정체 의심:"))));
+    for (int i = 0; i < 5; i++) scheduledChecks.tick(3600);
+    var summary = balanceOverview.read();
+    assertThat(summary.running()).isNull();
+    assertThat(summary.completed().id()).isEqualTo(batch.id());
+    assertThat(summary.completed().mismatchCount()).isEqualTo(2);
+    web.perform(get("/admin").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("확인이 필요한 항목")));
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("잔고 점검 운영 요약"))));
+  }
+
+  @Test
+  void overviewUsesStartedTimeOnlyWhenOldProgressIsUnknownAndFailsClosedOnReadError()
+      throws Exception {
+    scheduledChecks.tick(3600);
+    sql.update(
+        "UPDATE exchange.balance_check_batches SET started_at=clock_timestamp()-interval '1"
+            + " day',last_progress_at=NULL");
+    assertThat(balanceOverview.read().stalled()).isTrue();
+    web.perform(get("/admin").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("시작 시각을 기준으로 추정")));
+    sql.execute(
+        "ALTER TABLE exchange.balance_check_batches RENAME TO unavailable_balance_check_batches");
+    try {
+      web.perform(get("/admin").with(login()))
+          .andExpect(status().isServiceUnavailable())
+          .andExpect(content().string(org.hamcrest.Matchers.containsString("점검 상태를 읽지 못했습니다")));
+    } finally {
+      sql.execute(
+          "ALTER TABLE exchange.unavailable_balance_check_batches RENAME TO balance_check_batches");
+    }
+  }
+
   @Test
   void scheduledBalancePagesShowIncompleteMismatchAndFailedStatesWithReadPermission()
       throws Exception {
