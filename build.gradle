@@ -32,5 +32,7 @@ tasks.register('databaseTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'database' }
+    // 강제 종료 검증용 자식 JVM도 동일한 테스트 클래스와 의존성을 사용합니다.
+    systemProperty 'titan.test.runtime-classpath', sourceSets.test.runtimeClasspath.asPath
 }
 dependencyLocking { lockAllConfigurations() }

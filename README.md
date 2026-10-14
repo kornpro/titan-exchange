@@ -50,7 +50,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 45개와 DB·HTTP·화면 통합 테스트 134개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
+로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 45개와 DB·HTTP·화면 통합 테스트 136개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
@@ -133,3 +133,5 @@ Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 
 체결 이력은 `python3 dev/performance/trades.py --rows 1000000`으로 별도 측정합니다. 월별 파티션·시각+ID 커서와 고객별 매수/매도·수수료를 대조합니다. 서비스 조회는 Java·MyBatis를 유지하며 측정 도구의 공통 실행만 공유합니다.
 
 운영 이력은 `python3 dev/performance/audit.py --rows 1000000`, `python3 dev/performance/outbox.py --rows 1000000`으로 검증합니다. 실패 알림의 동시각 집중은 `--same-time` 옵션을 추가합니다. [측정 안내](dev/performance/README.md)에 데이터 분포와 검증 범위를 설명했습니다.
+
+강제 종료 검증은 별도 자식 JVM을 커밋 직전·직후에 종료한 뒤 새 JVM에서 재요청과 체결을 확인합니다. [복구 검증 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/crash-recovery-guide.md)를 참고하세요.
