@@ -1,13 +1,16 @@
-# 주문 이력 조회 측정
+# 주문·체결 이력 조회 측정
 
 Docker를 실행한 뒤 저장소 루트에서 실행합니다. Python 표준 라이브러리만 사용합니다.
 
 ```sh
 python3 dev/performance/orders.py --rows 100000
 python3 dev/performance/orders.py --rows 1000000
+python3 dev/performance/trades.py --rows 1000000
 ```
 
 각 실행은 PostgreSQL 18.1 컨테이너를 새로 만듭니다. 외부 DB 주소를 받지 않고 네트워크·호스트 포트를 연결하지 않습니다. 컨테이너 이름은 매번 무작위이며 종료 시 해당 컨테이너와 데이터 볼륨만 삭제합니다. 기존 개발 PostgreSQL·관리자 화면·Kibana의 데이터를 사용하지 않습니다. 실행 중에는 최대 CPU 2개·메모리 1GiB와 데이터 저장 공간을 사용합니다. 강제 종료(SIGKILL)나 Docker 종료 시에는 화면에 출력한 컨테이너 이름으로 남은 자원을 확인해야 합니다.
+
+아래는 주문 측정 흐름입니다.
 
 1. 현재 저장소의 모든 migration SQL을 번호순으로 실행합니다. Flyway 실행 자체를 검증하는 도구는 아닙니다.
 2. 101개 고객을 만들고 한 고객에게 전체 주문의 절반, 다른 100명에게 나머지를 분배합니다.
@@ -15,10 +18,12 @@ python3 dev/performance/orders.py --rows 1000000
 4. 실제 `CustomerHistoryMapper.xml`의 `findOrders`를 읽어 기간만 있는 첫 페이지와 90% 깊이 커서 페이지를 측정합니다. 고객 권한 조건과 반환 컬럼도 포함합니다.
 5. 1회 워밍업 후 기본 5회 실행하고 중앙값·최소·최대·모든 실행 계획을 저장합니다. 결과 51건의 ID와 정렬 순서도 기준 조회와 대조합니다.
 
+체결 측정은 참조 데이터용 주문 1만 건을 먼저 준비한 뒤 `--rows`개 체결과 그 두 배의 고객별 체결 목록을 생성합니다. 대상 고객은 모든 체결에 매수·매도로 번갈아 참여합니다. 1월·2월에 데이터를 넣고 실제 `findTrades` SQL을 실행하며 ID·정렬·자신의 주문·매수/매도·수수료를 대조합니다. 12월·3월의 빈 파티션이 측정 계획에서 실행되면 실패합니다. 참조 주문 상태·원장과 체결 합계의 정합성은 재현하지 않습니다.
+
 결과는 무시 목록에 포함된 `dev/runtime/performance/<컨테이너 이름>/report.json`에 남습니다. DB 버전, Docker 자원, 데이터 건수, SQL, 소스·Mapper·migration·seed 식별 정보, 실행 시간, 읽은 블록 수를 확인할 수 있습니다. 컨테이너는 결과 저장 후 삭제됩니다.
 
 `--rows`는 1만~100만, `--samples`는 3~20입니다. 서버 쿼리는 5분 제한을 둡니다. 커서 준비와 정답 대조에만 OFFSET을 쓰며 측정 SQL에는 OFFSET이 없습니다.
 
-이 측정은 **워밍업된 DB에서 단일 고객의 필터 없는 주문 SQL 실행 시간**입니다. MyBatis의 값을 SQL 리터럴로 치환하여 측정하므로 JDBC prepared statement의 일반 계획, HTTP·인증·네트워크·동시 쓰기 지연을 포함하지 않습니다. 운영 지연 목표나 처리량을 보장하지 않습니다. 선택 조건이 있는 검색, 적은 주문을 가진 고객, 체결·원장·운영 이력, 콜드 캐시와 강제 종료 복구는 별도 검증 대상입니다.
+이 측정은 **워밍업된 DB에서 단일 고객의 선택 검색 조건 없는 이력 SQL 실행 시간**입니다. MyBatis의 값을 SQL 리터럴로 치환하여 측정하므로 JDBC prepared statement의 일반 계획, HTTP·인증·네트워크·동시 쓰기 지연을 포함하지 않습니다. 운영 지연 목표나 처리량을 보장하지 않습니다. 선택 조건이 있는 검색, 적은 이력을 가진 고객, 원장·운영 이력, 콜드 캐시와 강제 종료 복구는 별도 검증 대상입니다.
 
-읽는 순서는 `orders.py`의 `main()` → `seed-orders.sql` → `order_sql()` → `measure()`입니다. 상세 결과와 판단은 문서 저장소의 `development/query-performance-guide.md`에 기록합니다.
+읽는 순서는 `orders.py` 또는 `trades.py` → 공통 `history.py`의 `main()` → `seed-orders.sql` / `seed-trades.sql` → `history_sql()` → `measure()`입니다. 상세 결과는 문서 저장소의 `development/query-performance-guide.md`, `development/trade-query-performance-guide.md`에 기록합니다.

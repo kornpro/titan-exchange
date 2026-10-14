@@ -50,7 +50,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 45개와 DB·HTTP·화면 통합 테스트 133개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
+로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 45개와 DB·HTTP·화면 통합 테스트 134개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
@@ -129,3 +129,5 @@ Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 
 점검 문제 상세에서 확인 기록·조치 메모를 별도로 남깁니다. 관리자·시각·추적 UUID를 보존하며 동일 요청은 중복 저장하지 않습니다. 원래 점검 결과나 잔고는 변경하지 않습니다.
 
 주문 이력의 대용량 조회는 `python3 dev/performance/orders.py --rows 1000000`으로 측정합니다. 별도 임시 PostgreSQL에서 실제 Mapper의 첫 페이지·깊은 페이지를 비교합니다. 기존 개발 DB를 사용하지 않습니다. [실행 방법과 측정 범위](dev/performance/README.md)를 확인하세요.
+
+체결 이력은 `python3 dev/performance/trades.py --rows 1000000`으로 별도 측정합니다. 월별 파티션·시각+ID 커서와 고객별 매수/매도·수수료를 대조합니다. 서비스 조회는 Java·MyBatis를 유지하며 측정 도구의 공통 실행만 공유합니다.

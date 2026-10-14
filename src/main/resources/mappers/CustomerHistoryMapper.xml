@@ -42,23 +42,47 @@
     </constructor>
   </resultMap>
   <select id="findTrades" resultMap="trade">
+    <!-- 먼저 검색 조건에 맞는 고객별 체결 한 페이지를 확정합니다. -->
+    WITH page AS MATERIALIZED (
+      SELECT at.recorded_at,at.trade_id,at.side
+      FROM exchange.account_trades at
+      WHERE at.account_id = (
+        SELECT a.id FROM exchange.accounts a
+        JOIN exchange.principals p ON p.id=a.principal_id
+        WHERE p.id=#{actorId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler}
+          AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER'
+      )
+        AND at.recorded_at &gt;= #{from}
+      <if test="after == null">AND at.recorded_at &lt; #{to}</if>
+      <if test="after != null">
+        AND #{after.time} &lt; #{to}
+        AND at.recorded_at &lt;= #{after.time}
+        AND (at.recorded_at,at.trade_id) &lt; (#{after.time},#{after.id,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})
+      </if>
+      <if test="side != null">AND at.side=#{side}</if>
+      <!-- 시장 조건도 LIMIT 전에 검사합니다. 상세에만 적용하면 페이지가 덜 채워집니다. -->
+      <if test="market != null">
+        AND EXISTS (
+          SELECT 1 FROM exchange.trades filtered_trade
+          JOIN exchange.markets filtered_market ON filtered_market.id=filtered_trade.market_id
+          WHERE filtered_trade.recorded_at=at.recorded_at AND filtered_trade.id=at.trade_id
+            AND filtered_trade.recorded_at &gt;= #{from} AND filtered_trade.recorded_at &lt; #{to}
+            AND filtered_market.symbol=#{market}
+        )
+      </if>
+      ORDER BY at.recorded_at DESC,at.trade_id DESC LIMIT #{limit}
+    )
+    <!-- 페이지에 포함된 체결만 상세와 연결합니다. 두 키로 정확한 월·체결을 찾습니다. -->
     SELECT t.id::text AS trade_id,
       (CASE WHEN at.side='BUY' THEN t.buyer_order_id ELSE t.seller_order_id END)::text AS order_id,
       m.symbol AS market,at.side,t.price::text,t.quantity::text,t.quote_amount::text,
       (CASE WHEN at.side='BUY' THEN t.buyer_fee ELSE t.seller_fee END)::text AS fee,t.recorded_at
-    FROM exchange.account_trades at
-    JOIN exchange.accounts a ON a.id=at.account_id
-    JOIN exchange.principals p ON p.id=a.principal_id
+    FROM page at
     JOIN exchange.trades t ON t.recorded_at=at.recorded_at AND t.id=at.trade_id
     JOIN exchange.markets m ON m.id=t.market_id
-    WHERE p.id=#{actorId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler} AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER'
-      AND at.recorded_at &gt;= #{from} AND at.recorded_at &lt; #{to}
-      AND t.recorded_at &gt;= #{from} AND t.recorded_at &lt; #{to}
-    <if test="market != null">AND m.symbol=#{market}</if>
-    <if test="side != null">AND at.side=#{side}</if>
-    <if test="after != null">
-      AND (at.recorded_at,at.trade_id) &lt; (#{after.time},#{after.id,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})
-    </if>
-    ORDER BY at.recorded_at DESC,at.trade_id DESC LIMIT #{limit}
+    WHERE t.recorded_at &gt;= #{from}
+    <if test="after == null">AND t.recorded_at &lt; #{to}</if>
+    <if test="after != null">AND t.recorded_at &lt;= #{after.time}</if>
+    ORDER BY at.recorded_at DESC,at.trade_id DESC
   </select>
 </mapper>

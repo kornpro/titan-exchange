@@ -107,6 +107,84 @@ class CustomerHistoryDatabaseTest extends TradingDatabaseSupport {
     assertThat(history.trades(BUYER_ACTOR, start, time, null, null, 50, null).items()).isEmpty();
     assertThat(history.trades(BUYER_ACTOR, time, end, null, null, 50, null).items()).hasSize(3);
     assertThat(history.trades(uuid(999), start, end, null, null, 50, null).items()).isEmpty();
+    assertThat(history.trades(BUYER_ACTOR, start, end, "UNKNOWN-MARKET", null, 50, null).items())
+        .isEmpty();
+    String savedCursor = history.trades(BUYER_ACTOR, start, end, null, null, 1, null).nextCursor();
+    sql.update("UPDATE exchange.principals SET enabled=false WHERE id=?", BUYER_ACTOR);
+    assertThat(history.trades(BUYER_ACTOR, start, end, null, null, 1, savedCursor).items())
+        .isEmpty();
+    sql.update("UPDATE exchange.principals SET enabled=true,kind='SYSTEM' WHERE id=?", BUYER_ACTOR);
+    assertThat(history.trades(BUYER_ACTOR, start, end, null, null, 1, savedCursor).items())
+        .isEmpty();
+  }
+
+  @Test
+  void tradeFiltersAreAppliedBeforeChoosingThePage() {
+    UUID otherMarket = uuid(22);
+    sql.execute("INSERT INTO exchange.assets VALUES ('TOTHER',2,TRUE)");
+    sql.update(
+        "INSERT INTO exchange.balances(account_id,account_kind,asset_code,available) VALUES"
+            + " (?,'CUSTOMER','TOTHER',1000),(?,'CUSTOMER','TOTHER',0)",
+        BUYER,
+        SELLER);
+    new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+        .executeWithoutResult(
+            status -> {
+              sql.update(
+                  "INSERT INTO"
+                      + " exchange.markets(id,symbol,base_asset,quote_asset,status,current_rule_version)"
+                      + " VALUES (?,'TBASE-TOTHER','TBASE','TOTHER','OPEN',1)",
+                  otherMarket);
+              sql.update(
+                  "INSERT INTO exchange.market_rules(market_id,version,price_tick,quantity_step,"
+                      + " min_order_amount,max_order_amount,max_order_quantity,fee_rate) SELECT"
+                      + " ?,version,price_tick,quantity_step,min_order_amount,max_order_amount,"
+                      + " max_order_quantity,fee_rate FROM exchange.market_rules WHERE market_id=?",
+                  otherMarket,
+                  MARKET);
+            });
+    Instant start =
+        Instant.now().minusSeconds(1).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+    for (int i = 0; i < 3; i++) {
+      place(SELLER_ACTOR, "target-sell-" + i, Side.SELL, "100", "1");
+      place(BUYER_ACTOR, "target-buy-" + i, Side.BUY, "100", "1");
+    }
+    // 이후에 생긴 다른 방향·시장의 체결은 페이지 크기에 포함되면 안 됩니다.
+    place(BUYER_ACTOR, "reverse-sell", Side.SELL, "100", "1");
+    place(SELLER_ACTOR, "reverse-buy", Side.BUY, "100", "1");
+    for (int i = 0; i < 3; i++) {
+      service.place(
+          new PlaceOrder(
+              SELLER_ACTOR,
+              "other-sell-" + i,
+              otherMarket,
+              Side.SELL,
+              new java.math.BigDecimal("100"),
+              java.math.BigDecimal.ONE));
+      service.place(
+          new PlaceOrder(
+              BUYER_ACTOR,
+              "other-buy-" + i,
+              otherMarket,
+              Side.BUY,
+              new java.math.BigDecimal("100"),
+              java.math.BigDecimal.ONE));
+    }
+    Instant end = Instant.now().plusSeconds(1).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+    var first = history.trades(BUYER_ACTOR, start, end, "TBASE-TQUOTE", Side.BUY, 2, null);
+    assertThat(first.items()).hasSize(2);
+    assertThat(first.hasNext()).isTrue();
+    var second =
+        history.trades(BUYER_ACTOR, start, end, "TBASE-TQUOTE", Side.BUY, 2, first.nextCursor());
+    assertThat(second.items()).hasSize(1);
+    assertThat(second.hasNext()).isFalse();
+    List<String> found = new ArrayList<>();
+    for (var page : List.of(first, second)) {
+      assertThat(page.items()).extracting(TradeDetail::market).containsOnly("TBASE-TQUOTE");
+      assertThat(page.items()).extracting(TradeDetail::side).containsOnly("BUY");
+      found.addAll(page.items().stream().map(TradeDetail::tradeId).toList());
+    }
+    assertThat(found).doesNotHaveDuplicates();
   }
 
   @Test
