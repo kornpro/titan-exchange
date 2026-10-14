@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
     properties = {
       "titan.security.enabled=true", "titan.security.issuer=https://issuer.test",
       "titan.security.jwk-set-uri=https://issuer.test/jwks", "titan.security.audience=titan-test",
-      "titan.trading.response-wait-millis=100"
+      "titan.trading.response-wait-millis=100", "titan.trading.queue-capacity=1"
     })
 @Import(OrderApiDatabaseTest.JwtTestConfiguration.class)
 class OrderApiDatabaseTest extends TradingDatabaseSupport {
@@ -256,6 +256,79 @@ class OrderApiDatabaseTest extends TradingDatabaseSupport {
       finalResult(send("POST", "/v1/orders", place("slow"), auth), "slow", auth);
       assertThat(count("orders")).isEqualTo(1);
     }
+  }
+
+  @Test
+  void fullQueueAndPendingResponsesCanBeRetriedWithoutDuplicateOrders() throws Exception {
+    String auth = token("buyer", "orders:write orders:read");
+    HttpResponse<String> active;
+    HttpResponse<String> queued;
+    try (var blocker = dataSource.getConnection()) {
+      blocker.setAutoCommit(false);
+      try (var statement = blocker.createStatement()) {
+        statement.execute("SELECT id FROM exchange.engine_state WHERE id=1 FOR UPDATE");
+      }
+      active = send("POST", "/v1/orders", place("slow-active"), auth);
+      assertThat(active.statusCode()).isEqualTo(202);
+      assertThat(active.body()).contains("RESULT_PENDING");
+      // 첫 요청이 큐에서 꺼내져 DB 잠금을 기다리는 상태를 확인합니다.
+      long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+      while (sql.queryForObject(
+                  "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()"
+                      + " AND wait_event_type='Lock' AND query LIKE '%engine_state%FOR UPDATE%'",
+                  Integer.class)
+              == 0
+          && System.nanoTime() < deadline) Thread.sleep(10);
+      assertThat(
+              sql.queryForObject(
+                  "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()"
+                      + " AND wait_event_type='Lock' AND query LIKE '%engine_state%FOR UPDATE%'",
+                  Integer.class))
+          .isEqualTo(1);
+      assertThat(send("GET", "/v1/commands/by-request-id/slow-active", null, auth).statusCode())
+          .isEqualTo(404);
+
+      queued = send("POST", "/v1/orders", place("queued"), auth);
+      assertThat(queued.statusCode()).isEqualTo(202);
+      // 이미 접수된 요청의 재전송이 거절돼도 원래 요청은 계속 처리됩니다.
+      var retry = send("POST", "/v1/orders", place("slow-active"), auth);
+      assertThat(retry.statusCode()).isEqualTo(503);
+      assertThat(retry.body()).contains("QUEUE_FULL");
+      var rejected = send("POST", "/v1/orders", place("not-yet-accepted"), auth);
+      assertThat(rejected.statusCode()).isEqualTo(503);
+      assertThat(rejected.body()).contains("QUEUE_FULL");
+      assertThat(count("commands")).isZero();
+      assertThat(count("orders")).isZero();
+      blocker.rollback();
+    }
+    var first = finalResult(active, "slow-active", auth);
+    var second = finalResult(queued, "queued", auth);
+    assertThat(first.statusCode()).isEqualTo(200);
+    assertThat(second.statusCode()).isEqualTo(200);
+    assertThat(count("orders")).isEqualTo(2);
+    assertThat(send("GET", "/v1/commands/by-request-id/not-yet-accepted", null, auth).statusCode())
+        .isEqualTo(404);
+    var replay =
+        finalResult(send("POST", "/v1/orders", place("slow-active"), auth), "slow-active", auth);
+    assertThat(json.readTree(replay.body())).isEqualTo(json.readTree(first.body()));
+    var accepted =
+        finalResult(
+            sendAfterQueueHasRoom(place("not-yet-accepted"), auth), "not-yet-accepted", auth);
+    assertThat(accepted.statusCode()).isEqualTo(200);
+    assertThat(count("commands")).isEqualTo(3);
+    assertThat(count("orders")).isEqualTo(3);
+    assertThat(count("outbox")).isEqualTo(3);
+    balance(BUYER, "TQUOTE", "700", "300");
+    assertLedgerAndReservations();
+  }
+
+  private HttpResponse<String> sendAfterQueueHasRoom(String body, String auth) throws Exception {
+    for (int attempt = 0; attempt < 50; attempt++) {
+      var response = send("POST", "/v1/orders", body, auth);
+      if (response.statusCode() != 503 || !response.body().contains("QUEUE_FULL")) return response;
+      Thread.sleep(20); // 테스트용 짧은 대기. 요청 번호와 본문은 바꾸지 않습니다.
+    }
+    throw new AssertionError("큐 포화가 해소되지 않았습니다.");
   }
 
   @Test

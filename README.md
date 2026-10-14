@@ -50,7 +50,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 45개와 DB·HTTP·화면 통합 테스트 143개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
+로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 45개와 DB·HTTP·화면 통합 테스트 144개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
@@ -142,6 +142,8 @@ DB 연결 중단 검증은 부분 체결·정산 SQL 실행 후 커밋 직전에
 
 커밋 성공 응답 유실 검증은 테스트용 PostgreSQL 중계기가 실제 COMMIT 완료 응답을 차단합니다. 새 JVM에서 저장된 체결·잔고를 중복 없이 복구하고 남은 주문도 체결합니다. [커밋 응답 유실 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/commit-reply-loss-guide.md)를 참고하세요.
 
-DB 서버 자체의 중단·재시작은 `python3 dev/recovery/database_restart.py`로 별도 검증합니다. 일반 테스트 188개와 분리된 서버 복구 테스트 1개이며, 도구가 직접 만든 임시 DB만 종료합니다. [실행 안내](dev/recovery/README.md)를 참고하세요.
+DB 서버 자체의 중단·재시작은 `python3 dev/recovery/database_restart.py`로 별도 검증합니다. 일반 테스트 189개와 분리된 서버 복구 테스트 1개이며, 도구가 직접 만든 임시 DB만 종료합니다. [실행 안내](dev/recovery/README.md)를 참고하세요.
 
 동시 주문 검증은 잔고 초과·동일 요청 재전송·다수 고객의 가격/접수 순번·취소와 체결 경합을 확인합니다. [동시 주문·취소 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/concurrent-trading-guide.md)를 참고하세요.
+
+큐 포화·응답 지연·재전송을 실제 인증된 HTTP 요청으로 검증합니다. [처음 배우는 거래소 개발 학습 순서](https://github.com/kornpro/titan-exchange-docs/blob/main/learning/README.md)와 [첫 수업: 주문 응답과 재시도](https://github.com/kornpro/titan-exchange-docs/blob/main/learning/01-order-response-and-retry.md)를 함께 읽으세요.
