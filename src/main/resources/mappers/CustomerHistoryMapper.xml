@@ -6,15 +6,23 @@
       o.original_quantity::text,o.filled_quantity::text,o.canceled_quantity::text,o.remaining_quantity::text,
       o.status,o.created_at,o.updated_at
     FROM exchange.orders o
-    JOIN exchange.accounts a ON a.id=o.account_id
-    JOIN exchange.principals p ON p.id=a.principal_id
     JOIN exchange.markets m ON m.id=o.market_id
-    WHERE p.id=#{actorId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler} AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER'
-      AND o.created_at &gt;= #{from} AND o.created_at &lt; #{to}
+    <!-- 먼저 권한이 있는 계정 하나를 확정하여 계정별 커서 인덱스로 조회합니다. -->
+    WHERE o.account_id = (
+      SELECT a.id FROM exchange.accounts a
+      JOIN exchange.principals p ON p.id=a.principal_id
+      WHERE p.id=#{actorId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler}
+        AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER'
+    )
+      AND o.created_at &gt;= #{from}
+    <if test="after == null">AND o.created_at &lt; #{to}</if>
     <if test="market != null">AND m.symbol=#{market}</if>
     <if test="side != null">AND o.side=#{side}</if>
     <if test="status != null">AND o.status=#{status}</if>
     <if test="after != null">
+      <!-- 다음 페이지의 상한은 커서입니다. 커서 자체도 검색 기간 안이어야 합니다. -->
+      AND #{after.time} &lt; #{to}
+      AND o.created_at &lt;= #{after.time}
       AND (o.created_at,o.id) &lt; (#{after.time},#{after.id,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})
     </if>
     ORDER BY o.created_at DESC,o.id DESC LIMIT #{limit}
