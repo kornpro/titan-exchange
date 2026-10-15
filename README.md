@@ -140,6 +140,8 @@ Docker를 실행하고 JDK 25의 JAVA_HOME을 지정한 뒤 `./dev/start.sh`를 
 
 지속 주문 검증은 전용 `titan_test` DB 환경에서 `./gradlew sustainedTradingTest --no-daemon`으로 별도 실행합니다. 8개 클라이언트가 큐 용량 2·100 각각에서 10초간 체결·취소·동일 요청 재전송을 반복하고 최종 잔고·원장·명령·Outbox를 대조합니다. 결과는 `build/reports/sustained-trading/queue-*.txt`에 저장됩니다. HTTP를 제외한 엔진·DB의 응답 대기형 부하이며 운영 처리량 목표를 뜻하지 않습니다. 테스트는 해당 전용 DB의 데이터를 초기화합니다.
 
+새 DB로의 백업 복원은 `python3 dev/recovery/backup_restore.py`로 검증합니다. 도구가 만든 원본 DB를 백업하고 중지한 뒤 다른 DB에 복원하며 전체 테이블·시퀀스와 주문장 복구·잔여 체결을 확인합니다. [실행 안내](dev/recovery/README.md)에 범위와 결과 파일을 설명했습니다.
+
 강제 종료 검증은 별도 자식 JVM을 커밋 직전·직후에 종료한 뒤 새 JVM에서 재요청과 체결을 확인합니다. [복구 검증 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/crash-recovery-guide.md)를 참고하세요.
 
 알림 복구 검증은 수신 측 커밋 후 발송 JVM을 강제 종료합니다. 새 발송 JVM의 재전달 키·실행 UUID와 수신 측 업무 처리 1회를 확인합니다. [알림 중단·재전달 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/outbox-crash-recovery-guide.md)를 참고하세요.

@@ -31,7 +31,7 @@ tasks.register('databaseTest', Test) {
     description = '전용 PostgreSQL 테스트 DB에서 Flyway와 MyBatis를 검증합니다.'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform { includeTags 'database'; excludeTags 'server-restart', 'sustained-load' }
+    useJUnitPlatform { includeTags 'database'; excludeTags 'server-restart', 'sustained-load', 'backup-restore' }
     // 강제 종료 검증용 자식 JVM도 동일한 테스트 클래스와 의존성을 사용합니다.
     systemProperty 'titan.test.runtime-classpath', sourceSets.test.runtimeClasspath.asPath
 }
@@ -43,6 +43,20 @@ tasks.register('sustainedTradingTest', Test) {
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'sustained-load' }
     outputs.upToDateWhen { false }
+}
+
+tasks.register('backupRestoreTest', Test) {
+    description = '별도 임시 DB의 거래 준비 또는 백업 복원 후 거래 재개를 검증합니다.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'backup-restore' }
+    outputs.upToDateWhen { false }
+    doFirst {
+        if (!System.getenv('TITAN_BACKUP_DIRECTORY') ||
+            !(System.getenv('TITAN_BACKUP_PHASE') in ['seed', 'verify'])) {
+            throw new GradleException('python3 dev/recovery/backup_restore.py 로 실행하세요.')
+        }
+    }
 }
 
 // DB 서버 중단은 일반 테스트와 분리하며, 전용 실행 도구로만 시작합니다.

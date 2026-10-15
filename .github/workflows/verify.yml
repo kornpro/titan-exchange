@@ -45,6 +45,8 @@ jobs:
 
       - name: Verify isolated PostgreSQL crash and restart
         run: python3 dev/recovery/database_restart.py
+      - name: Verify isolated PostgreSQL backup and restore
+        run: python3 dev/recovery/backup_restore.py
       - name: Verify sustained engine load and final balances
         run: ./gradlew sustainedTradingTest --no-daemon
         env:
