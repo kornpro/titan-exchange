@@ -45,3 +45,18 @@ jobs:
 
       - name: Verify isolated PostgreSQL crash and restart
         run: python3 dev/recovery/database_restart.py
+      - name: Verify sustained engine load and final balances
+        run: ./gradlew sustainedTradingTest --no-daemon
+        env:
+          TEST_DB_URL: jdbc:postgresql://localhost:5432/titan_test
+          TEST_DB_USER: titan
+          TEST_DB_PASSWORD: test-only-password
+      - name: Preserve sustained load reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sustained-trading-reports
+          path: |
+            build/reports/sustained-trading/
+            build/test-results/sustainedTradingTest/
+          if-no-files-found: ignore
