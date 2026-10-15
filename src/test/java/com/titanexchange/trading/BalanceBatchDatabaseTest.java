@@ -171,6 +171,36 @@ class BalanceBatchDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void batchHistoryPagesEqualTimestampsAndExcludesPeriodBoundaries() {
+    var from = Instant.parse("2026-01-15T00:00:00Z");
+    var to = from.plusSeconds(1);
+    sql.update(
+        "INSERT INTO exchange.balance_check_batches"
+            + " (id,status,started_at,completed_at,root_uuid)"
+            + " SELECT md5('history-' || n)::uuid,'COMPLETED',"
+            + " ?::timestamptz + CASE WHEN n=52 THEN interval '-1 microsecond'"
+            + " WHEN n=53 THEN interval '1 second' ELSE interval '0 second' END,"
+            + " ?::timestamptz,md5('root-' || n)::uuid FROM generate_series(1,53) n",
+        java.sql.Timestamp.from(from),
+        java.sql.Timestamp.from(to));
+
+    var expected =
+        sql.queryForList(
+            "SELECT id::text FROM exchange.balance_check_batches"
+                + " WHERE started_at >= ? AND started_at < ?"
+                + " ORDER BY balance_check_batches.started_at,balance_check_batches.id",
+            String.class,
+            java.sql.Timestamp.from(from),
+            java.sql.Timestamp.from(to));
+    var first = mapper.history(from, to, null, null);
+    assertThat(first).hasSize(51);
+    assertThat(first).extracting(BalanceBatch::id).containsExactlyElementsOf(expected);
+    var cursor = first.get(49);
+    var next = mapper.history(from, to, cursor.startedAt(), cursor.id());
+    assertThat(next).extracting(BalanceBatch::id).containsExactly(expected.get(50));
+  }
+
+  @Test
   void issueCursorAndBatchCursorNeverSkipEqualSortValues() {
     finish(batches);
     var batch = latest();

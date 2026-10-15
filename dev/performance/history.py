@@ -24,6 +24,8 @@ MAPPERS = {
     "audit": ("AdminAuditMapper.xml", "findByRoot"),
     "outbox": ("AdminOutboxMapper.xml", "failed"),
     "reconciliation": ("BalanceRunMapper.xml", "history"),
+    "batches": ("BalanceBatchMapper.xml", "history"),
+    "issues": ("BalanceBatchMapper.xml", "issues"),
 }
 
 
@@ -48,7 +50,7 @@ def history_sql(resource, after, mapper_text):
         if child.tag != "if" or len(child):
             raise ValueError("이력 Mapper의 새 동적 태그를 검토해주세요.")
         condition = child.attrib["test"]
-        if condition in ("after != null", "afterTime != null"):
+        if condition in ("after != null", "afterTime != null", "afterAccount != null"):
             if after:
                 pieces.append(child.text or "")
         elif condition in ("after == null", "afterTime == null"):
@@ -67,13 +69,18 @@ def history_sql(resource, after, mapper_text):
         "rootUuid": "'" + hashlib.md5(b"root-0").hexdigest() + "'::uuid",
         "accountId": "'" + hashlib.md5(b"account-0").hexdigest() + "'::uuid",
         "asset": "'QUOTE'",
+        "batchId": "'" + hashlib.md5(b"batch-0").hexdigest() + "'::uuid",
     }
     if after:
-        # 커서는 이 임시 DB에서 읽은 시각과 UUID뿐입니다.
-        values["after.time"] = "timestamptz '" + after["time"].replace("'", "''") + "'"
+        # 커서 값은 이 임시 DB에서 읽습니다. 불일치 목록만 UUID+자산을 사용합니다.
         values["after.id"] = "'" + str(uuid.UUID(after["id"])) + "'::uuid"
-        values["afterTime"] = values["after.time"]
-        values["afterId"] = values["after.id"]
+        if resource == "issues":
+            values["afterAccount"] = values["after.id"]
+            values["afterAsset"] = "'" + after["time"].replace("'", "''") + "'"
+        else:
+            values["after.time"] = "timestamptz '" + after["time"].replace("'", "''") + "'"
+            values["afterTime"] = values["after.time"]
+            values["afterId"] = values["after.id"]
     return re.sub(r"#\{([^},]+)[^}]*\}", lambda match: values[match[1]], "".join(pieces))
 
 
@@ -94,6 +101,8 @@ def has_sort(plan):
 
 def measure(sql, query, samples, reference, depth, resource):
     columns = "id::text,side" if resource == "trades" else "id::text"
+    if resource == "issues":
+        columns = "id::text,time"
     expected_lines = sql(f"""
         SELECT {columns} FROM ({reference}) expected OFFSET {depth} LIMIT 51;
     """).splitlines()
@@ -101,8 +110,30 @@ def measure(sql, query, samples, reference, depth, resource):
     expected = [line.split("|", 1)[0] for line in expected_lines]
     id_column = 1 if resource == "audit" else 0
     actual = [line.split("|")[id_column] for line in actual_lines]
+    if resource == "issues":
+        # 불일치 목록의 한 행은 계정 UUID와 자산의 조합으로 구분합니다.
+        expected = expected_lines
+        actual = ["|".join(line.split("|")[1:3]) for line in actual_lines]
+        batch_id = str(uuid.UUID(hashlib.md5(b"batch-0").hexdigest()))
+        if any(line.split("|")[0] != batch_id for line in actual_lines):
+            raise ValueError("다른 점검 회차의 불일치가 섞였습니다.")
+        for line in actual_lines:
+            fields = line.split("|")
+            if fields[2] == "BASE":
+                if fields[3] != "MISMATCH" or fields[5:11] != ["1", "1000", "999", "100", "100", ""]:
+                    raise ValueError("불일치의 비교 금액이 다릅니다.")
+            elif fields[2] == "QUOTE":
+                if fields[3] != "ERROR" or fields[5:11] != ["", "", "", "", "", "TEST_ONLY"]:
+                    raise ValueError("오류의 코드 또는 NULL 금액이 다릅니다.")
+            else:
+                raise ValueError("예상하지 않은 자산입니다.")
     if len(expected) != 51 or actual != expected:
         raise ValueError("페이지의 ID와 정렬 순서가 기대 결과와 다릅니다.")
+    if resource == "batches":
+        for line in actual_lines:
+            fields = line.split("|")
+            if fields[1] != "COMPLETED" or fields[8:11] != ["100", "1", "0"]:
+                raise ValueError("점검 회차의 상태 또는 집계 건수가 다릅니다.")
     if resource == "trades":
         for expected_line, actual_line in zip(expected_lines, actual_lines):
             side = expected_line.split("|")[1]
@@ -132,7 +163,7 @@ def measure(sql, query, samples, reference, depth, resource):
         plan = json.loads(sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + query))[0]
         if plan["Plan"]["Actual Rows"] != 51:
             raise ValueError("51건 페이지를 얻지 못했습니다. 데이터와 Mapper를 확인해주세요.")
-        if resource == "reconciliation" and has_sort(plan["Plan"]):
+        if resource in ("reconciliation", "batches", "issues") and has_sort(plan["Plan"]):
             raise ValueError("대사 이력에서 추가 정렬이 발생했습니다. UUID 컬럼 정렬과 인덱스를 확인해주세요.")
         relations = scanned_relations(plan["Plan"])
         if resource in ("trades", "audit") and any(name.endswith(("202512", "202603")) for name in relations):
@@ -155,8 +186,8 @@ def main(resource):
         parser.error("rows는 10000~1000000입니다.")
     if not 3 <= args.samples <= 20:
         parser.error("samples는 3~20입니다.")
-    if args.same_time and resource not in ("outbox", "reconciliation"):
-        parser.error("same-time은 outbox 또는 reconciliation 측정에만 사용합니다.")
+    if args.same_time and resource not in ("outbox", "reconciliation", "batches"):
+        parser.error("same-time은 outbox, reconciliation, batches 측정에만 사용합니다.")
     docker = shutil.which("docker")
     if not docker:
         parser.error("실행 중인 Docker가 필요합니다.")
@@ -233,25 +264,50 @@ def main(resource):
                   AND recorded_at < timestamptz '2026-02-15 00:00:00+00'
                 ORDER BY recorded_at,id
             """
+        elif resource == "batches":
+            reference = """
+                SELECT started_at AS time,id FROM exchange.balance_check_batches
+                WHERE started_at >= timestamptz '2026-01-15 00:00:00+00'
+                  AND started_at < timestamptz '2026-02-15 00:00:00+00'
+                ORDER BY started_at,id
+            """
+        elif resource == "issues":
+            reference = """
+                SELECT asset_code AS time,account_id AS id FROM exchange.balance_check_issues
+                WHERE batch_id=md5('batch-0')::uuid ORDER BY account_id,asset_code
+            """
         else:
             reference = """
                 SELECT created_at AS time,id FROM exchange.outbox
                 WHERE status='FAILED' ORDER BY created_at,id
             """
+        if resource in ("batches", "issues"):
+            target_rows = int(sql(f"SELECT count(*) FROM ({reference}) expected;"))
+            depth = int(target_rows * 0.9)
         after = json.loads(sql(f"""
             SELECT json_build_object('time',time,'id',id)
             FROM ({reference}) expected OFFSET {depth - 1} LIMIT 1;
         """))
         results = {}
-        for label, cursor in (("first_page", None), ("after_90_percent", after)):
+        cases = [("first_page", None, 0), ("after_90_percent", after, depth)]
+        if resource in ("batches", "issues"):
+            # 50번째 다음과 같은 계정의 첫 자산 다음을 각각 확인합니다.
+            for label, position in (("second_page", 50), ("after_first_row", 1)):
+                cursor = json.loads(sql(f"""
+                    SELECT json_build_object('time',time,'id',id)
+                    FROM ({reference}) expected OFFSET {position - 1} LIMIT 1;
+                """))
+                cases.append((label, cursor, position))
+        for label, cursor, position in cases:
             print(f"측정: {label}", flush=True)
             results[label] = measure(
                 sql, history_sql(resource, cursor, mapper_text), args.samples,
-                reference, depth if cursor else 0, resource)
+                reference, position, resource)
         table = {"orders": "orders", "trades": "trades",
                  "audit": "admin_audit_logs", "outbox": "outbox",
-                 "reconciliation": "balance_reconciliation_runs"}[resource]
-        if resource in ("orders", "outbox", "reconciliation"):
+                 "reconciliation": "balance_reconciliation_runs",
+                 "batches": "balance_check_batches", "issues": "balance_check_issues"}[resource]
+        if resource in ("orders", "outbox", "reconciliation", "batches", "issues"):
             table_bytes = int(sql(f"SELECT pg_total_relation_size('exchange.{table}');"))
         else:
             table_bytes = int(sql(f"""

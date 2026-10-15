@@ -54,7 +54,8 @@
     SELECT <include refid="batchColumns"/> FROM exchange.balance_check_batches
     WHERE started_at &gt;= #{from} AND started_at &lt; #{to}
     <if test="afterTime != null">AND (started_at,id) > (#{afterTime},CAST(#{afterId} AS uuid))</if>
-    ORDER BY started_at,id LIMIT 51
+    <!-- 반환용 문자열이 아닌 UUID 컬럼 순서로 기존 인덱스를 사용합니다. -->
+    ORDER BY balance_check_batches.started_at,balance_check_batches.id LIMIT 51
   </select>
   <select id="issues" resultType="com.titanexchange.reconciliation.BalanceIssue">
     SELECT batch_id::text,account_id::text,asset_code,outcome,checked_at,entry_count,
@@ -63,6 +64,6 @@
     <if test="afterAccount != null">
       AND (account_id,asset_code) > (CAST(#{afterAccount} AS uuid),#{afterAsset})
     </if>
-    ORDER BY account_id,asset_code LIMIT 51
+    ORDER BY balance_check_issues.account_id,balance_check_issues.asset_code LIMIT 51
   </select>
 </mapper>

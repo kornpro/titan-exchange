@@ -38,6 +38,10 @@ jobs:
         run: python3 dev/performance/outbox.py --rows 10000 --samples 3 --same-time
       - name: Verify isolated reconciliation history query benchmark
         run: python3 dev/performance/reconciliation.py --rows 10000 --samples 3 --same-time
+      - name: Verify isolated batch history query benchmark
+        run: python3 dev/performance/batches.py --rows 10000 --samples 3 --same-time
+      - name: Verify isolated issue query benchmark
+        run: python3 dev/performance/issues.py --rows 10000 --samples 3
 
       - name: Verify isolated PostgreSQL crash and restart
         run: python3 dev/recovery/database_restart.py
