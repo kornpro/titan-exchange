@@ -48,6 +48,10 @@ logging:
       console: ecs
 
 titan:
+  alerts:
+    enabled: ${OPERATIONAL_ALERTS_ENABLED:false}
+    url: ${OPERATIONAL_ALERTS_URL:}
+    bearer-token: ${OPERATIONAL_ALERTS_BEARER_TOKEN:}
   reconciliation:
     enabled: ${RECONCILIATION_ENABLED:false}
     interval-seconds: ${RECONCILIATION_INTERVAL_SECONDS:3600}

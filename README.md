@@ -150,8 +150,10 @@ DB 연결 중단 검증은 부분 체결·정산 SQL 실행 후 커밋 직전에
 
 커밋 성공 응답 유실 검증은 테스트용 PostgreSQL 중계기가 실제 COMMIT 완료 응답을 차단합니다. 새 JVM에서 저장된 체결·잔고를 중복 없이 복구하고 남은 주문도 체결합니다. [커밋 응답 유실 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/commit-reply-loss-guide.md)를 참고하세요.
 
-DB 서버 자체의 중단·재시작은 `python3 dev/recovery/database_restart.py`로 별도 검증합니다. 일반 테스트 189개와 분리된 서버 복구 테스트 1개이며, 도구가 직접 만든 임시 DB만 종료합니다. [실행 안내](dev/recovery/README.md)를 참고하세요.
+DB 서버 자체의 중단·재시작은 `python3 dev/recovery/database_restart.py`로 별도 검증합니다. 일반 테스트와 분리된 서버 복구 테스트이며, 도구가 직접 만든 임시 DB만 종료합니다. [실행 안내](dev/recovery/README.md)를 참고하세요.
 
 동시 주문 검증은 잔고 초과·동일 요청 재전송·다수 고객의 가격/접수 순번·취소와 체결 경합을 확인합니다. [동시 주문·취소 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/concurrent-trading-guide.md)를 참고하세요.
 
 큐 포화·응답 지연·재전송을 실제 인증된 HTTP 요청으로 검증합니다. [처음 배우는 거래소 개발 학습 순서](https://github.com/kornpro/titan-exchange-docs/blob/main/learning/README.md)와 [첫 수업: 주문 응답과 재시도](https://github.com/kornpro/titan-exchange-docs/blob/main/learning/01-order-response-and-retry.md)를 함께 읽으세요.
+
+운영 경보는 `OPERATIONAL_ALERTS_ENABLED=true`와 HTTPS `OPERATIONAL_ALERTS_URL`로 활성화합니다. 기본 비활성이며 별도 DB 경보 이력과 RestClient로 전달합니다. [경보 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/operational-alert-guide.md)를 먼저 확인하세요.
