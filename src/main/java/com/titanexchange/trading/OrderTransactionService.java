@@ -28,6 +28,7 @@ public class OrderTransactionService {
   private static final Logger log = LoggerFactory.getLogger(OrderTransactionService.class);
   private final com.titanexchange.admin.AdminAuditService audit;
   private final TradingMapper mapper;
+  private final DepositProcessor deposits;
   private final com.titanexchange.admin.AdminMarketMapper marketAdmin;
   private final LedgerWriter ledger;
   private final TransactionTemplate transaction;
@@ -37,12 +38,14 @@ public class OrderTransactionService {
 
   public OrderTransactionService(
       TradingMapper mapper,
+      DepositProcessor deposits,
       com.titanexchange.admin.AdminMarketMapper marketAdmin,
       com.titanexchange.admin.AdminAuditService audit,
       LedgerWriter ledger,
       PlatformTransactionManager transactionManager,
       @Value("${titan.trading.fee-account-id:}") String feeAccountSetting) {
     this.mapper = mapper;
+    this.deposits = deposits;
     this.marketAdmin = marketAdmin;
     this.audit = audit;
     this.ledger = ledger;
@@ -87,7 +90,7 @@ public class OrderTransactionService {
           verifyOwnership(state, token);
           configuredFeeAccount();
           if (mapper.hasReservationMismatch())
-            throw new IllegalStateException("잔고 예약 합계와 활성 주문의 예약 합계가 다릅니다.");
+            throw new IllegalStateException("잔고 예약 합계와 주문·출금 예약 합계가 다릅니다.");
           Map<UUID, IndexedOrderBook> books = new HashMap<>();
           for (String marketKey : mapper.findMarketIds()) {
             UUID marketId = UUID.fromString(marketKey);
@@ -116,6 +119,22 @@ public class OrderTransactionService {
       long expectedSequence) {
     return transaction.execute(
         status -> execute(request, trace, receivedAt, token, books, expectedSequence));
+  }
+
+  CommittedOrder depositOnEngine(
+      TradingRequest request,
+      TraceContext trace,
+      Instant receivedAt,
+      EngineToken token,
+      long expectedSequence) {
+    return transaction.execute(
+        status -> {
+          TradingRows.EngineState state = mapper.lockEngine();
+          verifyOwnership(state, token);
+          if (state.sequence() != expectedSequence)
+            throw new IllegalStateException("ENGINE_SEQUENCE_MISMATCH");
+          return deposits.execute(request, trace, receivedAt, state.sequence());
+        });
   }
 
   CommittedOrder cancelOnEngine(

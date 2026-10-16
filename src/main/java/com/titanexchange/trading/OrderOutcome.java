@@ -13,7 +13,33 @@ public record OrderOutcome(
     String remainingQuantity,
     UUID rootUuid,
     UUID uuid,
-    UUID marketId) {
+    UUID marketId,
+    UUID depositId) {
+  public OrderOutcome(
+      UUID commandId,
+      String code,
+      UUID orderId,
+      String status,
+      String filledQuantity,
+      String canceledQuantity,
+      String remainingQuantity,
+      UUID rootUuid,
+      UUID uuid,
+      UUID marketId) {
+    this(
+        commandId,
+        code,
+        orderId,
+        status,
+        filledQuantity,
+        canceledQuantity,
+        remainingQuantity,
+        rootUuid,
+        uuid,
+        marketId,
+        null);
+  }
+
   public OrderOutcome(
       UUID commandId,
       String code,

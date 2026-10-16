@@ -159,3 +159,5 @@ DB 서버 자체의 중단·재시작은 `python3 dev/recovery/database_restart.
 운영 경보는 `OPERATIONAL_ALERTS_ENABLED=true`와 HTTPS `OPERATIONAL_ALERTS_URL`로 활성화합니다. 기본 비활성이며 별도 DB 경보 이력과 RestClient로 전달합니다. [경보 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/operational-alert-guide.md)를 먼저 확인하세요.
 
 V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리자 예약 대사를 주문+출금 합계로 확장합니다. 실제 입출금 API·모의 지갑은 아직 제공하지 않습니다. [저장 기반과 검증 범위](https://github.com/kornpro/titan-exchange-docs/blob/main/development/transfer-foundation-guide.md)를 참고하세요.
+
+모의 입금은 내부 `ObserveDeposit` → `CreditDeposit` 명령으로 처리합니다. SYSTEM 주체, SIM 주소·규칙과 `TRANSFER_CLEARING_ACCOUNT_ID`가 필요합니다. [입금 코드와 테스트 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/deposit-guide.md)를 참고하세요. 고객 입금 API·자동 수집기는 아직 없습니다.

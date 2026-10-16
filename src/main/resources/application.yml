@@ -48,6 +48,8 @@ logging:
       console: ecs
 
 titan:
+  transfers:
+    clearing-account-id: ${TRANSFER_CLEARING_ACCOUNT_ID:}
   alerts:
     enabled: ${OPERATIONAL_ALERTS_ENABLED:false}
     url: ${OPERATIONAL_ALERTS_URL:}

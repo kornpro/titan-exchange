@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.trading.DepositMapper">
+  <update id="finishCommand">
+    UPDATE exchange.commands SET result_code=#{code},status=CASE WHEN #{succeeded} THEN 'SUCCEEDED' ELSE 'REJECTED' END,
+      result_http_status=CASE WHEN #{succeeded} THEN 200 ELSE 422 END WHERE id=#{id}
+  </update>
+  <select id="systemActor" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM exchange.principals WHERE id=#{actor} AND kind='SYSTEM' AND enabled)
+  </select>
+  <select id="clearingAccount" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM exchange.accounts WHERE id=#{account} AND kind='EXTERNAL_CLEARING' AND status='ACTIVE')
+  </select>
+  <select id="assetScale" resultType="integer">
+    SELECT decimal_places FROM exchange.assets WHERE code=#{asset} AND enabled
+  </select>
+  <select id="address" resultType="com.titanexchange.trading.DepositMapper$Address">
+    SELECT a.id,a.account_id AS accountId,r.version,
+      a.enabled AND n.enabled AND p.enabled AND c.status='ACTIVE' AS enabled
+    FROM exchange.deposit_addresses a JOIN exchange.accounts c ON c.id=a.account_id AND c.kind='CUSTOMER'
+    JOIN exchange.principals p ON p.id=c.principal_id AND p.kind='CUSTOMER'
+    JOIN exchange.transfer_networks n ON n.code=a.network_code
+    JOIN LATERAL (SELECT version FROM exchange.asset_transfer_rules
+      WHERE asset_code=a.asset_code AND network_code=a.network_code ORDER BY version DESC LIMIT 1) r ON TRUE
+    WHERE a.network_code='SIM' AND a.asset_code=#{request.asset} AND a.address=#{request.address} AND a.memo=#{request.memo}
+  </select>
+  <sql id="row">
+    SELECT d.id,d.asset_code AS asset,d.transaction_hash AS transactionHash,d.event_index AS eventIndex,
+      d.address,d.memo,d.amount,d.confirmations,d.status,d.account_id AS accountId,
+      COALESCE(r.deposit_confirmations,0) AS requiredConfirmations
+    FROM exchange.deposits d LEFT JOIN exchange.asset_transfer_rules r
+      ON r.asset_code=d.asset_code AND r.network_code=d.network_code AND r.version=d.rule_version
+  </sql>
+  <select id="findEvent" resultType="com.titanexchange.trading.DepositMapper$Row">
+    <include refid="row"/> WHERE d.network_code='SIM' AND d.transaction_hash=#{hash} AND d.event_index=#{index} FOR UPDATE OF d
+  </select>
+  <select id="find" resultType="com.titanexchange.trading.DepositMapper$Row">
+    <include refid="row"/> WHERE d.id=#{id} AND d.network_code='SIM' FOR UPDATE OF d
+  </select>
+  <select id="creditEnabled" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM exchange.deposits d
+      JOIN exchange.deposit_addresses a ON a.id=d.deposit_address_id
+      JOIN exchange.accounts c ON c.id=d.account_id
+      JOIN exchange.principals p ON p.id=c.principal_id
+      JOIN exchange.assets s ON s.code=d.asset_code
+      JOIN exchange.transfer_networks n ON n.code=d.network_code
+      WHERE d.id=#{id} AND a.enabled AND n.enabled AND s.enabled AND p.enabled
+        AND c.kind='CUSTOMER' AND c.status='ACTIVE' AND p.kind='CUSTOMER')
+  </select>
+  <insert id="insert">
+    INSERT INTO exchange.deposits(id,network_code,asset_code,transaction_hash,event_index,address,memo,
+      deposit_address_id,account_id,rule_version,amount,confirmations,status,reason_code,root_uuid,parent_uuid)
+    VALUES(#{id},'SIM',#{request.asset},#{request.transactionHash},#{request.eventIndex},#{request.address},#{request.memo},
+      #{address.id,jdbcType=OTHER},#{address.accountId,jdbcType=OTHER},#{address.version,jdbcType=INTEGER},
+      #{request.amount},#{request.confirmations},#{status},#{reason,jdbcType=VARCHAR},#{command.rootUuid},#{command.executionUuid})
+  </insert>
+  <update id="observe">
+    UPDATE exchange.deposits SET confirmations=#{confirmations},status=#{status},reason_code=#{reason,jdbcType=VARCHAR},updated_at=CURRENT_TIMESTAMP WHERE id=#{id}
+  </update>
+  <update id="credit">
+    UPDATE exchange.deposits SET status='CREDITED',credit_command_id=#{command},updated_at=CURRENT_TIMESTAMP WHERE id=#{id} AND status='DETECTED'
+  </update>
+  <insert id="event">
+    INSERT INTO exchange.transfer_events(id,deposit_id,command_id,from_status,to_status,reason_code,occurred_at)
+    VALUES(gen_random_uuid(),#{id},#{command.id},#{from,jdbcType=VARCHAR},#{to},#{reason},#{command.recordedAt})
+  </insert>
+</mapper>
