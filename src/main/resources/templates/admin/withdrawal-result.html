@@ -1,0 +1,5 @@
+<!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{admin/layout :: head('출금 처리 결과')}"></head><body>
+<header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav><main class="container p-4"><h1>출금 처리 결과</h1>
+<p th:if="${message}" th:text="${message}"></p><p>요청 ID: <span th:text="${requestId}"></span></p>
+<div th:if="${result}"><p>처리 코드: <span th:text="${result.code}"></span></p><p>처리 당시 상태: <span th:text="${result.status}"></span></p><a th:if="${result.withdrawalId}" th:href="@{/admin/withdrawals/{id}(id=${result.withdrawalId})}">현재 출금 상태 확인</a></div>
+<a class="d-block mt-3" th:href="@{/admin/withdrawals/result(requestId=${requestId})}">같은 요청 결과 다시 조회</a><p class="mt-3">결과를 모르면 새 요청을 만들지 마세요. 승인 결과는 외부 전송 완료를 뜻하지 않습니다.</p></main></body></html>

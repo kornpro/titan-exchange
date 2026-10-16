@@ -163,3 +163,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 모의 입금은 내부 `ObserveDeposit` → `CreditDeposit` 명령으로 처리합니다. SYSTEM 주체, SIM 주소·규칙과 `TRANSFER_CLEARING_ACCOUNT_ID`가 필요합니다. [입금 코드와 테스트 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/deposit-guide.md)를 참고하세요. 고객 입금 API·자동 수집기는 아직 없습니다.
 
 모의 출금은 `RequestWithdrawal`, `CancelWithdrawal`, `AdminWithdrawalDecision` 내부 명령으로 신청·예약·승인·거절·취소합니다. V13에 관리자 변경 권한을 추가했습니다. [출금 코드와 검증 범위](https://github.com/kornpro/titan-exchange-docs/blob/main/development/withdrawal-request-guide.md)를 참고하세요. 실제 외부 전송이나 고객 API·승인 화면은 아직 없습니다.
+
+출금 고객 API와 `/admin/withdrawals` 화면을 연결했습니다. [권한·페이징·개발 실행 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/withdrawal-web-guide.md)를 참고하세요. 기존 인증 서버에는 출금 전용 scope 추가가 필요하며 실제 외부 전송은 없습니다.

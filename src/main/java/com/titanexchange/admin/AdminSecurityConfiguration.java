@@ -94,6 +94,12 @@ public class AdminSecurityConfiguration {
                 .access(access.require("OUTBOX_READ"))
                 .requestMatchers(HttpMethod.POST, "/admin/outbox/*/retry")
                 .access(access.require("OUTBOX_RETRY"))
+                .requestMatchers(HttpMethod.GET, "/admin/withdrawals", "/admin/withdrawals/*")
+                .access(access.require("WITHDRAWAL_READ"))
+                .requestMatchers(HttpMethod.POST, "/admin/withdrawals/*/approve")
+                .access(access.require("WITHDRAWAL_APPROVE"))
+                .requestMatchers(HttpMethod.POST, "/admin/withdrawals/*/reject")
+                .access(access.require("WITHDRAWAL_REJECT"))
                 .anyRequest()
                 .denyAll());
     http.oauth2Login(

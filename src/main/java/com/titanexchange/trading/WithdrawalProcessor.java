@@ -201,7 +201,8 @@ public class WithdrawalProcessor {
   }
 
   /** 큐 거절·권한 거절·결과 불명확을 확정 변경과 분리해 기록합니다. */
-  void failed(AdminWithdrawalDecision request, TraceContext trace, String code, boolean unknown) {
+  public void failed(
+      AdminWithdrawalDecision request, TraceContext trace, String code, boolean unknown) {
     try {
       failureTransaction.executeWithoutResult(
           status ->

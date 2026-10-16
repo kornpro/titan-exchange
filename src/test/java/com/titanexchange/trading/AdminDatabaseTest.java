@@ -1529,4 +1529,95 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
         .andExpect(status().isOk())
         .andExpect(content().string(org.hamcrest.Matchers.containsString("다음 50건")));
   }
+
+  @Test
+  void withdrawalPagesEscapeMemoAndRequirePermissionAndCsrf() throws Exception {
+    sql.execute(
+        "INSERT INTO exchange.transfer_networks(code,enabled) VALUES ('SIM',true) ON CONFLICT(code)"
+            + " DO UPDATE SET enabled=true");
+    sql.execute(
+        "INSERT INTO exchange.asset_transfer_rules VALUES"
+            + " ('TQUOTE','SIM',1,3,3,1,1000,1,CURRENT_TIMESTAMP)");
+    engine.start();
+    try {
+      var result =
+          engine
+              .submit(
+                  new RequestWithdrawal(
+                      BUYER_ACTOR,
+                      "withdrawal-ui",
+                      "TQUOTE",
+                      "sim-recipient",
+                      "<script>alert(1)</script>",
+                      new java.math.BigDecimal("10")))
+              .await(java.time.Duration.ofSeconds(5));
+      String id = result.withdrawalId().toString();
+      web.perform(get("/admin/withdrawals").with(login()))
+          .andExpect(status().isOk())
+          .andExpect(view().name("admin/withdrawals"));
+      var viewer =
+          web.perform(get("/admin/withdrawals/" + id).with(login()))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      assertThat(viewer)
+          .contains("&lt;script&gt;")
+          .doesNotContain("<script>alert(1)</script>", "id=\"approveReason\"");
+      web.perform(
+              post("/admin/withdrawals/" + id + "/approve")
+                  .with(login())
+                  .with(csrf())
+                  .param("requestId", "denied")
+                  .param("reason", "check"))
+          .andExpect(status().isForbidden());
+      sql.update(
+          "INSERT INTO exchange.admin_role_members SELECT ?,id FROM exchange.admin_roles WHERE"
+              + " code='OPERATOR'",
+          ADMIN);
+      var operator =
+          web.perform(get("/admin/withdrawals/" + id).with(login()))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      assertThat(operator).contains("_csrf", "approveReason", "rejectReason");
+      web.perform(
+              post("/admin/withdrawals/" + id + "/approve")
+                  .with(login())
+                  .param("requestId", "csrf-denied")
+                  .param("reason", "check"))
+          .andExpect(status().isForbidden());
+      var response =
+          web.perform(
+                  post("/admin/withdrawals/" + id + "/approve")
+                      .with(login())
+                      .with(csrf())
+                      .param("requestId", "approve-ui")
+                      .param("reason", "확인"))
+              .andReturn()
+              .getResponse();
+      assertThat(response.getStatus()).isIn(200, 202);
+      for (int i = 0; i < 100; i++) {
+        response =
+            web.perform(
+                    get("/admin/withdrawals/result").with(login()).param("requestId", "approve-ui"))
+                .andReturn()
+                .getResponse();
+        if (response.getStatus() == 200) break;
+        Thread.sleep(20);
+      }
+      assertThat(response.getStatus()).isEqualTo(200);
+      assertThat(response.getContentAsString()).contains("APPROVED");
+      balance(BUYER, "TQUOTE", "989", "11");
+      assertThat(
+              sql.queryForObject(
+                  "SELECT count(*) FROM exchange.admin_audit_logs WHERE action='WITHDRAWAL_APPROVE'"
+                      + " AND outcome='REJECTED'",
+                  Integer.class))
+          .isEqualTo(2);
+    } finally {
+      engine.stop();
+    }
+  }
 }

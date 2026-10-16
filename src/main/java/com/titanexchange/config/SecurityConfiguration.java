@@ -34,6 +34,16 @@ public class SecurityConfiguration {
           authorize.requestMatchers(HttpMethod.GET, "/v1/markets", "/actuator/health").permitAll();
           if (enabled) {
             authorize
+                .requestMatchers(HttpMethod.POST, "/v1/withdrawals", "/v1/withdrawals/*/cancel")
+                .hasAuthority("SCOPE_withdrawals:write");
+            authorize
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/v1/withdrawals",
+                    "/v1/withdrawals/*",
+                    "/v1/withdrawals/results/*")
+                .hasAuthority("SCOPE_withdrawals:read");
+            authorize
                 .requestMatchers(HttpMethod.GET, "/v1/balances")
                 .hasAuthority("SCOPE_balances:read");
             authorize

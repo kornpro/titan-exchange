@@ -35,3 +35,11 @@ python3 dev/smoke.py
 
 
 개발 서버는 초기 자금·개시 원장 준비 후 정기 잔고 점검을 켭니다. 관리자 ‘정기 점검’에서 확인하세요. 한 회차 종료 후 기본 3600초를 기다리며, 필요하면 `RECONCILIATION_INTERVAL_SECONDS`(최소 60)를 설정합니다. `RECONCILIATION_ITEMS_PER_TICK`(기본 50)은 한 번 깨어나서 순차 처리할 최대 항목 수입니다. 전체 실습은 정기 점검이 켜진 상태를 전제로 합니다.
+
+출금 화면은 최신 앱을 시작한 뒤 `https://localhost:18443/admin/withdrawals`에서 확인합니다. 모의 TQUOTE 출금 규칙을 준비하려면 별도 터미널에서 다음을 실행합니다. 기존 잔고·규칙은 덮어쓰지 않습니다.
+
+```sh
+./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo <dev/withdrawal-rules.sql
+```
+
+새 개발 인증 서버에는 `withdrawals:read`, `withdrawals:write` scope가 포함됩니다. 이미 생성한 Keycloak realm은 재시작만으로 import 설정이 갱신되지 않습니다. 기존 realm에는 두 OpenID Connect client scope를 추가하고 `Include in token scope`를 켠 뒤 `titan-demo-cli`의 default client scopes에 연결해야 합니다. 새 토큰의 scope를 확인하세요. 이 작업 때문에 기존 DB나 인증 서버 볼륨을 삭제하지 않습니다. 자세한 요청·응답은 [출금 API·화면 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/withdrawal-web-guide.md)에 정리했습니다.

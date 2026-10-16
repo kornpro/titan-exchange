@@ -1,0 +1,11 @@
+<!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{admin/layout :: head('출금 관리')}"></head><body>
+<header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container-fluid p-4"><h1>출금 관리</h1><p>모의 출금입니다. 승인해도 외부 전송은 실행되지 않습니다.</p>
+<form method="get" th:action="@{/admin/withdrawals}" class="d-flex flex-wrap gap-2 mb-3">
+<label>시작 시각(UTC) <input name="from" th:value="${from}" required class="form-control"></label>
+<label>종료 시각(UTC) <input name="to" th:value="${to}" required class="form-control"></label>
+<label>상태 <select name="status" class="form-select"><option value="">전체</option><option th:each="s : ${ {'REQUESTED','APPROVED','SENDING','UNKNOWN','BROADCAST','CONFIRMED','CANCELED','REJECTED','FAILED'} }" th:value="${s}" th:text="${s}" th:selected="${s == status}"></option></select></label><button type="submit" class="btn btn-primary align-self-end">조회</button></form>
+<p>최대 31일 범위에서 최신순 50건씩 조회합니다.</p><div class="table-responsive"><table class="table"><thead><tr><th>신청 시각</th><th>출금 ID</th><th>자산</th><th>수령량</th><th>수수료</th><th>상태</th></tr></thead><tbody>
+<tr th:each="w : ${page.items}"><td th:text="${w.createdAt}"></td><td><a th:href="@{/admin/withdrawals/{id}(id=${w.id})}" th:text="${w.id}"></a></td><td th:text="${w.asset}"></td><td th:text="${w.amount}"></td><td th:text="${w.fee}"></td><td th:text="${w.status}"></td></tr>
+<tr th:if="${page.items.isEmpty()}"><td colspan="6">조회 결과가 없습니다.</td></tr></tbody></table></div>
+<a class="btn btn-outline-primary" th:if="${page.hasNext}" th:href="@{/admin/withdrawals(from=${from},to=${to},status=${status},cursor=${page.nextCursor})}">다음 50건</a></main></body></html>

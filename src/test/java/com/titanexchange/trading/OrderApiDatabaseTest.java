@@ -391,4 +391,99 @@ class OrderApiDatabaseTest extends TradingDatabaseSupport {
     engine.stop();
     assertThat(send("GET", "/v1/balances", null, auth).statusCode()).isEqualTo(200);
   }
+
+  void withdrawalRules() {
+    sql.execute(
+        "INSERT INTO exchange.transfer_networks(code,enabled) VALUES ('SIM',true) ON CONFLICT(code)"
+            + " DO UPDATE SET enabled=true");
+    sql.execute(
+        "INSERT INTO exchange.asset_transfer_rules VALUES"
+            + " ('TQUOTE','SIM',1,3,3,1,1000,1,CURRENT_TIMESTAMP)");
+  }
+
+  HttpResponse<String> withdrawalResult(HttpResponse<String> response, String key, String auth)
+      throws Exception {
+    if (response.statusCode() != 202) return response;
+    for (int i = 0; i < 100; i++) {
+      var result = send("GET", "/v1/withdrawals/results/" + key, null, auth);
+      if (result.statusCode() != 404) return result;
+      Thread.sleep(20);
+    }
+    throw new AssertionError("출금 결과 미확정");
+  }
+
+  @Test
+  void withdrawalHttpScopesOwnershipResultIsolationAndCancel() throws Exception {
+    withdrawalRules();
+    String auth = token("buyer", "withdrawals:write withdrawals:read");
+    String body =
+        "{\"requestId\":\"withdraw\",\"asset\":\"TQUOTE\",\"address\":\"sim-recipient\",\"memo\":\"\",\"amount\":\"10\"}";
+    assertThat(send("POST", "/v1/withdrawals", body, null).statusCode()).isEqualTo(401);
+    assertThat(send("POST", "/v1/withdrawals", body, token("buyer", "orders:write")).statusCode())
+        .isEqualTo(403);
+    var result = withdrawalResult(send("POST", "/v1/withdrawals", body, auth), "withdraw", auth);
+    assertThat(result.statusCode()).isEqualTo(200);
+    String id = json.readTree(result.body()).path("withdrawalId").asString();
+    assertThat(send("GET", "/v1/withdrawals/" + id, null, auth).statusCode()).isEqualTo(200);
+    assertThat(
+            send("GET", "/v1/withdrawals/" + id, null, token("seller", "withdrawals:read"))
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(
+            send(
+                    "GET",
+                    "/v1/withdrawals/results/withdraw",
+                    null,
+                    token("seller", "withdrawals:read"))
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(
+            send("GET", "/v1/commands/by-request-id/withdraw", null, token("buyer", "orders:read"))
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(
+            send("GET", "/v1/withdrawals/" + id, null, token("buyer", "orders:read")).statusCode())
+        .isEqualTo(403);
+    assertThat(send("GET", "/v1/withdrawals", null, auth).statusCode()).isEqualTo(400);
+    var canceled =
+        withdrawalResult(
+            send(
+                "POST",
+                "/v1/withdrawals/" + id + "/cancel",
+                "{\"requestId\":\"cancel-withdraw\"}",
+                auth),
+            "cancel-withdraw",
+            auth);
+    assertThat(json.readTree(canceled.body()).path("status").asString()).isEqualTo("CANCELED");
+    balance(BUYER, "TQUOTE", "1000", "0");
+  }
+
+  @Test
+  void pendingWithdrawalCanBeRecoveredByItsRequestKey() throws Exception {
+    withdrawalRules();
+    String auth = token("buyer", "withdrawals:write withdrawals:read");
+    String body =
+        "{\"requestId\":\"pending-withdraw\",\"asset\":\"TQUOTE\",\"address\":\"sim-recipient\",\"memo\":\"\",\"amount\":\"10\"}";
+    HttpResponse<String> response;
+    try (var connection = dataSource.getConnection()) {
+      connection.setAutoCommit(false);
+      try (var statement = connection.createStatement()) {
+        statement
+            .executeQuery("SELECT id FROM exchange.engine_state WHERE id=1 FOR UPDATE")
+            .close();
+      }
+      response = send("POST", "/v1/withdrawals", body, auth);
+      assertThat(response.statusCode()).isEqualTo(202);
+      assertThat(send("GET", "/v1/withdrawals/results/pending-withdraw", null, auth).statusCode())
+          .isEqualTo(404);
+      connection.rollback();
+    }
+    var result = withdrawalResult(response, "pending-withdraw", auth);
+    assertThat(json.readTree(result.body()).path("code").asString())
+        .isEqualTo("WITHDRAWAL_REQUESTED");
+    var replay =
+        withdrawalResult(send("POST", "/v1/withdrawals", body, auth), "pending-withdraw", auth);
+    assertThat(replay.body()).isEqualTo(result.body());
+    balance(BUYER, "TQUOTE", "989", "11");
+  }
 }
