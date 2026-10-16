@@ -9,7 +9,10 @@ public sealed interface TradingRequest
         AdminCancelOrder,
         AdminMarketChange,
         ObserveDeposit,
-        CreditDeposit {
+        CreditDeposit,
+        RequestWithdrawal,
+        CancelWithdrawal,
+        AdminWithdrawalDecision {
   UUID actorId();
 
   String requestId();

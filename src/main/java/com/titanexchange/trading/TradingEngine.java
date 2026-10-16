@@ -146,6 +146,16 @@ public class TradingEngine implements SmartLifecycle {
                       pending.receivedAt(),
                       lease.token(),
                       sequence);
+            } else if (pending.request() instanceof RequestWithdrawal
+                || pending.request() instanceof CancelWithdrawal
+                || pending.request() instanceof AdminWithdrawalDecision) {
+              committed =
+                  service.withdrawalOnEngine(
+                      pending.request(),
+                      pending.trace(),
+                      pending.receivedAt(),
+                      lease.token(),
+                      sequence);
             } else if (pending.request() instanceof AdminMarketChange market) {
               committed =
                   service.changeMarketOnEngine(

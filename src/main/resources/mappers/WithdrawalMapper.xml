@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.trading.WithdrawalMapper">
+  <select id="rule" resultType="com.titanexchange.trading.WithdrawalMapper$Rule">
+    SELECT r.version,a.decimal_places AS decimalPlaces,r.minimum_withdrawal AS minimum,
+      r.maximum_withdrawal AS maximum,r.withdrawal_fee AS fee
+    FROM exchange.asset_transfer_rules r JOIN exchange.assets a ON a.code=r.asset_code
+    JOIN exchange.transfer_networks n ON n.code=r.network_code
+    WHERE r.asset_code=#{asset} AND r.network_code='SIM' AND a.enabled AND n.enabled
+    ORDER BY r.version DESC LIMIT 1
+  </select>
+  <select id="canDecide" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM exchange.admins a JOIN exchange.principals p ON p.id=a.principal_id
+      JOIN exchange.admin_role_members rm ON rm.admin_id=a.id
+      JOIN exchange.admin_role_permissions rp ON rp.role_id=rm.role_id
+      WHERE a.id=#{request.adminId} AND p.id=#{request.actorId} AND a.enabled AND p.enabled
+        AND p.kind='ADMIN' AND rp.permission_code=#{permission})
+  </select>
+  <sql id="row">SELECT id,account_id AS accountId,asset_code AS asset,status,amount,fee,reserved_amount AS reservedAmount FROM exchange.withdrawals</sql>
+  <select id="find" resultType="com.titanexchange.trading.WithdrawalMapper$Row">
+    <include refid="row"/> WHERE id=#{id} FOR UPDATE
+  </select>
+  <select id="findOwned" resultType="com.titanexchange.trading.WithdrawalMapper$Row">
+    <include refid="row"/> WHERE id=#{id} AND account_id=#{account} FOR UPDATE
+  </select>
+  <insert id="insert">
+    INSERT INTO exchange.withdrawals(id,account_id,asset_code,network_code,rule_version,address,memo,
+      amount,fee,reserved_amount,status,request_command_id,last_command_id,transfer_key,root_uuid,parent_uuid)
+    VALUES(#{id},#{account},#{request.asset},'SIM',#{rule.version},#{request.address},#{request.memo},
+      #{request.amount},#{rule.fee},#{reserved},'REQUESTED',#{command.id},#{command.id},gen_random_uuid(),#{command.rootUuid},#{command.executionUuid})
+  </insert>
+  <update id="change">
+    UPDATE exchange.withdrawals SET status=#{status},reserved_amount=#{reserved},last_command_id=#{command},updated_at=CURRENT_TIMESTAMP,
+      completed_at=CASE WHEN #{status} IN ('CANCELED','REJECTED') THEN CURRENT_TIMESTAMP ELSE NULL END
+    WHERE id=#{id} AND status='REQUESTED'
+  </update>
+  <insert id="event">
+    INSERT INTO exchange.transfer_events(id,withdrawal_id,command_id,from_status,to_status,reason_code,occurred_at)
+    VALUES(gen_random_uuid(),#{id},#{command.id},#{from,jdbcType=VARCHAR},#{to},#{command.type},#{command.recordedAt})
+  </insert>
+  <update id="finishCommand">
+    UPDATE exchange.commands SET result_code=#{code},status=CASE WHEN #{succeeded} THEN 'SUCCEEDED' ELSE 'REJECTED' END,
+      result_http_status=CASE WHEN #{succeeded} THEN 200 ELSE 422 END WHERE id=#{id}
+  </update>
+</mapper>

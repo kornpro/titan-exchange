@@ -29,6 +29,7 @@ public class OrderTransactionService {
   private final com.titanexchange.admin.AdminAuditService audit;
   private final TradingMapper mapper;
   private final DepositProcessor deposits;
+  private final WithdrawalProcessor withdrawals;
   private final com.titanexchange.admin.AdminMarketMapper marketAdmin;
   private final LedgerWriter ledger;
   private final TransactionTemplate transaction;
@@ -39,6 +40,7 @@ public class OrderTransactionService {
   public OrderTransactionService(
       TradingMapper mapper,
       DepositProcessor deposits,
+      WithdrawalProcessor withdrawals,
       com.titanexchange.admin.AdminMarketMapper marketAdmin,
       com.titanexchange.admin.AdminAuditService audit,
       LedgerWriter ledger,
@@ -46,6 +48,7 @@ public class OrderTransactionService {
       @Value("${titan.trading.fee-account-id:}") String feeAccountSetting) {
     this.mapper = mapper;
     this.deposits = deposits;
+    this.withdrawals = withdrawals;
     this.marketAdmin = marketAdmin;
     this.audit = audit;
     this.ledger = ledger;
@@ -137,6 +140,22 @@ public class OrderTransactionService {
         });
   }
 
+  CommittedOrder withdrawalOnEngine(
+      TradingRequest request,
+      TraceContext trace,
+      Instant receivedAt,
+      EngineToken token,
+      long expectedSequence) {
+    return transaction.execute(
+        status -> {
+          var state = mapper.lockEngine();
+          verifyOwnership(state, token);
+          if (state.sequence() != expectedSequence)
+            throw new IllegalStateException("ENGINE_SEQUENCE_MISMATCH");
+          return withdrawals.execute(request, trace, receivedAt, state.sequence());
+        });
+  }
+
   CommittedOrder cancelOnEngine(
       CancelOrder request,
       TraceContext trace,
@@ -168,6 +187,8 @@ public class OrderTransactionService {
   }
 
   void auditAdminFailure(TradingRequest request, TraceContext trace, String code, boolean unknown) {
+    if (request instanceof AdminWithdrawalDecision decision)
+      withdrawals.failed(decision, trace, code, unknown);
     if (request instanceof AdminCancelOrder admin) audit.failed(admin, trace, code, unknown);
     if (request instanceof AdminMarketChange market)
       audit.marketFailed(market, trace, code, unknown);
