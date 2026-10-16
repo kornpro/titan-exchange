@@ -158,10 +158,12 @@ DB 서버 자체의 중단·재시작은 `python3 dev/recovery/database_restart.
 
 운영 경보는 `OPERATIONAL_ALERTS_ENABLED=true`와 HTTPS `OPERATIONAL_ALERTS_URL`로 활성화합니다. 기본 비활성이며 별도 DB 경보 이력과 RestClient로 전달합니다. [경보 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/operational-alert-guide.md)를 먼저 확인하세요.
 
-V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리자 예약 대사를 주문+출금 합계로 확장합니다. 실제 입출금 API·모의 지갑은 아직 제공하지 않습니다. [저장 기반과 검증 범위](https://github.com/kornpro/titan-exchange-docs/blob/main/development/transfer-foundation-guide.md)를 참고하세요.
+V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리자 예약 대사를 주문+출금 합계로 확장합니다. 이 단계의 범위는 저장 기반이며 후속 구현은 아래 안내를 따릅니다. [저장 기반과 검증 범위](https://github.com/kornpro/titan-exchange-docs/blob/main/development/transfer-foundation-guide.md)를 참고하세요.
 
 모의 입금은 내부 `ObserveDeposit` → `CreditDeposit` 명령으로 처리합니다. SYSTEM 주체, SIM 주소·규칙과 `TRANSFER_CLEARING_ACCOUNT_ID`가 필요합니다. [입금 코드와 테스트 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/deposit-guide.md)를 참고하세요. 고객 입금 API·자동 수집기는 아직 없습니다.
 
-모의 출금은 `RequestWithdrawal`, `CancelWithdrawal`, `AdminWithdrawalDecision` 내부 명령으로 신청·예약·승인·거절·취소합니다. V13에 관리자 변경 권한을 추가했습니다. [출금 코드와 검증 범위](https://github.com/kornpro/titan-exchange-docs/blob/main/development/withdrawal-request-guide.md)를 참고하세요. 실제 외부 전송이나 고객 API·승인 화면은 아직 없습니다.
+모의 출금은 `RequestWithdrawal`, `CancelWithdrawal`, `AdminWithdrawalDecision` 내부 명령으로 신청·예약·승인·거절·취소합니다. V13에 관리자 변경 권한을 추가했습니다. [출금 코드와 검증 범위](https://github.com/kornpro/titan-exchange-docs/blob/main/development/withdrawal-request-guide.md)를 참고하세요. 후속으로 고객 API·승인 화면과 모의 지갑을 연결했으며 실제 외부 전송은 없습니다.
 
 출금 고객 API와 `/admin/withdrawals` 화면을 연결했습니다. [권한·페이징·개발 실행 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/withdrawal-web-guide.md)를 참고하세요. 기존 인증 서버에는 출금 전용 scope 추가가 필요하며 실제 외부 전송은 없습니다.
+
+모의 출금 전송·조회·확정 정산과 응답 유실 복구를 추가했습니다. 기본 비활성인 Java 모의 지갑이며 실제 코인은 전송하지 않습니다. [실행·복구 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/withdrawal-transfer-guide.md)를 참고하세요.

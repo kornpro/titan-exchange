@@ -48,6 +48,9 @@ logging:
       console: ecs
 
 titan:
+  withdrawal:
+    simulator-enabled: ${WITHDRAWAL_SIMULATOR_ENABLED:false}
+    system-actor-id: ${WITHDRAWAL_SYSTEM_ACTOR_ID:}
   transfers:
     clearing-account-id: ${TRANSFER_CLEARING_ACCOUNT_ID:}
   alerts:

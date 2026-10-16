@@ -148,7 +148,9 @@ public class TradingEngine implements SmartLifecycle {
                       sequence);
             } else if (pending.request() instanceof RequestWithdrawal
                 || pending.request() instanceof CancelWithdrawal
-                || pending.request() instanceof AdminWithdrawalDecision) {
+                || pending.request() instanceof AdminWithdrawalDecision
+                || pending.request() instanceof ClaimWithdrawal
+                || pending.request() instanceof ReportWithdrawal) {
               committed =
                   service.withdrawalOnEngine(
                       pending.request(),

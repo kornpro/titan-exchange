@@ -43,3 +43,7 @@ python3 dev/smoke.py
 ```
 
 새 개발 인증 서버에는 `withdrawals:read`, `withdrawals:write` scope가 포함됩니다. 이미 생성한 Keycloak realm은 재시작만으로 import 설정이 갱신되지 않습니다. 기존 realm에는 두 OpenID Connect client scope를 추가하고 `Include in token scope`를 켠 뒤 `titan-demo-cli`의 default client scopes에 연결해야 합니다. 새 토큰의 scope를 확인하세요. 이 작업 때문에 기존 DB나 인증 서버 볼륨을 삭제하지 않습니다. 자세한 요청·응답은 [출금 API·화면 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/withdrawal-web-guide.md)에 정리했습니다.
+
+### 모의 출금 자동 전송
+
+기존 앱을 정상 종료한 뒤 `WITHDRAWAL_SIMULATOR_ENABLED=true ./dev/start.sh`로 시작합니다. 시작 스크립트가 SIM 규칙·작업자 주체·청산 계정을 등록한 뒤 작업자를 켭니다. 기본값은 false입니다. 관리자 승인된 SIM 출금이 자동 처리됩니다. Java 모의 지갑의 별도 DB 커밋으로 접수를 보존하며 3초 뒤 조회에서 확정합니다. 실제 HTTP·블록체인 연결이 아닙니다. 실행 순서·상태·복구 방법은 문서 저장소의 `development/withdrawal-transfer-guide.md`를 참고합니다.

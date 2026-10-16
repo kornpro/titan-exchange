@@ -38,7 +38,7 @@ wait_app() {
   echo 'Application did not become ready.'; exit 1
 }
 # Flyway가 먼저 실행된 뒤, 엔진을 시작하기 전에 개발 데이터를 등록합니다.
-RECONCILIATION_ENABLED=false ADMIN_ENABLED=false CUSTOMER_API_ENABLED=false TRADING_ENGINE_ENABLED=false OUTBOX_ENABLED=false \
+WITHDRAWAL_SIMULATOR_ENABLED=false RECONCILIATION_ENABLED=false ADMIN_ENABLED=false CUSTOMER_API_ENABLED=false TRADING_ENGINE_ENABLED=false OUTBOX_ENABLED=false \
   "${java_demo[@]}" >>dev/runtime/app.log 2>&1 &
 app_pid=$!
 wait_app
@@ -48,6 +48,11 @@ month=$(date -u +%Y-%m-01)
 ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo <dev/seed.sql
 ./dev/services.sh exec -T -e PGOPTIONS='-c statement_timeout=10000 -c lock_timeout=3000' \
   postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 <dev/opening-ledger.sql
+if [ "${WITHDRAWAL_SIMULATOR_ENABLED:-false}" = true ]; then
+  ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo <dev/withdrawal-rules.sql
+  export WITHDRAWAL_SYSTEM_ACTOR_ID=00000000-0000-0000-0000-00000000005a
+  export TRANSFER_CLEARING_ACCOUNT_ID=00000000-0000-0000-0000-000000000050
+fi
 kill "$app_pid"
 wait "$app_pid" || true
 app_pid=''

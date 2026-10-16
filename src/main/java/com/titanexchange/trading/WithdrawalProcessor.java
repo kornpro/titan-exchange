@@ -16,10 +16,11 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 외부 전송 전 단계만 담당합니다. 모든 금액 변경은 기존 거래 트랜잭션에 참여합니다. */
+/** 출금 명령의 인증·중복 방지·결과 기록을 담당합니다. 금액 변경은 기존 거래 트랜잭션에 참여합니다. */
 @Component
 public class WithdrawalProcessor {
   private final TradingMapper trading;
+  private final WithdrawalTransferProcessor transfers;
   private final WithdrawalMapper withdrawals;
   private final LedgerWriter ledger;
   private final AdminAuditMapper audit;
@@ -28,11 +29,13 @@ public class WithdrawalProcessor {
 
   public WithdrawalProcessor(
       TradingMapper trading,
+      WithdrawalTransferProcessor transfers,
       WithdrawalMapper withdrawals,
       LedgerWriter ledger,
       AdminAuditMapper audit,
       PlatformTransactionManager manager) {
     this.trading = trading;
+    this.transfers = transfers;
     this.withdrawals = withdrawals;
     this.ledger = ledger;
     this.audit = audit;
@@ -49,7 +52,11 @@ public class WithdrawalProcessor {
     AdminWithdrawalDecision admin = null;
     String type;
     String payload;
-    if (request instanceof AdminWithdrawalDecision decision) {
+    if (request instanceof ClaimWithdrawal || request instanceof ReportWithdrawal) {
+      transfers.authorize(request.actorId());
+      type = request instanceof ClaimWithdrawal ? "CLAIM_WITHDRAWAL" : "RECORD_WITHDRAWAL_RESULT";
+      payload = json.writeValueAsString(request);
+    } else if (request instanceof AdminWithdrawalDecision decision) {
       admin = decision;
       if (!withdrawals.canDecide(decision, decision.action().permission()))
         throw new OrderRequestException("ADMIN_PERMISSION_DENIED");
@@ -94,7 +101,13 @@ public class WithdrawalProcessor {
     trading.insertCommand(command, "WITHDRAWAL_PROCESSING", true);
     Result result;
     WithdrawalMapper.Row before = null;
-    if (request instanceof RequestWithdrawal submission) {
+    if (request instanceof ClaimWithdrawal claim) {
+      var transfer = transfers.claim(claim, command);
+      result = new Result(transfer.id(), transfer.status(), transfer.code(), transfer.succeeded());
+    } else if (request instanceof ReportWithdrawal report) {
+      var transfer = transfers.report(report, command);
+      result = new Result(transfer.id(), transfer.status(), transfer.code(), transfer.succeeded());
+    } else if (request instanceof RequestWithdrawal submission) {
       result = reserve(submission, customer, command);
     } else if (request instanceof CancelWithdrawal cancel) {
       before = withdrawals.findOwned(cancel.withdrawalId(), customer.id());

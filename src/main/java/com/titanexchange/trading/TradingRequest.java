@@ -12,7 +12,9 @@ public sealed interface TradingRequest
         CreditDeposit,
         RequestWithdrawal,
         CancelWithdrawal,
-        AdminWithdrawalDecision {
+        AdminWithdrawalDecision,
+        ClaimWithdrawal,
+        ReportWithdrawal {
   UUID actorId();
 
   String requestId();

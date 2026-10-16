@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.withdrawal.WithdrawalTransferMapper">
+  <sql id="columns">id,account_id AS accountId,asset_code AS asset,address,memo,amount,fee,status,transfer_key AS transferKey,provider_transaction_id AS providerId,attempt_count AS attemptCount,lease_owner AS leaseOwner,root_uuid AS rootUuid,parent_uuid AS parentUuid</sql>
+  <sql id="ready">network_code='SIM' AND status IN ('APPROVED','SENDING','UNKNOWN','BROADCAST') AND next_check_at &lt;= clock_timestamp() AND (lease_until IS NULL OR lease_until &lt;= clock_timestamp())</sql>
+  <select id="next" resultType="com.titanexchange.withdrawal.WithdrawalTransferMapper$Row">
+    SELECT <include refid="columns"/> FROM exchange.withdrawals WHERE <include refid="ready"/>
+    AND (status&lt;&gt;'APPROVED' OR EXISTS(SELECT 1 FROM exchange.assets a JOIN exchange.transfer_networks n ON n.code='SIM' WHERE a.code=asset_code AND a.enabled AND n.enabled))
+    ORDER BY next_check_at,id LIMIT 1
+  </select>
+  <select id="find" resultType="com.titanexchange.withdrawal.WithdrawalTransferMapper$Row">SELECT <include refid="columns"/> FROM exchange.withdrawals WHERE id=#{id}</select>
+  <select id="lock" resultType="com.titanexchange.withdrawal.WithdrawalTransferMapper$Row">SELECT <include refid="columns"/> FROM exchange.withdrawals WHERE id=#{id} FOR UPDATE</select>
+  <select id="due" resultType="boolean">SELECT EXISTS(SELECT 1 FROM exchange.withdrawals WHERE id=#{id} AND <include refid="ready"/>)</select>
+  <select id="owned" resultType="boolean">SELECT EXISTS(SELECT 1 FROM exchange.withdrawals WHERE id=#{id} AND lease_owner=#{attempt} AND lease_until&gt;clock_timestamp())</select>
+  <select id="sendEnabled" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM exchange.withdrawals w JOIN exchange.assets a ON a.code=w.asset_code JOIN exchange.transfer_networks n ON n.code=w.network_code WHERE w.id=#{id} AND a.enabled AND n.enabled)
+  </select>
+  <update id="expire">UPDATE exchange.withdrawal_attempts SET outcome='UNKNOWN',error_code='LEASE_EXPIRED',completed_at=clock_timestamp() WHERE withdrawal_id=#{id} AND outcome='RUNNING'</update>
+  <update id="claim">
+    UPDATE exchange.withdrawals SET status=CASE WHEN status='APPROVED' THEN 'SENDING' WHEN status='SENDING' THEN 'UNKNOWN' ELSE status END,
+      attempt_count=attempt_count+1,lease_owner=#{attempt},lease_until=clock_timestamp()+interval '60 seconds',
+      updated_at=clock_timestamp(),last_command_id=#{command}
+    WHERE id=#{id} AND <include refid="ready"/>
+  </update>
+  <insert id="insertAttempt">
+    INSERT INTO exchange.withdrawal_attempts(id,withdrawal_id,attempt_number,operation,root_uuid,parent_uuid,outcome)
+    VALUES(#{attempt},#{row.id},#{row.attemptCount},#{operation},#{root},#{parent},'RUNNING')
+  </insert>
+  <select id="operation" resultType="string">SELECT operation FROM exchange.withdrawal_attempts WHERE id=#{attempt}</select>
+  <update id="finishAttempt">
+    UPDATE exchange.withdrawal_attempts SET outcome=#{result.outcome},provider_transaction_id=#{result.transactionId,jdbcType=VARCHAR},completed_at=clock_timestamp() WHERE id=#{attempt} AND outcome='RUNNING'
+  </update>
+  <update id="finish">
+    UPDATE exchange.withdrawals SET status=#{status},provider_transaction_id=#{provider,jdbcType=VARCHAR},
+      reserved_amount=CASE WHEN #{terminal} THEN 0 ELSE reserved_amount END,
+      completed_at=CASE WHEN #{terminal} THEN clock_timestamp() ELSE NULL END,
+      lease_owner=NULL,lease_until=NULL,next_check_at=clock_timestamp()+interval '3 seconds',updated_at=clock_timestamp(),last_command_id=#{command}
+    WHERE id=#{id} AND lease_owner=#{attempt} AND lease_until&gt;clock_timestamp()
+  </update>
+</mapper>
