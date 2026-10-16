@@ -19,7 +19,7 @@ public interface OrderCheckMapper {
 
   BigDecimal reservedBalance(@Param("accountId") String accountId, @Param("asset") String asset);
 
-  BigDecimal reservedOrders(@Param("accountId") String accountId, @Param("asset") String asset);
+  BigDecimal reservedFunds(@Param("accountId") String accountId, @Param("asset") String asset);
 
   record Order(
       String orderId,

@@ -42,10 +42,14 @@
     SELECT reserved FROM exchange.balances
     WHERE account_id=CAST(#{accountId} AS uuid) AND asset_code=#{asset}
   </select>
-  <select id="reservedOrders" resultType="java.math.BigDecimal">
-    SELECT COALESCE(SUM(reserved_amount),0) FROM exchange.orders
-    WHERE account_id=CAST(#{accountId} AS uuid) AND reserved_asset=#{asset}
-      AND status IN ('OPEN','PARTIALLY_FILLED')
+  <select id="reservedFunds" resultType="java.math.BigDecimal">
+    SELECT
+      (SELECT COALESCE(SUM(reserved_amount),0) FROM exchange.orders
+       WHERE account_id=CAST(#{accountId} AS uuid) AND reserved_asset=#{asset}
+         AND status IN ('OPEN','PARTIALLY_FILLED'))
+      + (SELECT COALESCE(SUM(reserved_amount),0) FROM exchange.withdrawals
+         WHERE account_id=CAST(#{accountId} AS uuid) AND asset_code=#{asset}
+           AND reserved_amount &gt; 0)
   </select>
   <select id="tradeTotals" resultMap="totals">
     <!-- 주문 ID와 생성 시각으로 범위를 줄입니다. Java로 전체 체결 목록을 가져오지 않습니다. -->

@@ -91,7 +91,12 @@
         FROM exchange.orders WHERE status IN ('OPEN','PARTIALLY_FILLED')
         GROUP BY account_id, reserved_asset
       ) o ON o.account_id=b.account_id AND o.reserved_asset=b.asset_code
-      WHERE b.reserved &lt;&gt; COALESCE(o.amount,0)
+      LEFT JOIN (
+        SELECT account_id, asset_code, SUM(reserved_amount) AS amount
+        FROM exchange.withdrawals WHERE reserved_amount &gt; 0
+        GROUP BY account_id, asset_code
+      ) w ON w.account_id=b.account_id AND w.asset_code=b.asset_code
+      WHERE b.reserved &lt;&gt; COALESCE(o.amount,0) + COALESCE(w.amount,0)
     )
   </select>
   <update id="advanceEngine">
@@ -172,7 +177,8 @@
     UPDATE exchange.balances SET available = available + #{available}, reserved = reserved + #{reserved},
       updated_at = #{command.recordedAt}
     WHERE account_id = #{accountId} AND asset_code = #{asset}
-      AND available + #{available} &gt;= 0 AND reserved + #{reserved} &gt;= 0
+      AND (account_kind IN ('TEST_FUNDING','EXTERNAL_CLEARING') OR available + #{available} &gt;= 0)
+      AND reserved + #{reserved} &gt;= 0
   </update>
   <insert id="insertLedgerTransaction">
     INSERT INTO exchange.ledger_transactions(recorded_at,id,command_id,operation_index,trade_id,order_id,type)

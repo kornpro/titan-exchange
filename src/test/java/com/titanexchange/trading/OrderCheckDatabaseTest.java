@@ -72,7 +72,7 @@ class OrderCheckDatabaseTest extends TradingDatabaseSupport {
         "UPDATE exchange.balances SET reserved=reserved+1 WHERE account_id=? AND"
             + " asset_code='TQUOTE'",
         BUYER);
-    assertThat(item(checks.check(buy.orderId()), "계정 예약 잔고 (같은 자산의 모든 주문)").passed()).isFalse();
+    assertThat(item(checks.check(buy.orderId()), "계정 예약 잔고 (같은 자산의 주문과 출금)").passed()).isFalse();
   }
 
   @Test
@@ -130,8 +130,8 @@ class OrderCheckDatabaseTest extends TradingDatabaseSupport {
             return mapper.reservedBalance(account, asset);
           }
 
-          public java.math.BigDecimal reservedOrders(String account, String asset) {
-            return mapper.reservedOrders(account, asset);
+          public java.math.BigDecimal reservedFunds(String account, String asset) {
+            return mapper.reservedFunds(account, asset);
           }
         };
     var concurrentCheck = new OrderCheckService(changingMapper, transactionManager, FEE.toString());

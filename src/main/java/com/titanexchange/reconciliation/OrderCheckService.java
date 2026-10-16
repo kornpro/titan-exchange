@@ -46,8 +46,8 @@ public class OrderCheckService {
         OrderCheck.Item.amount("주문 예약 금액", expectedReservation(order), order.reservedAmount()));
     items.add(
         OrderCheck.Item.amount(
-            "계정 예약 잔고 (같은 자산의 모든 주문)",
-            mapper.reservedOrders(order.accountId(), order.reservedAsset()),
+            "계정 예약 잔고 (같은 자산의 주문과 출금)",
+            mapper.reservedFunds(order.accountId(), order.reservedAsset()),
             mapper.reservedBalance(order.accountId(), order.reservedAsset())));
     items.add(
         OrderCheck.Item.amount(
