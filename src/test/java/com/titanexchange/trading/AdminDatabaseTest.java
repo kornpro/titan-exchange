@@ -1620,4 +1620,137 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
       engine.stop();
     }
   }
+
+  @Autowired com.titanexchange.admin.AdminWithdrawalHistory withdrawalHistory;
+
+  UUID historyWithdrawal(String key) throws Exception {
+    return engine
+        .submit(
+            new RequestWithdrawal(
+                BUYER_ACTOR, key, "TQUOTE", "sim-recipient", "", new java.math.BigDecimal("10")))
+        .await(java.time.Duration.ofSeconds(5))
+        .withdrawalId();
+  }
+
+  void historyRules() {
+    sql.execute(
+        "INSERT INTO exchange.transfer_networks(code,enabled) VALUES ('SIM',true) ON CONFLICT(code)"
+            + " DO UPDATE SET enabled=true");
+    sql.execute(
+        "INSERT INTO exchange.asset_transfer_rules VALUES"
+            + " ('TQUOTE','SIM',1,3,3,1,1000,1,CURRENT_TIMESTAMP)");
+  }
+
+  @Test
+  void withdrawalAttemptHistoryPagesByNumberAndStaysWithinWithdrawal() throws Exception {
+    historyRules();
+    engine.start();
+    try {
+      UUID id = historyWithdrawal("history"), other = historyWithdrawal("other-history");
+      sql.update(
+          "INSERT INTO"
+              + " exchange.withdrawal_attempts(id,withdrawal_id,attempt_number,operation,root_uuid,parent_uuid,started_at,completed_at,outcome)"
+              + " SELECT"
+              + " gen_random_uuid(),id,n,'LOOKUP',root_uuid,parent_uuid,'2026-01-01T00:00:00Z'::timestamptz,'2026-01-01T00:00:00Z'::timestamptz,'NOT_FOUND'"
+              + " FROM exchange.withdrawals CROSS JOIN generate_series(1,53) n WHERE id=?",
+          id);
+      sql.update(
+          "INSERT INTO"
+              + " exchange.withdrawal_attempts(id,withdrawal_id,attempt_number,operation,root_uuid,parent_uuid,outcome,error_code,completed_at)"
+              + " SELECT"
+              + " gen_random_uuid(),id,1,'SEND',root_uuid,parent_uuid,'UNKNOWN','OTHER_WITHDRAWAL_ONLY',clock_timestamp()"
+              + " FROM exchange.withdrawals WHERE id=?",
+          other);
+      var first = withdrawalHistory.page(id, null);
+      assertThat(first.items()).hasSize(50);
+      assertThat(first.items())
+          .extracting(a -> a.number())
+          .containsExactlyElementsOf(
+              java.util.stream.IntStream.iterate(53, n -> n - 1).limit(50).boxed().toList());
+      assertThat(first.nextBefore()).isEqualTo(4);
+      var second = withdrawalHistory.page(id, first.nextBefore());
+      assertThat(second.items()).extracting(a -> a.number()).containsExactly(3, 2, 1);
+      assertThat(second.nextBefore()).isNull();
+      web.perform(get("/admin/withdrawals/" + id).with(login()))
+          .andExpect(status().isOk())
+          .andExpect(content().string(org.hamcrest.Matchers.containsString("before=4")))
+          .andExpect(
+              content()
+                  .string(
+                      org.hamcrest.Matchers.not(
+                          org.hamcrest.Matchers.containsString("OTHER_WITHDRAWAL_ONLY"))));
+      web.perform(get("/admin/withdrawals/" + id).with(login()).param("before", "4"))
+          .andExpect(status().isOk())
+          .andExpect(content().string(org.hamcrest.Matchers.containsString("최신 시도로 돌아가기")))
+          .andExpect(
+              content()
+                  .string(
+                      org.hamcrest.Matchers.not(
+                          org.hamcrest.Matchers.containsString("이전 시도 50건"))));
+      for (String bad : java.util.List.of("0", "-1", "bad", "2147483648"))
+        web.perform(get("/admin/withdrawals/" + id).with(login()).param("before", bad))
+            .andExpect(status().isBadRequest());
+      web.perform(get("/admin/withdrawals/" + id).with(login()).param("before", "1"))
+          .andExpect(status().isOk())
+          .andExpect(content().string(org.hamcrest.Matchers.containsString("전송·조회 시도 이력이 없습니다.")));
+      web.perform(get("/admin/withdrawals/" + UUID.randomUUID()).with(login()))
+          .andExpect(status().isNotFound());
+      assertThat(count("commands")).isEqualTo(2);
+      balance(BUYER, "TQUOTE", "978", "22");
+    } finally {
+      engine.stop();
+    }
+  }
+
+  @Test
+  void withdrawalUnknownHistoryShowsExpiredLeaseEscapesFieldsAndRequiresReadPermission()
+      throws Exception {
+    historyRules();
+    engine.start();
+    try {
+      UUID id = historyWithdrawal("unknown-history"), attempt = UUID.randomUUID();
+      sql.update(
+          "UPDATE exchange.withdrawals SET"
+              + " status='UNKNOWN',attempt_count=1,lease_owner=?,lease_until=clock_timestamp()-interval"
+              + " '1 second',provider_transaction_id='<script>wallet()</script>' WHERE id=?",
+          attempt,
+          id);
+      sql.update(
+          "INSERT INTO"
+              + " exchange.withdrawal_attempts(id,withdrawal_id,attempt_number,operation,root_uuid,parent_uuid,outcome,error_code,http_status)"
+              + " SELECT"
+              + " ?,id,1,'SEND',root_uuid,parent_uuid,'RUNNING','<script>error()</script>',503 FROM"
+              + " exchange.withdrawals WHERE id=?",
+          attempt,
+          id);
+      String root =
+          sql.queryForObject(
+              "SELECT root_uuid::text FROM exchange.withdrawals WHERE id=?", String.class, id);
+      String page =
+          web.perform(get("/admin/withdrawals/" + id).with(login()))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      assertThat(page)
+          .contains(
+              "전송 결과를 아직 확인하지 못했습니다",
+              "작업 소유권이 만료되었습니다",
+              root,
+              attempt.toString(),
+              "&lt;script&gt;wallet()",
+              "&lt;script&gt;error()",
+              "503");
+      assertThat(page)
+          .doesNotContain(
+              "<script>wallet()", "<script>error()", "id=\"approveReason\"", "id=\"rejectReason\"");
+      web.perform(get("/admin/withdrawals/" + id)).andExpect(status().is3xxRedirection());
+      sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+      web.perform(get("/admin/withdrawals/" + id).with(login())).andExpect(status().isForbidden());
+      assertThat(count("commands")).isEqualTo(1);
+      balance(BUYER, "TQUOTE", "989", "11");
+    } finally {
+      engine.stop();
+    }
+  }
 }

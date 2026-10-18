@@ -23,6 +23,8 @@ public class AdminWithdrawalController {
   private final WithdrawalQueryMapper mapper;
   private final WithdrawalQueryService query;
   private final Duration wait;
+  private final AdminWithdrawalHistoryMapper historyMapper;
+  private final AdminWithdrawalHistory history;
   private final JsonMapper json = JsonMapper.builder().build();
 
   public AdminWithdrawalController(
@@ -30,11 +32,15 @@ public class AdminWithdrawalController {
       AdminAuditMapper identities,
       WithdrawalQueryMapper mapper,
       WithdrawalQueryService query,
+      AdminWithdrawalHistoryMapper historyMapper,
+      AdminWithdrawalHistory history,
       @Value("${titan.trading.response-wait-millis:2000}") long millis) {
     this.engine = engine;
     this.identities = identities;
     this.mapper = mapper;
     this.query = query;
+    this.historyMapper = historyMapper;
+    this.history = history;
     wait = Duration.ofMillis(millis);
   }
 
@@ -68,6 +74,7 @@ public class AdminWithdrawalController {
   @GetMapping("/{id}")
   String detail(
       @PathVariable UUID id,
+      @RequestParam(required = false) Integer before,
       HttpServletRequest request,
       HttpServletResponse response,
       Model model) {
@@ -78,6 +85,9 @@ public class AdminWithdrawalController {
       return "admin/error";
     }
     model.addAttribute("withdrawal", row);
+    model.addAttribute("transfer", historyMapper.transfer(id));
+    model.addAttribute("attempts", history.page(id, before));
+    model.addAttribute("before", before);
     model.addAttribute("requestId", UUID.randomUUID().toString());
     return "admin/withdrawal";
   }

@@ -1,10 +1,65 @@
 <!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{admin/layout :: head('출금 상세')}"></head><body>
-<header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav><main class="container p-4"><h1>출금 상세</h1>
-<p>승인은 예약금을 유지합니다. 거절은 예약금을 반환합니다. 외부 전송은 아직 연결되지 않았습니다.</p>
+<header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav><main class="container-fluid p-4"><h1>출금 상세</h1>
+<p>승인은 예약금을 유지합니다. 거절은 예약금을 반환합니다. 모의 작업자를 켜면 승인 후 자동 처리합니다. 실제 코인을 전송하지 않습니다.</p>
 <dl><dt>출금 ID</dt><dd th:text="${withdrawal.id}"></dd><dt>계정</dt><dd th:text="${withdrawal.accountId}"></dd><dt>상태</dt><dd th:text="${withdrawal.status}"></dd><dt>자산 / 네트워크</dt><dd th:text="${withdrawal.asset + ' / ' + withdrawal.network}"></dd><dt>수령 주소</dt><dd class="text-break" th:text="${withdrawal.address}"></dd><dt>메모</dt><dd class="text-break" th:text="${withdrawal.memo}"></dd><dt>수령량 / 수수료 / 예약금</dt><dd th:text="${withdrawal.amount + ' / ' + withdrawal.fee + ' / ' + withdrawal.reservedAmount}"></dd></dl>
 <div th:if="${withdrawal.status == 'REQUESTED'}">
 <form th:if="${adminAccess.can('WITHDRAWAL_APPROVE')}" th:action="@{/admin/withdrawals/{id}/approve(id=${withdrawal.id})}" method="post" class="mb-4">
 <input type="hidden" name="requestId" th:value="${requestId + '-approve'}"><label class="form-label" for="approveReason">승인 사유</label><textarea id="approveReason" class="form-control mb-2" name="reason" required maxlength="1000"></textarea><button type="submit" class="btn btn-primary">예약 유지하고 승인</button></form>
 <form th:if="${adminAccess.can('WITHDRAWAL_REJECT')}" th:action="@{/admin/withdrawals/{id}/reject(id=${withdrawal.id})}" method="post">
 <input type="hidden" name="requestId" th:value="${requestId + '-reject'}"><label class="form-label" for="rejectReason">거절 사유</label><textarea id="rejectReason" class="form-control mb-2" name="reason" required maxlength="1000"></textarea><button type="submit" class="btn btn-danger">거절하고 예약 반환</button></form></div>
+
+<section class="mt-4" aria-labelledby="transfer-heading">
+  <h2 id="transfer-heading">전송 상태와 추적 정보</h2>
+  <p th:if="${withdrawal.status == 'UNKNOWN'}" class="alert alert-warning" role="status">
+    전송 결과를 아직 확인하지 못했습니다. 예약금을 유지하며 같은 전송 키로 조회합니다. 실패로 단정하거나 새 출금을 만들지 마세요.
+  </p>
+  <p th:if="${transfer.leaseExpired}" class="alert alert-warning" role="status">
+    작업 소유권이 만료되었습니다. 이전 시도의 전송 결과는 미확정이며, 작업자가 조회로 복구해야 합니다. 만료는 환불 사유가 아닙니다.
+  </p>
+  <p th:if="${withdrawal.status == 'BROADCAST'}">지갑 접수는 확인했으며 확정 결과를 기다립니다. 예약금은 유지됩니다.</p>
+  <p th:if="${withdrawal.status == 'CONFIRMED'}">확정 결과와 내부 원장 정산이 반영되었습니다.</p>
+  <dl>
+    <dt>전체 흐름 UUID (root_uuid)</dt><dd class="text-break" th:text="${transfer.rootUuid}"></dd>
+    <dt>고정 전송 키</dt><dd th:text="${transfer.transferKey}"></dd>
+    <dt>지갑 거래 ID</dt><dd class="text-break" th:text="${transfer.providerId ?: '아직 없음'}"></dd>
+    <dt>누적 시도 번호</dt><dd th:text="${transfer.attemptCount}"></dd>
+    <dt>현재 소유 시도 ID</dt><dd th:text="${transfer.leaseOwner ?: '없음'}"></dd>
+    <dt>소유권 만료 시각 (UTC)</dt><dd th:text="${transfer.leaseUntil ?: '없음'}"></dd>
+    <dt>다음 조회·재시도 가능 시각 (UTC, 실행 보장 시각 아님)</dt>
+    <dd th:text="${transfer.completedAt == null ? transfer.nextCheckAt : '종결됨'}"></dd>
+    <dt>마지막 변경 시각 (UTC)</dt><dd th:text="${transfer.updatedAt}"></dd>
+    <dt>종결 시각 (UTC)</dt><dd th:text="${transfer.completedAt ?: '아직 없음'}"></dd>
+  </dl>
+  <p>고정 전송 키는 재접수해도 바뀌지 않습니다. 시도 ID는 SEND 또는 LOOKUP마다 새로 생성됩니다.</p>
+  <p>Kibana에서 위 root_uuid 값으로 전체 흐름을 찾고, 실행 uuid별 sequence 순서로 확인하세요.
+    아래 부모 UUID는 시도를 확보한 명령의 실행 UUID입니다. 시도 ID 자체가 로그 실행 UUID는 아닙니다.</p>
+</section>
+<section class="mt-4" aria-labelledby="attempt-heading">
+  <h2 id="attempt-heading">전송·조회 시도 이력</h2>
+  <p>최신 시도 번호부터 50건씩 표시합니다. RUNNING은 결과 기록 전 상태이며, 오래 남아 있어도 전송 실패로 단정하지 않습니다.
+    UNKNOWN은 결과 불명확, NOT_FOUND는 조회에서 접수 기록을 찾지 못했다는 뜻입니다.</p>
+  <p>모의 지갑은 HTTP를 사용하지 않으므로 HTTP 상태가 없을 수 있습니다. 오류 코드가 없다는 것만으로 성공을 뜻하지 않습니다.</p>
+  <div class="table-responsive">
+    <table class="table table-bordered align-middle">
+      <thead><tr><th>번호 / 동작</th><th>결과</th><th>시작 / 완료 (UTC)</th><th>HTTP / 오류 코드</th><th>지갑 거래 ID</th><th>추적 UUID</th></tr></thead>
+      <tbody>
+        <tr th:each="attempt : ${attempts.items}">
+          <td><span th:text="${attempt.number}"></span> / <span th:text="${attempt.operation}"></span></td>
+          <td th:text="${attempt.outcome}"></td>
+          <td><span th:text="${attempt.startedAt}"></span><br><span th:text="${attempt.completedAt ?: '아직 결과 기록 없음'}"></span></td>
+          <td><span th:text="${attempt.httpStatus ?: '없음'}"></span><br><span th:text="${attempt.errorCode ?: '없음'}"></span></td>
+          <td class="text-break" th:text="${attempt.providerId ?: '아직 없음'}"></td>
+          <td class="text-break"><strong>시도 ID</strong> <span th:text="${attempt.id}"></span><br>
+            <strong>root_uuid</strong> <span th:text="${attempt.rootUuid}"></span><br>
+            <strong>부모 UUID</strong> <span th:text="${attempt.parentUuid}"></span></td>
+        </tr>
+        <tr th:if="${attempts.items.isEmpty()}"><td colspan="6">전송·조회 시도 이력이 없습니다.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <a th:if="${attempts.nextBefore != null}" class="btn btn-outline-primary"
+     th:href="@{/admin/withdrawals/{id}(id=${withdrawal.id},before=${attempts.nextBefore})}">이전 시도 50건</a>
+  <a th:if="${before != null}" class="btn btn-outline-secondary"
+     th:href="@{/admin/withdrawals/{id}(id=${withdrawal.id})}">최신 시도로 돌아가기</a>
+</section>
 <a class="d-block mt-4" th:href="@{/admin/withdrawals/{id}(id=${withdrawal.id})}">최신 상태 새로고침</a></main></body></html>

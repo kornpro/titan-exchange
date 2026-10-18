@@ -1,6 +1,6 @@
 <!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{admin/layout :: head('출금 관리')}"></head><body>
 <header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
-<main class="container-fluid p-4"><h1>출금 관리</h1><p>모의 출금입니다. 승인해도 외부 전송은 실행되지 않습니다.</p>
+<main class="container-fluid p-4"><h1>출금 관리</h1><p>모의 출금입니다. 모의 작업자를 켜면 승인 후 자동 처리합니다. 실제 코인을 전송하지 않습니다.</p>
 <form method="get" th:action="@{/admin/withdrawals}" class="d-flex flex-wrap gap-2 mb-3">
 <label>시작 시각(UTC) <input name="from" th:value="${from}" required class="form-control"></label>
 <label>종료 시각(UTC) <input name="to" th:value="${to}" required class="form-control"></label>
