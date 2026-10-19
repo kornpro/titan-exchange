@@ -61,6 +61,7 @@ titan:
     url: ${OPERATIONAL_ALERTS_URL:}
     bearer-token: ${OPERATIONAL_ALERTS_BEARER_TOKEN:}
   reconciliation:
+    transfer-enabled: ${TRANSFER_RECONCILIATION_ENABLED:false}
     enabled: ${RECONCILIATION_ENABLED:false}
     interval-seconds: ${RECONCILIATION_INTERVAL_SECONDS:3600}
     items-per-tick: ${RECONCILIATION_ITEMS_PER_TICK:50}

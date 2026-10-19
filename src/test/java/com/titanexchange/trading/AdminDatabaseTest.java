@@ -603,6 +603,98 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
         .andExpect(status().isForbidden());
   }
 
+  @Autowired com.titanexchange.reconciliation.TransferBatchService transferBatches;
+  @Autowired com.titanexchange.reconciliation.TransferBatchMapper transferBatchMapper;
+
+  @Test
+  void transferBatchRequestChecksCsrfPermissionDuplicatesAndSavedReport() throws Exception {
+    String path = "/admin/reconciliation/transfer-batches";
+    String from = "2026-01-01T00:00:00Z", to = "2026-01-02T00:00:00Z";
+    String request = UUID.randomUUID().toString();
+    web.perform(get(path).with(login())).andExpect(status().isOk());
+    web.perform(
+            post(path)
+                .with(login())
+                .param("requestId", request)
+                .param("kind", "DEPOSIT")
+                .param("from", from)
+                .param("to", to))
+        .andExpect(status().isForbidden());
+    web.perform(
+            post(path)
+                .with(login())
+                .with(csrf())
+                .param("requestId", request)
+                .param("kind", "DEPOSIT")
+                .param("from", from)
+                .param("to", to))
+        .andExpect(status().isForbidden());
+    grantBalanceRun();
+    var response =
+        web.perform(
+                post(path)
+                    .with(login())
+                    .with(csrf())
+                    .param("requestId", request)
+                    .param("kind", "DEPOSIT")
+                    .param("from", from)
+                    .param("to", to))
+            .andExpect(status().is3xxRedirection())
+            .andReturn();
+    String location = response.getResponse().getRedirectedUrl();
+    web.perform(
+            post(path)
+                .with(login())
+                .with(csrf())
+                .param("requestId", request)
+                .param("kind", "DEPOSIT")
+                .param("from", from)
+                .param("to", to))
+        .andExpect(redirectedUrl(location));
+    web.perform(
+            post(path)
+                .with(login())
+                .with(csrf())
+                .param("requestId", request)
+                .param("kind", "WITHDRAWAL")
+                .param("from", from)
+                .param("to", to))
+        .andExpect(status().isConflict());
+    web.perform(get(location).with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("대기 중")));
+    sql.execute(
+        "INSERT INTO exchange.transfer_networks(code,enabled) VALUES ('SIM',true) ON CONFLICT DO"
+            + " NOTHING");
+    sql.update(
+        "INSERT INTO"
+            + " exchange.deposits(id,network_code,asset_code,transaction_hash,event_index,address,memo,amount,confirmations,status,reason_code,root_uuid,parent_uuid,created_at)"
+            + " VALUES(?,'SIM','TQUOTE','batch-test',0,'unknown','',20,3,'HELD','UNKNOWN_ADDRESS',?,?,?)",
+        uuid(800),
+        uuid(801),
+        uuid(802),
+        java.sql.Timestamp.from(java.time.Instant.parse(from)));
+    transferBatches.tick();
+    transferBatches.tick();
+    web.perform(get(location).with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("검사 항목 일치")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("보류·재검토 사유를 조사")));
+    web.perform(get(location + "&issuesOnly=true").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("이 페이지에 저장된 결과가 없습니다")));
+    web.perform(get(location + "&afterId=" + uuid(999)).with(login()))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            get("/admin/reconciliation/transfer-batch")
+                .param("id", uuid(999).toString())
+                .with(login()))
+        .andExpect(status().isNotFound());
+    web.perform(get(path).with(jwt())).andExpect(status().isForbidden());
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get(location).with(login())).andExpect(status().isForbidden());
+  }
+
   @Test
   void transferReconciliationRequiresPermissionAndRendersReadOnlyReport() throws Exception {
     String path = "/admin/reconciliation/transfer";

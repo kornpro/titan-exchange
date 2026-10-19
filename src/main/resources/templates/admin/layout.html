@@ -37,6 +37,7 @@
       </a>
       <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation}">주문 대사</a>
       <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/transfer}">입출금 대사</a>
+      <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/transfer-batches}">입출금 일괄 점검</a>
       <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/balance}">잔고 대사</a>
       <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/batches}">정기 점검</a>
       <a th:if="${adminAccess.can('AUDIT_READ')}" th:href="@{/admin/audit}">감사 로그</a>

@@ -1,0 +1,24 @@
+<!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{admin/layout :: head('입출금 일괄 점검')}"></head><body>
+<header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4"><h1>입출금 일괄 점검</h1>
+<p th:text="${enabled ? '이 서버의 점검 작업자가 켜져 있습니다.' : '이 서버의 점검 작업자는 꺼져 있습니다. 다른 서버에도 작업자가 없으면 요청은 대기 상태로 남습니다.'}"></p>
+<p>입출금 생성 시각으로 대상을 선택하고, 각 항목을 처리할 때의 상태와 원장을 비교합니다. 과거 시점의 잔고 복원이 아닙니다.</p>
+<section th:if="${adminAccess.can('RECONCILIATION_RUN')}" class="card p-3 mb-4"><h2 class="h5">새 점검 요청</h2>
+<form method="post" th:action="@{/admin/reconciliation/transfer-batches}">
+<input type="hidden" name="requestId" th:value="${requestId}">
+<label>구분<select name="kind" class="form-select"><option value="DEPOSIT">입금</option><option value="WITHDRAWAL">출금</option></select></label>
+<label>생성 시각 시작 (UTC, 포함)<input class="form-control" name="from" th:value="${search.from}" required></label>
+<label>생성 시각 종료 (UTC, 미포함)<input class="form-control" name="to" th:value="${search.to}" required></label>
+<p>최대 31일, 종료는 현재 이하. 시각 소수는 6자리까지. 금액을 자동 수정하지 않습니다.</p>
+<button class="btn btn-primary" type="submit">점검 요청 저장</button></form></section>
+<h2 class="h5">요청 이력</h2>
+<form method="get" th:action="@{/admin/reconciliation/transfer-batches}" class="mb-3">
+<label>요청 시각 시작<input class="form-control" name="from" th:value="${search.from}" required></label>
+<label>요청 시각 종료<input class="form-control" name="to" th:value="${search.to}" required></label>
+<button class="btn btn-outline-primary">조회</button></form>
+<p th:if="${rows.isEmpty()}">이 기간에 저장한 요청이 없습니다.</p>
+<table class="table"><thead><tr><th>요청 시각</th><th>구분</th><th>진행 상태</th><th>처리 / 불일치 / 실패</th><th>결과</th></tr></thead><tbody>
+<tr th:each="row : ${rows}"><td th:text="${row.createdAt}"></td><td th:text="${row.kind == 'DEPOSIT' ? '입금' : '출금'}"></td><td th:text="${row.statusText()}"></td><td th:text="${row.checkedCount + ' / ' + row.mismatchCount + ' / ' + row.errorCount}"></td><td><a th:href="@{/admin/reconciliation/transfer-batch(id=${row.id})}">상세</a></td></tr>
+</tbody></table>
+<a th:if="${next}" th:href="@{/admin/reconciliation/transfer-batches(from=${search.from},to=${search.to},afterTime=${next.createdAt},afterId=${next.id})}">다음 50건</a>
+</main></body></html>

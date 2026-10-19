@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.reconciliation.TransferBatchMapper">
+<resultMap id="batch" type="com.titanexchange.reconciliation.TransferBatch"><constructor>
+    <arg column="id" javaType="string"/>
+    <arg column="admin_id" javaType="string"/>
+    <arg column="request_id" javaType="string"/>
+    <arg column="kind" javaType="string"/>
+    <arg column="from_time" javaType="java.time.Instant"/>
+    <arg column="to_time" javaType="java.time.Instant"/>
+    <arg column="status" javaType="string"/>
+    <arg column="created_at" javaType="java.time.Instant"/>
+    <arg column="completed_at" javaType="java.time.Instant"/>
+    <arg column="after_time" javaType="java.time.Instant"/>
+    <arg column="after_id" javaType="string"/>
+    <arg column="checked_count" javaType="_long"/>
+    <arg column="mismatch_count" javaType="_long"/>
+    <arg column="error_count" javaType="_long"/>
+    <arg column="root_uuid" javaType="string"/>
+</constructor></resultMap>
+<resultMap id="result" type="com.titanexchange.reconciliation.TransferBatchResult"><constructor>
+    <arg column="batch_id" javaType="string"/>
+    <arg column="transfer_id" javaType="string"/>
+    <arg column="target_created_at" javaType="java.time.Instant"/>
+    <arg column="outcome" javaType="string"/>
+    <arg column="checked_at" javaType="java.time.Instant"/>
+    <arg column="report" javaType="string"/>
+    <arg column="error_code" javaType="string"/>
+    <arg column="uuid" javaType="string"/>
+</constructor></resultMap>
+<resultMap id="target" type="com.titanexchange.reconciliation.TransferBatchMapper$Target"><constructor>
+    <arg column="id" javaType="string"/>
+    <arg column="created_at" javaType="java.time.Instant"/>
+</constructor></resultMap>
+
+  <sql id="columns">id::text,admin_id::text,request_id::text,kind,from_time,to_time,status,created_at,
+    completed_at,after_time,after_id::text,checked_count,mismatch_count,error_count,root_uuid::text</sql>
+  <select id="acquire" resultType="boolean">SELECT pg_try_advisory_xact_lock(71002,8)</select>
+  <select id="pending" resultMap="batch">
+    SELECT <include refid="columns"/> FROM exchange.transfer_check_batches b
+    WHERE status IN ('QUEUED','RUNNING') ORDER BY b.created_at,b.id LIMIT 1
+  </select>
+  <select id="find" resultMap="batch">
+    SELECT <include refid="columns"/> FROM exchange.transfer_check_batches WHERE id=#{id}
+  </select>
+  <select id="request" resultMap="batch">
+    SELECT <include refid="columns"/> FROM exchange.transfer_check_batches WHERE admin_id=#{adminId} AND request_id=#{requestId}
+  </select>
+  <insert id="insert">
+    INSERT INTO exchange.transfer_check_batches(id,admin_id,request_id,kind,from_time,to_time,root_uuid)
+    VALUES(#{id},#{adminId},#{requestId},#{kind},#{from},#{to},#{root}) ON CONFLICT(admin_id,request_id) DO NOTHING
+  </insert>
+  <select id="next" resultMap="target">
+    SELECT t.id::text,t.created_at FROM
+    <choose><when test="kind == 'DEPOSIT'">exchange.deposits</when><otherwise>exchange.withdrawals</otherwise></choose> t
+    WHERE created_at &gt;= #{fromTime} AND created_at &lt; #{toTime}
+    <if test="afterTime != null">AND (created_at,id) &gt; (#{afterTime},CAST(#{afterId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler} AS uuid))</if>
+    ORDER BY t.created_at,t.id LIMIT 1
+  </select>
+  <insert id="save">
+    INSERT INTO exchange.transfer_check_results(batch_id,transfer_id,target_created_at,outcome,checked_at,report,error_code,uuid)
+    VALUES(CAST(#{batchId} AS uuid),CAST(#{transferId} AS uuid),#{targetCreatedAt},#{outcome},#{checkedAt},
+      CAST(#{report,jdbcType=VARCHAR} AS jsonb),#{errorCode},CAST(#{uuid} AS uuid))
+  </insert>
+  <update id="advance">
+    UPDATE exchange.transfer_check_batches SET status='RUNNING',after_time=#{target.createdAt},after_id=CAST(#{target.id} AS uuid),
+      checked_count=checked_count+1,mismatch_count=mismatch_count+#{mismatch},error_count=error_count+#{error}
+    WHERE id=CAST(#{id} AS uuid)
+  </update>
+  <update id="complete">
+    UPDATE exchange.transfer_check_batches SET status=CASE WHEN error_count&gt;0 THEN 'WITH_ERRORS' ELSE 'COMPLETED' END,
+      completed_at=clock_timestamp() WHERE id=CAST(#{id} AS uuid)
+  </update>
+  <select id="history" resultMap="batch">
+    SELECT <include refid="columns"/> FROM exchange.transfer_check_batches b
+    WHERE created_at &gt;= #{from} AND created_at &lt; #{to}
+    <if test="afterTime != null">AND (created_at,id) &gt; (#{afterTime},#{afterId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})</if>
+    ORDER BY b.created_at,b.id LIMIT 51
+  </select>
+  <select id="results" resultMap="result">
+    SELECT batch_id::text,transfer_id::text,target_created_at,outcome,checked_at,report::text,error_code,uuid::text
+    FROM exchange.transfer_check_results r WHERE batch_id=#{batchId}
+    <if test="issuesOnly">AND outcome &lt;&gt; 'MATCH'</if>
+    <if test="afterTime != null">AND (target_created_at,transfer_id) &gt; (#{afterTime},#{afterId,jdbcType=OTHER,typeHandler=org.apache.ibatis.type.ObjectTypeHandler})</if>
+    ORDER BY r.target_created_at,r.transfer_id LIMIT 51
+  </select>
+</mapper>

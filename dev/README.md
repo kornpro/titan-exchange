@@ -51,3 +51,5 @@ python3 dev/smoke.py
 ### 모의 입금 수집
 
 기존 앱 종료 후 `DEPOSIT_SIMULATOR_ENABLED=true ./dev/start.sh`로 시작합니다. 모의 규칙·SYSTEM·청산 계정과 구매자 TQUOTE/SIM 주소 `sim-demo-buyer`를 준비하며 자동 입금은 만들지 않습니다. 기본값은 false입니다. 고객 조회에는 `deposits:read` scope가 필요하며 기존 Keycloak realm은 별도 설정 후 새 토큰을 받아야 합니다. 문서 저장소 `development/deposit-collection-guide.md`에 관찰값 등록·확인 횟수 변경·무효화 실습을 설명했습니다.
+
+입출금 일괄 점검은 관리자 메뉴에서 별도로 요청합니다. `TRANSFER_RECONCILIATION_ENABLED=true ./dev/start.sh`로 작업자를 켭니다. 기본 비활성이므로 요청만 저장하면 대기 상태로 남을 수 있습니다. 기존 서버를 정상 종료한 뒤 시작하세요. 상태·원장 수취 계정 설정은 기존 모의 입출금 실행 안내를 따릅니다.

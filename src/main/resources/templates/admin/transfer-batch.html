@@ -1,0 +1,24 @@
+<!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{admin/layout :: head('입출금 점검 결과')}"></head><body>
+<header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4"><h1>입출금 점검 결과</h1>
+<p th:text="${batch.statusText()}"></p>
+<p>대상: <span th:text="${batch.kind == 'DEPOSIT' ? '입금' : '출금'}"></span> / 생성 시각 <span th:text="${batch.fromTime}"></span> 이상, <span th:text="${batch.toTime}"></span> 미만</p>
+<p>처리 <span th:text="${batch.checkedCount}"></span> / 불일치 <span th:text="${batch.mismatchCount}"></span> / 실패 <span th:text="${batch.errorCount}"></span></p>
+<p>회차 root_uuid: <code th:text="${batch.rootUuid}"></code></p>
+<p th:if="${!enabled}" class="alert alert-warning">이 서버의 작업자는 꺼져 있습니다. 다른 서버에도 작업자가 없으면 진행되지 않습니다.</p>
+<p class="alert alert-secondary">각 항목의 검사 시각은 서로 다릅니다. 종료·빈 목록만으로 정상 판단하지 마세요. 보류·재검토 사유와 실제 외부 지갑 자산은 별도 확인이 필요합니다. 저장 결과는 현재 상태와 다를 수 있으며 자동 수정하지 않습니다.</p>
+<a class="btn btn-outline-primary" th:href="@{/admin/reconciliation/transfer-batch(id=${batch.id},issuesOnly=${issuesOnly})}">첫 페이지 새로고침</a>
+<a th:href="@{/admin/reconciliation/transfer-batch(id=${batch.id},issuesOnly=${!issuesOnly})}" th:text="${issuesOnly ? '전체 결과 보기' : '불일치·실패만 보기'}"></a>
+<p th:if="${rows.isEmpty()}">이 페이지에 저장된 결과가 없습니다.</p>
+<section th:each="row : ${rows}" class="card p-3 my-3" th:with="result=${row.result()}">
+<h2 class="h5" th:text="${row.outcome == 'MATCH' ? '검사 항목 일치' : row.outcome == 'MISMATCH' ? '불일치' : '검사 실패'}"></h2>
+<p>입출금 ID: <span th:text="${row.transferId}"></span> / 검사 시각: <span th:text="${row.checkedAt}"></span></p>
+<p>실행 uuid: <code th:text="${row.uuid}"></code></p><p th:if="${row.errorCode}" th:text="${row.errorCode}"></p>
+<div th:if="${result}"><p>당시 상태: <span th:text="${result.status}"></span> / 업무 root_uuid: <code th:text="${result.rootUuid}"></code></p>
+<p th:if="${result.status == 'HELD' or result.status == 'REVIEW_REQUIRED'}" class="alert alert-warning">원장 일치 여부와 별도로 보류·재검토 사유를 조사하세요.</p>
+<table class="table"><thead><tr><th>항목</th><th>기준값</th><th>관측값</th><th>결과</th></tr></thead><tbody><tr th:each="item : ${result.items}"><td th:text="${item.name}"></td><td th:text="${item.expected}"></td><td th:text="${item.actual}"></td><td th:text="${item.passed ? '일치' : '불일치'}"></td></tr></tbody></table></div>
+<a th:href="@{/admin/reconciliation/transfer(kind=${batch.kind},id=${row.transferId})}">현재 상태로 다시 점검</a>
+</section>
+<a th:if="${next}" th:href="@{/admin/reconciliation/transfer-batch(id=${batch.id},afterTime=${next.targetCreatedAt},afterId=${next.transferId},issuesOnly=${issuesOnly})}">다음 50건</a>
+<a th:href="@{/admin/reconciliation/transfer-batches}">요청 목록</a>
+</main></body></html>
