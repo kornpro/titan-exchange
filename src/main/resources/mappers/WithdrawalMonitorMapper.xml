@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.withdrawal.WithdrawalMonitorMapper">
+  <!-- 화면과 경보가 동일한 기준을 사용합니다. 조회 때 갱신되는 updated_at만으로 전송 정체를 판단하지 않습니다. -->
+  <sql id="candidates">
+    WITH active AS (
+      SELECT w.id,w.status,w.root_uuid,w.lease_until,
+        COALESCE(first_attempt.started_at,w.updated_at) AS since,
+        recent.unknown_count
+      FROM exchange.withdrawals w
+      LEFT JOIN LATERAL (
+        SELECT started_at FROM exchange.withdrawal_attempts WHERE withdrawal_id=w.id
+        ORDER BY attempt_number LIMIT 1
+      ) first_attempt ON true
+      LEFT JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE outcome='UNKNOWN') AS unknown_count FROM (
+          SELECT outcome FROM exchange.withdrawal_attempts
+          WHERE withdrawal_id=w.id AND outcome&lt;&gt;'RUNNING'
+          ORDER BY attempt_number DESC LIMIT 3
+        ) last_three
+      ) recent ON true
+      WHERE w.status IN ('APPROVED','SENDING','UNKNOWN','BROADCAST')
+    )
+    SELECT id,status,'WITHDRAWAL_STALLED' AS kind,since,root_uuid FROM active
+      WHERE since &lt;= CURRENT_TIMESTAMP - #{staleSeconds} * INTERVAL '1 second'
+    UNION ALL
+    SELECT id,status,'WITHDRAWAL_LEASE_EXPIRED',lease_until,root_uuid FROM active
+      WHERE lease_until &lt;= CURRENT_TIMESTAMP - #{staleSeconds} * INTERVAL '1 second'
+    UNION ALL
+    SELECT id,status,'WITHDRAWAL_REPEATED_UNKNOWN',since,root_uuid FROM active
+      WHERE unknown_count=3
+  </sql>
+  <select id="issues" resultType="com.titanexchange.withdrawal.WithdrawalMonitorMapper$Issue">
+    SELECT id,status,kind,since,root_uuid AS rootUuid FROM (<include refid="candidates"/>) issues
+    ORDER BY since,id,kind LIMIT 100
+  </select>
+</mapper>

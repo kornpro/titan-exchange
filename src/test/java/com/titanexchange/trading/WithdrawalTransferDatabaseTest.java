@@ -345,4 +345,104 @@ class WithdrawalTransferDatabaseTest extends TradingDatabaseSupport {
     worker(wallet).runOnce();
     settled(id);
   }
+
+  @Autowired com.titanexchange.withdrawal.WithdrawalMonitorMapper monitor;
+  @Autowired com.titanexchange.alert.OperationalAlertMapper alerts;
+
+  @Test
+  void monitorDetectsStallEvenWithRecentUpdatesAndDeduplicatesAlertKinds() throws Exception {
+    sql.execute("TRUNCATE exchange.operational_alerts");
+    try {
+      UUID id = approved();
+      assertThat(monitor.issues(300)).isEmpty();
+      var first = claim(id);
+      run(first);
+      sql.update(
+          "UPDATE exchange.withdrawal_attempts SET started_at=clock_timestamp()-interval '20"
+              + " minutes' WHERE withdrawal_id=?",
+          id);
+      sql.update(
+          "UPDATE exchange.withdrawals SET lease_until=clock_timestamp()-interval '6"
+              + " minutes',updated_at=clock_timestamp() WHERE id=?",
+          id);
+      assertThat(monitor.issues(300))
+          .extracting(a -> a.kind())
+          .containsExactlyInAnyOrder("WITHDRAWAL_STALLED", "WITHDRAWAL_LEASE_EXPIRED");
+      assertThat(alerts.detect(300)).isEqualTo(2);
+      assertThat(alerts.detect(300)).isZero();
+      sql.update(
+          "UPDATE exchange.withdrawals SET lease_until=clock_timestamp()-interval '1 second' WHERE"
+              + " id=?",
+          id);
+      assertThat(monitor.issues(300))
+          .extracting(a -> a.kind())
+          .containsExactly("WITHDRAWAL_STALLED");
+      sql.update(
+          "UPDATE exchange.withdrawal_attempts SET started_at=clock_timestamp() WHERE"
+              + " withdrawal_id=?",
+          id);
+      assertThat(monitor.issues(300)).isEmpty();
+      sql.update(
+          "UPDATE exchange.withdrawal_attempts SET started_at=clock_timestamp()-interval '20"
+              + " minutes' WHERE withdrawal_id=?",
+          id);
+      assertThat(alerts.detect(300)).isZero(); // 같은 출금·같은 사유로 경보를 추가하지 않습니다.
+      balance(BUYER, "TQUOTE", "989", "11");
+      assertLedgerAndReservations();
+    } finally {
+      sql.execute("TRUNCATE exchange.operational_alerts");
+    }
+  }
+
+  @Test
+  void monitorRequiresThreeConsecutiveCompletedUnknownAttemptsAndExcludesTerminal()
+      throws Exception {
+    sql.execute("TRUNCATE exchange.operational_alerts");
+    try {
+      UUID id = approved();
+      for (int n = 0; n < 2; n++) {
+        ready(id);
+        var attempt = claim(id);
+        run(attempt);
+        run(report(id, attempt.attemptId(), WalletGateway.Result.unknown()));
+      }
+      assertThat(monitor.issues(300)).isEmpty();
+      ready(id);
+      var third = claim(id);
+      run(third);
+      run(report(id, third.attemptId(), WalletGateway.Result.unknown()));
+      assertThat(monitor.issues(300))
+          .extracting(a -> a.kind())
+          .containsExactly("WITHDRAWAL_REPEATED_UNKNOWN");
+      assertThat(alerts.detect(300)).isEqualTo(1);
+      assertThat(alerts.detect(300)).isZero();
+      ready(id);
+      var fourth = claim(id);
+      run(fourth);
+      assertThat(monitor.issues(300)).hasSize(1); // RUNNING은 완료된 결과가 아닙니다.
+      run(
+          report(
+              id,
+              fourth.attemptId(),
+              new WalletGateway.Result(WalletGateway.Outcome.ACCEPTED, "sim-monitor")));
+      assertThat(monitor.issues(300)).isEmpty();
+      ready(id);
+      var fifth = claim(id);
+      run(fifth);
+      run(
+          report(
+              id,
+              fifth.attemptId(),
+              new WalletGateway.Result(WalletGateway.Outcome.CONFIRMED, "sim-monitor")));
+      sql.update(
+          "UPDATE exchange.withdrawal_attempts SET started_at=clock_timestamp()-interval '1 day'"
+              + " WHERE withdrawal_id=?",
+          id);
+      assertThat(monitor.issues(300)).isEmpty();
+      assertThat(alerts.detect(300)).isZero();
+      assertLedgerAndReservations();
+    } finally {
+      sql.execute("TRUNCATE exchange.operational_alerts");
+    }
+  }
 }

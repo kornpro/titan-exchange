@@ -1,0 +1,4 @@
+ALTER TABLE exchange.operational_alerts DROP CONSTRAINT operational_alerts_kind_check;
+ALTER TABLE exchange.operational_alerts ADD CONSTRAINT operational_alerts_kind_check CHECK (kind IN (
+  'BALANCE_MISMATCH','BALANCE_CHECK_ERROR','BALANCE_CHECK_STALLED','OUTBOX_FAILED',
+  'WITHDRAWAL_STALLED','WITHDRAWAL_LEASE_EXPIRED','WITHDRAWAL_REPEATED_UNKNOWN'));

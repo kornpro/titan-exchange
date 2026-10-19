@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('출금 점검')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header}"></header>
+<nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container-fluid p-4">
+  <h1>출금 점검</h1>
+  <p>현재 점검이 필요한 사유를 오래된 기준 시각부터 최대 100건 표시합니다. 한 출금에 여러 사유가 있을 수 있습니다.</p>
+  <p>정체 기준: <span th:text="${staleSeconds}"></span>초. 최초 시도(없으면 승인 후 변경 시각)부터 미종결인 건을 확인합니다.
+    소유권 만료도 같은 시간만큼 복구가 지연된 뒤 표시합니다. 반복 불명확은 최근 완료된 3회 시도가 모두 UNKNOWN인 경우입니다.</p>
+  <p th:if="${!alertsEnabled}" class="alert alert-info">외부 경보가 꺼져 있습니다. 이 화면의 점검 조회는 계속 사용할 수 있습니다.</p>
+  <p th:if="${alertsEnabled}">외부 경보가 설정되어 있습니다. 이 화면에 표시되었다고 알림 전달이 완료된 것은 아닙니다.</p>
+  <p class="alert alert-warning">정체·결과 불명확은 전송 실패나 환불 사유가 아닙니다. 상세 이력과 같은 전송 키의 지갑 조회 결과를 확인하세요.</p>
+  <div class="table-responsive">
+    <table class="table"><thead><tr><th>출금</th><th>현재 상태</th><th>점검 사유</th><th>판단 기준 시각 (UTC)</th><th>전체 흐름 UUID</th></tr></thead>
+    <tbody>
+      <tr th:each="issue : ${issues}">
+        <td><a th:href="@{/admin/withdrawals/{id}(id=${issue.id})}" th:text="${issue.id}"></a></td>
+        <td th:text="${issue.status}"></td><td th:text="${issue.explanation()}"></td>
+        <td th:text="${issue.since}"></td><td class="text-break" th:text="${issue.rootUuid}"></td>
+      </tr>
+      <tr th:if="${issues.isEmpty()}"><td colspan="5">현재 기준에 해당하는 출금이 없습니다.</td></tr>
+    </tbody></table>
+  </div>
+  <p th:if="${issues.size() == 100}">표시 상한에 도달했습니다. 다른 대상이 더 있을 수 있습니다.</p>
+  <a class="btn btn-outline-primary" th:href="@{/admin/withdrawals/attention}">다시 점검</a>
+  <a class="btn btn-outline-secondary" th:href="@{/admin/withdrawals}">출금 목록</a>
+</main></body></html>

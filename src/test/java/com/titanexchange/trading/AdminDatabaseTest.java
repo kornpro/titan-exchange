@@ -1753,4 +1753,38 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
       engine.stop();
     }
   }
+
+  @Test
+  void withdrawalAttentionUsesReadPermissionAndDoesNotChangeMoney() throws Exception {
+    historyRules();
+    engine.start();
+    try {
+      UUID id = historyWithdrawal("attention");
+      // 승인 대기 신청은 전송 처리 정체에 포함하지 않습니다.
+      sql.update(
+          "UPDATE exchange.withdrawals SET updated_at=clock_timestamp()-interval '1 day' WHERE"
+              + " id=?",
+          id);
+      web.perform(get("/admin/withdrawals/attention").with(login()))
+          .andExpect(status().isOk())
+          .andExpect(
+              content().string(org.hamcrest.Matchers.containsString("현재 기준에 해당하는 출금이 없습니다.")));
+      sql.update("UPDATE exchange.withdrawals SET status='APPROVED' WHERE id=?", id);
+      String body =
+          web.perform(get("/admin/withdrawals/attention").with(login()))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      assertThat(body).contains(id.toString(), "승인·전송 후 장시간 미종결", "외부 경보가 꺼져 있습니다");
+      web.perform(get("/admin/withdrawals/attention")).andExpect(status().is3xxRedirection());
+      sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+      web.perform(get("/admin/withdrawals/attention").with(login()))
+          .andExpect(status().isForbidden());
+      assertThat(count("commands")).isEqualTo(1);
+      balance(BUYER, "TQUOTE", "989", "11");
+    } finally {
+      engine.stop();
+    }
+  }
 }

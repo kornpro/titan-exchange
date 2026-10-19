@@ -12,6 +12,8 @@
         WHERE status='RUNNING' AND COALESCE(last_progress_at,started_at) &lt;= CURRENT_TIMESTAMP - #{staleSeconds} * INTERVAL '1 second'
       UNION ALL
       SELECT 'OUTBOX_FAILED',id FROM exchange.outbox WHERE status='FAILED'
+      UNION ALL
+      SELECT kind,id FROM (<include refid="com.titanexchange.withdrawal.WithdrawalMonitorMapper.candidates"/>) withdrawal_issues
     ) candidate
     WHERE NOT EXISTS (SELECT 1 FROM exchange.operational_alerts a WHERE a.kind=candidate.kind AND a.source_id=candidate.source_id)
     ORDER BY kind,source_id LIMIT 100
