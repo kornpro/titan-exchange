@@ -1787,4 +1787,49 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
       engine.stop();
     }
   }
+
+  @Test
+  void adminDepositReadShowsUnassignedHeldAndEscapesProviderFields() throws Exception {
+    historyRules();
+    engine.start();
+    try {
+      UUID system = uuid(90);
+      sql.update(
+          "INSERT INTO exchange.principals(id,kind,issuer,subject)"
+              + " VALUES(?,'SYSTEM','test','deposit-admin')",
+          system);
+      var deposit =
+          engine
+              .submit(
+                  new ObserveDeposit(
+                      system,
+                      "admin-deposit",
+                      "TQUOTE",
+                      "<script>tx()</script>",
+                      0,
+                      "sim-unknown",
+                      "",
+                      new java.math.BigDecimal("10"),
+                      1,
+                      true))
+              .await(java.time.Duration.ofSeconds(5));
+      String path = "/admin/deposits/" + deposit.depositId();
+      String body =
+          web.perform(get(path).with(login()))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      assertThat(body)
+          .contains("HELD", "연결되지 않음", "&lt;script&gt;tx()")
+          .doesNotContain("<script>tx()</script>");
+      web.perform(get("/admin/deposits").with(login())).andExpect(status().isOk());
+      web.perform(get(path)).andExpect(status().is3xxRedirection());
+      sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+      web.perform(get(path).with(login())).andExpect(status().isForbidden());
+      balance(BUYER, "TQUOTE", "1000", "0");
+    } finally {
+      engine.stop();
+    }
+  }
 }

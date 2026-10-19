@@ -48,6 +48,9 @@ logging:
       console: ecs
 
 titan:
+  deposit:
+    simulator-enabled: ${DEPOSIT_SIMULATOR_ENABLED:false}
+    system-actor-id: ${DEPOSIT_SYSTEM_ACTOR_ID:}
   withdrawal:
     simulator-enabled: ${WITHDRAWAL_SIMULATOR_ENABLED:false}
     system-actor-id: ${WITHDRAWAL_SYSTEM_ACTOR_ID:}

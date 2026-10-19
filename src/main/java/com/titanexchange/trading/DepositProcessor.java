@@ -14,6 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class DepositProcessor {
   private final TradingMapper trading;
+  private final com.titanexchange.deposit.SimulatedDepositMapper source;
   private final DepositMapper deposits;
   private final LedgerWriter ledger;
   private final String clearingSetting;
@@ -21,10 +22,12 @@ public class DepositProcessor {
 
   public DepositProcessor(
       TradingMapper trading,
+      com.titanexchange.deposit.SimulatedDepositMapper source,
       DepositMapper deposits,
       LedgerWriter ledger,
       @Value("${titan.transfers.clearing-account-id:}") String clearingSetting) {
     this.trading = trading;
+    this.source = source;
     this.deposits = deposits;
     this.ledger = ledger;
     this.clearingSetting = clearingSetting;
@@ -36,6 +39,8 @@ public class DepositProcessor {
       TradingRequest request, TraceContext trace, Instant receivedAt, long sequence) {
     if (!deposits.systemActor(request.actorId()))
       throw new OrderRequestException("SYSTEM_ACTOR_REQUIRED");
+    if (request instanceof CollectSimulatedDeposit collection)
+      return collect(collection, trace, receivedAt, sequence);
     String hash =
         digest(request.getClass().getSimpleName() + ":" + json.writeValueAsString(request));
     var saved = trading.findCommand(request.actorId(), request.requestId());
@@ -168,6 +173,45 @@ public class DepositProcessor {
       throw new IllegalStateException("입금 상태 변경 실패");
     deposits.event(row.id(), command, row.status(), "CREDITED", "CONFIRMATIONS_SATISFIED");
     return new Result(row.id(), "CREDITED", "DEPOSIT_CREDITED", true);
+  }
+
+  /** 모의 관찰·확정·수집 위치를 함께 커밋합니다. 외부 노드 HTTP를 이 안에 넣지 않습니다. */
+  private CommittedOrder collect(
+      CollectSimulatedDeposit request, TraceContext trace, Instant receivedAt, long sequence) {
+    var row = source.lock(request.sourceId());
+    if (row == null) throw new OrderRequestException("DEPOSIT_SOURCE_NOT_FOUND");
+    var observed =
+        execute(
+            new ObserveDeposit(
+                request.actorId(),
+                request.requestId() + "-observe",
+                row.asset(),
+                row.transactionHash(),
+                row.eventIndex(),
+                row.address(),
+                row.memo(),
+                row.amount(),
+                row.confirmations(),
+                row.valid()),
+            trace,
+            receivedAt,
+            sequence);
+    var result = observed;
+    if ("DETECTED".equals(observed.outcome().status())) {
+      result =
+          execute(
+              new CreditDeposit(
+                  request.actorId(),
+                  request.requestId() + "-credit",
+                  observed.outcome().depositId()),
+              trace,
+              receivedAt,
+              observed.sequence());
+    }
+    // 계정·네트워크 중지로 반영하지 못했으면 5초 후 새 요청 키로 다시 검증합니다.
+    // 확인 횟수 부족은 다음 관찰값 변경을 기다립니다.
+    source.finish(row.id(), !"DEPOSIT_DISABLED".equals(result.outcome().code()));
+    return result;
   }
 
   private String digest(String text) {

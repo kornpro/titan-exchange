@@ -17,6 +17,7 @@ class DepositDatabaseTest extends TradingDatabaseSupport {
 
   @BeforeEach
   void start() {
+    sql.execute("TRUNCATE simulated_wallet.deposits");
     sql.update(
         "INSERT INTO exchange.principals(id,kind,issuer,subject) VALUES"
             + " (?,'SYSTEM','test','deposit-observer')",
@@ -46,6 +47,7 @@ class DepositDatabaseTest extends TradingDatabaseSupport {
   @AfterEach
   void stop() {
     if (engine != null) engine.stop();
+    sql.execute("TRUNCATE simulated_wallet.deposits");
     sql.execute("DROP TRIGGER IF EXISTS test_fail_deposit ON exchange.transfer_events");
     sql.execute("DROP FUNCTION IF EXISTS exchange.test_fail_deposit()");
   }
@@ -243,5 +245,149 @@ class DepositDatabaseTest extends TradingDatabaseSupport {
     restart();
     assertThat(run(request).code()).isEqualTo("DEPOSIT_CREDITED");
     balance(BUYER, "TQUOTE", "1020", "0");
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  com.titanexchange.deposit.SimulatedDepositMapper source;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  com.titanexchange.api.DepositQueryService queries;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  com.titanexchange.api.DepositQueryMapper queryMapper;
+
+  UUID source(int confirmations) {
+    return sql.queryForObject(
+        "INSERT INTO"
+            + " simulated_wallet.deposits(transaction_hash,event_index,asset,address,memo,amount,confirmations)"
+            + " VALUES('source-tx',0,'TQUOTE','sim-buyer','memo',20,?) RETURNING id",
+        UUID.class,
+        confirmations);
+  }
+
+  com.titanexchange.deposit.SimulatedDepositWorker collector() {
+    return new com.titanexchange.deposit.SimulatedDepositWorker(source, engine, SYSTEM);
+  }
+
+  @Test
+  void collectorTracksRevisionsAndCreditsOnlyOnceAcrossRestart() throws Exception {
+    UUID id = source(1);
+    collector().runOnce();
+    assertThat(sql.queryForObject("SELECT status FROM exchange.deposits", String.class))
+        .isEqualTo("DETECTED");
+    assertThat(collector().runOnce()).isFalse();
+    balance(BUYER, "TQUOTE", "1000", "0");
+    sql.update("UPDATE simulated_wallet.deposits SET confirmations=3 WHERE id=?", id);
+    restart();
+    collector().runOnce();
+    balance(BUYER, "TQUOTE", "1020", "0");
+    run(new CollectSimulatedDeposit(SYSTEM, "duplicate-collection", id));
+    assertThat(count("ledger_transactions")).isEqualTo(1);
+    assertThat(
+            sql.queryForObject(
+                "SELECT root_uuid=(SELECT root_uuid FROM simulated_wallet.deposits) FROM"
+                    + " exchange.deposits",
+                Boolean.class))
+        .isTrue();
+    sql.update("UPDATE simulated_wallet.deposits SET valid=false WHERE id=?", id);
+    collector().runOnce();
+    assertThat(sql.queryForObject("SELECT status FROM exchange.deposits", String.class))
+        .isEqualTo("REVIEW_REQUIRED");
+    balance(BUYER, "TQUOTE", "1020", "0");
+    assertLedgerAndReservations();
+  }
+
+  @Test
+  void collectionRollbackKeepsSourcePendingForRecovery() throws Exception {
+    UUID id = source(3);
+    sql.execute(
+        "CREATE FUNCTION exchange.test_fail_deposit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
+            + " IF NEW.to_status='CREDITED' THEN RAISE EXCEPTION 'test collection rollback'; END"
+            + " IF; RETURN NEW; END $$");
+    sql.execute(
+        "CREATE TRIGGER test_fail_deposit BEFORE INSERT ON exchange.transfer_events FOR EACH ROW"
+            + " EXECUTE FUNCTION exchange.test_fail_deposit()");
+    assertThatThrownBy(() -> run(new CollectSimulatedDeposit(SYSTEM, "rollback", id)))
+        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+        .hasStackTraceContaining("test collection rollback");
+    engine.stop();
+    assertThat(count("deposits")).isZero();
+    assertThat(count("commands")).isZero();
+    assertThat(
+            sql.queryForObject(
+                "SELECT processed_revision FROM simulated_wallet.deposits", Long.class))
+        .isZero();
+    balance(BUYER, "TQUOTE", "1000", "0");
+    sql.execute("DROP TRIGGER test_fail_deposit ON exchange.transfer_events");
+    restart();
+    collector().runOnce();
+    balance(BUYER, "TQUOTE", "1020", "0");
+    assertLedgerAndReservations();
+  }
+
+  @Test
+  void collectorRetriesDisabledCreditAndRejectsCustomerCollection() throws Exception {
+    UUID id = source(1);
+    collector().runOnce();
+    assertThatThrownBy(() -> run(new CollectSimulatedDeposit(BUYER_ACTOR, "forbidden", id)))
+        .hasCauseInstanceOf(OrderRequestException.class);
+    sql.execute("UPDATE exchange.transfer_networks SET enabled=false WHERE code='SIM'");
+    sql.update("UPDATE simulated_wallet.deposits SET confirmations=3 WHERE id=?", id);
+    collector().runOnce();
+    balance(BUYER, "TQUOTE", "1000", "0");
+    assertThat(
+            sql.queryForObject(
+                "SELECT processed_revision<revision FROM simulated_wallet.deposits", Boolean.class))
+        .isTrue();
+    sql.execute("UPDATE exchange.transfer_networks SET enabled=true WHERE code='SIM'");
+    sql.execute(
+        "UPDATE simulated_wallet.deposits SET next_check_at=clock_timestamp()-interval '1 second'");
+    collector().runOnce();
+    balance(BUYER, "TQUOTE", "1020", "0");
+    assertLedgerAndReservations();
+  }
+
+  @Test
+  void depositCursorPagesEqualTimesAndBindsOwnerAndConditions() throws Exception {
+    for (int n = 0; n < 53; n++)
+      run(
+          new ObserveDeposit(
+              SYSTEM,
+              "page-" + n,
+              "TQUOTE",
+              "tx-" + n,
+              0,
+              "sim-buyer",
+              "memo",
+              new BigDecimal("20"),
+              1,
+              true));
+    var from = java.time.Instant.parse("2026-01-01T00:00:00Z");
+    var to = from.plusSeconds(60);
+    sql.update("UPDATE exchange.deposits SET created_at=?", java.sql.Timestamp.from(from));
+    var first = queries.page(BUYER_ACTOR, false, from, to, null, null);
+    var second = queries.page(BUYER_ACTOR, false, from, to, null, first.nextCursor());
+    assertThat(first.items()).hasSize(50);
+    assertThat(second.items()).hasSize(3);
+    assertThat(second.hasNext()).isFalse();
+    var ids = new ArrayList<String>();
+    first.items().forEach(d -> ids.add(d.id()));
+    second.items().forEach(d -> ids.add(d.id()));
+    assertThat(ids)
+        .containsExactlyElementsOf(
+            sql.queryForList(
+                "SELECT id::text FROM exchange.deposits ORDER BY created_at"
+                    + " DESC,exchange.deposits.id DESC",
+                String.class));
+    assertThat(queries.page(SELLER_ACTOR, false, from, to, null, null).items()).isEmpty();
+    assertThat(
+            queryMapper.detail(UUID.fromString(first.items().getFirst().id()), SELLER_ACTOR, false))
+        .isNull();
+    assertThatThrownBy(() -> queries.page(SELLER_ACTOR, false, from, to, null, first.nextCursor()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () -> queries.page(BUYER_ACTOR, false, from, to, "DETECTED", first.nextCursor()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(queries.page(SYSTEM, true, from, to, null, null).items()).hasSize(50);
   }
 }

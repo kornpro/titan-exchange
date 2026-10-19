@@ -94,6 +94,8 @@ public class AdminSecurityConfiguration {
                 .access(access.require("OUTBOX_READ"))
                 .requestMatchers(HttpMethod.POST, "/admin/outbox/*/retry")
                 .access(access.require("OUTBOX_RETRY"))
+                .requestMatchers(HttpMethod.GET, "/admin/deposits", "/admin/deposits/*")
+                .access(access.require("DEPOSIT_READ"))
                 .requestMatchers(HttpMethod.GET, "/admin/withdrawals", "/admin/withdrawals/*")
                 .access(access.require("WITHDRAWAL_READ"))
                 .requestMatchers(HttpMethod.POST, "/admin/withdrawals/*/approve")

@@ -24,7 +24,7 @@ for name, subject in [("buyer", 1), ("seller", 2), ("operator", 3)]:
                   "firstName": name, "lastName": "Demo", "email": name + "@example.test",
                   "credentials": [{"type": "password", "value": access[name], "temporary": False}]})
 scopes = [{"name": name, "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true"}}
-          for name in ["orders:read", "orders:write", "balances:read", "withdrawals:read", "withdrawals:write"]]
+          for name in ["orders:read", "orders:write", "balances:read", "withdrawals:read", "withdrawals:write", "deposits:read"]]
 realm = {
     "realm": "titan-demo", "enabled": True, "sslRequired": "all", "registrationAllowed": False,
     "resetPasswordAllowed": False, "accessTokenLifespan": 300,

@@ -44,6 +44,9 @@ public class SecurityConfiguration {
                     "/v1/withdrawals/results/*")
                 .hasAuthority("SCOPE_withdrawals:read");
             authorize
+                .requestMatchers(HttpMethod.GET, "/v1/deposits", "/v1/deposits/*")
+                .hasAuthority("SCOPE_deposits:read");
+            authorize
                 .requestMatchers(HttpMethod.GET, "/v1/balances")
                 .hasAuthority("SCOPE_balances:read");
             authorize

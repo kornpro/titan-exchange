@@ -47,3 +47,7 @@ python3 dev/smoke.py
 ### 모의 출금 자동 전송
 
 기존 앱을 정상 종료한 뒤 `WITHDRAWAL_SIMULATOR_ENABLED=true ./dev/start.sh`로 시작합니다. 시작 스크립트가 SIM 규칙·작업자 주체·청산 계정을 등록한 뒤 작업자를 켭니다. 기본값은 false입니다. 관리자 승인된 SIM 출금이 자동 처리됩니다. Java 모의 지갑의 별도 DB 커밋으로 접수를 보존하며 3초 뒤 조회에서 확정합니다. 실제 HTTP·블록체인 연결이 아닙니다. 실행 순서·상태·복구 방법은 문서 저장소의 `development/withdrawal-transfer-guide.md`를 참고합니다.
+
+### 모의 입금 수집
+
+기존 앱 종료 후 `DEPOSIT_SIMULATOR_ENABLED=true ./dev/start.sh`로 시작합니다. 모의 규칙·SYSTEM·청산 계정과 구매자 TQUOTE/SIM 주소 `sim-demo-buyer`를 준비하며 자동 입금은 만들지 않습니다. 기본값은 false입니다. 고객 조회에는 `deposits:read` scope가 필요하며 기존 Keycloak realm은 별도 설정 후 새 토큰을 받아야 합니다. 문서 저장소 `development/deposit-collection-guide.md`에 관찰값 등록·확인 횟수 변경·무효화 실습을 설명했습니다.

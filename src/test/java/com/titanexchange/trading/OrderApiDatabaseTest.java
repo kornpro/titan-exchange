@@ -486,4 +486,58 @@ class OrderApiDatabaseTest extends TradingDatabaseSupport {
     assertThat(replay.body()).isEqualTo(result.body());
     balance(BUYER, "TQUOTE", "989", "11");
   }
+
+  @Test
+  void depositReadRequiresScopeAndOwnerWithoutPublicCreditEndpoint() throws Exception {
+    withdrawalRules();
+    UUID system = uuid(90);
+    sql.update(
+        "INSERT INTO exchange.principals(id,kind,issuer,subject)"
+            + " VALUES(?,'SYSTEM','test','deposit-api')",
+        system);
+    sql.update(
+        "INSERT INTO exchange.deposit_addresses(id,account_id,asset_code,network_code,address,memo)"
+            + " VALUES(gen_random_uuid(),?,'TQUOTE','SIM','sim-api','')",
+        BUYER);
+    var deposit =
+        engine
+            .submit(
+                new ObserveDeposit(
+                    system,
+                    "api-deposit",
+                    "TQUOTE",
+                    "api-tx",
+                    0,
+                    "sim-api",
+                    "",
+                    new java.math.BigDecimal("10"),
+                    1,
+                    true))
+            .await(java.time.Duration.ofSeconds(5));
+    String path = "/v1/deposits/" + deposit.depositId();
+    assertThat(send("GET", path, null, null).statusCode()).isEqualTo(401);
+    assertThat(send("GET", path, null, token("buyer", "orders:read")).statusCode()).isEqualTo(403);
+    assertThat(send("GET", path, null, token("buyer", "deposits:read")).statusCode())
+        .isEqualTo(200);
+    assertThat(send("GET", path, null, token("seller", "deposits:read")).statusCode())
+        .isEqualTo(404);
+    assertThat(send("GET", "/v1/deposits", null, token("buyer", "deposits:read")).statusCode())
+        .isEqualTo(400);
+    var from =
+        java.time.Instant.now()
+            .minusSeconds(3600)
+            .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    var to = from.plusSeconds(7200);
+    var list =
+        send(
+            "GET",
+            "/v1/deposits?from=" + from + "&to=" + to,
+            null,
+            token("buyer", "deposits:read"));
+    assertThat(list.statusCode()).isEqualTo(200);
+    assertThat(list.body()).contains(deposit.depositId().toString());
+    assertThat(send("POST", "/v1/deposits", "{}", token("buyer", "deposits:read")).statusCode())
+        .isEqualTo(403);
+    balance(BUYER, "TQUOTE", "1000", "0");
+  }
 }

@@ -40,6 +40,7 @@
       <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/batches}">정기 점검</a>
       <a th:if="${adminAccess.can('AUDIT_READ')}" th:href="@{/admin/audit}">감사 로그</a>
       <a th:if="${adminAccess.can('OUTBOX_READ')}" th:href="@{/admin/outbox}">실패 알림</a>
+      <a th:if="${adminAccess.can('DEPOSIT_READ')}" class="nav-link" th:href="@{/admin/deposits}">입금 관리</a>
       <a th:if="${adminAccess.can('WITHDRAWAL_READ')}" th:href="@{/admin/withdrawals}">출금 관리</a>
     </nav>
   </body>

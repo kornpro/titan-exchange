@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.api.DepositQueryMapper">
+  <sql id="columns">d.id::text,d.account_id::text AS accountId,d.asset_code AS asset,d.network_code AS network,
+    d.transaction_hash AS transactionHash,d.event_index AS eventIndex,d.address,d.memo,d.amount::text,
+    d.confirmations,r.deposit_confirmations AS requiredConfirmations,d.status,d.reason_code AS reasonCode,
+    d.root_uuid::text AS rootUuid,d.created_at AS createdAt,d.updated_at AS updatedAt</sql>
+  <sql id="from">
+    FROM exchange.deposits d LEFT JOIN exchange.asset_transfer_rules r ON r.asset_code=d.asset_code AND r.network_code=d.network_code AND r.version=d.rule_version
+    <if test="!admin">JOIN exchange.accounts a ON a.id=d.account_id JOIN exchange.principals p ON p.id=a.principal_id</if>
+  </sql>
+  <sql id="owner">
+    <if test="!admin">AND p.id=#{actor} AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER'</if>
+  </sql>
+  <select id="list" resultType="com.titanexchange.api.DepositView">
+    SELECT <include refid="columns"/> <include refid="from"/>
+    WHERE d.created_at &gt;= #{search.from} AND d.created_at &lt; #{search.to}
+    <if test="!admin">AND p.id=#{search.actorId} AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER'</if>
+    <if test="search.status != null">AND d.status=#{search.status}</if>
+    <if test="search.after != null">AND (d.created_at,d.id) &lt; (#{search.after.time},#{search.after.id})</if>
+    ORDER BY d.created_at DESC,d.id DESC LIMIT 51
+  </select>
+  <select id="detail" resultType="com.titanexchange.api.DepositView">
+    SELECT <include refid="columns"/> <include refid="from"/> WHERE d.id=#{id} <include refid="owner"/>
+  </select>
+</mapper>

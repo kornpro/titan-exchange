@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('입금 상세')}"></head><body>
+<header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container p-4"><h1>입금 상세</h1>
+<p th:if="${deposit.status == 'HELD'}" class="alert alert-warning">입금이 보류되었습니다. 잔고 반영 여부와 사유를 확인하세요. 자동 해제하지 않습니다.</p>
+<p th:if="${deposit.status == 'REVIEW_REQUIRED'}" class="alert alert-warning">이미 반영한 입금에 재검토가 필요합니다. 잔고를 자동 차감하지 않았습니다.</p>
+<dl>
+<dt>입금 ID</dt><dd th:text="${deposit.id}"></dd>
+<dt>상태 / 사유</dt><dd><span th:text="${deposit.status}"></span> / <span th:text="${deposit.reasonCode ?: '없음'}"></span></dd>
+<dt>계정</dt><dd th:text="${deposit.accountId ?: '연결되지 않음'}"></dd>
+<dt>자산 / 네트워크</dt><dd th:text="${deposit.asset + ' / ' + deposit.network}"></dd>
+<dt>거래 해시 / 이벤트 위치</dt><dd class="text-break"><span th:text="${deposit.transactionHash}"></span> / <span th:text="${deposit.eventIndex}"></span></dd>
+<dt>주소 / 메모</dt><dd class="text-break"><span th:text="${deposit.address}"></span> / <span th:text="${deposit.memo}"></span></dd>
+<dt>금액</dt><dd th:text="${deposit.amount}"></dd>
+<dt>확인 / 필요 횟수</dt><dd><span th:text="${deposit.confirmations}"></span> / <span th:text="${deposit.requiredConfirmations ?: '미확인'}"></span></dd>
+<dt>전체 흐름 UUID</dt><dd th:text="${deposit.rootUuid}"></dd>
+<dt>관찰 / 변경 시각(UTC)</dt><dd><span th:text="${deposit.createdAt}"></span> / <span th:text="${deposit.updatedAt}"></span></dd>
+</dl><a class="btn btn-outline-primary" th:href="@{/admin/deposits/{id}(id=${deposit.id})}">최신 상태 새로고침</a>
+</main></body></html>
