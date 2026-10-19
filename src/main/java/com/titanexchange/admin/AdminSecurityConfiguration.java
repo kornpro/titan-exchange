@@ -66,6 +66,7 @@ public class AdminSecurityConfiguration {
                 .requestMatchers(
                     HttpMethod.GET,
                     "/admin/reconciliation",
+                    "/admin/reconciliation/transfer",
                     "/admin/reconciliation/balance",
                     "/admin/reconciliation/balance/run",
                     "/admin/reconciliation/balance/runs",

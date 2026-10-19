@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.reconciliation.TransferCheckMapper">
+  <resultMap id="target" type="com.titanexchange.reconciliation.TransferCheckMapper$Target">
+    <constructor>
+      <arg column="id" javaType="string"/><arg column="status" javaType="string"/>
+      <arg column="account_id" javaType="string"/><arg column="asset_code" javaType="string"/>
+      <arg column="amount" javaType="java.math.BigDecimal"/><arg column="fee" javaType="java.math.BigDecimal"/>
+      <arg column="reserved_amount" javaType="java.math.BigDecimal"/>
+      <arg column="root_uuid" javaType="string"/><arg column="checked_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+  <resultMap id="differences" type="com.titanexchange.reconciliation.TransferCheckMapper$Differences">
+    <constructor>
+      <arg column="operation_differences" javaType="_long"/>
+      <arg column="entry_differences" javaType="_long"/>
+    </constructor>
+  </resultMap>
+  <!-- 테이블 이름은 외부 입력으로 만들지 않고 입금·출금 두 가지로 고정합니다. -->
+  <sql id="targetRow">
+    <choose>
+      <when test="kind == 'DEPOSIT'">
+        SELECT id,status,account_id,asset_code,amount,0::numeric AS fee,0::numeric AS reserved_amount,
+          root_uuid,credit_command_id,NULL::uuid AS request_command_id,NULL::uuid AS last_command_id
+        FROM exchange.deposits WHERE id=#{id}
+      </when>
+      <otherwise>
+        SELECT id,status,account_id,asset_code,amount,fee,reserved_amount,
+          root_uuid,NULL::uuid AS credit_command_id,request_command_id,last_command_id
+        FROM exchange.withdrawals WHERE id=#{id}
+      </otherwise>
+    </choose>
+  </sql>
+  <select id="find" resultMap="target">
+    WITH target AS (<include refid="targetRow"/>)
+    SELECT id::text,status,account_id::text,asset_code,amount,fee,reserved_amount,
+      root_uuid::text,transaction_timestamp() AS checked_at FROM target
+  </select>
+  <select id="differences" resultMap="differences">
+    WITH target AS MATERIALIZED (<include refid="targetRow"/>),
+    expected_operations AS (
+      SELECT credit_command_id AS command_id,'DEPOSIT_CREDIT'::text AS type FROM target
+        WHERE #{kind}='DEPOSIT' AND status IN ('CREDITED','REVIEW_REQUIRED')
+      UNION ALL
+      SELECT request_command_id,'WITHDRAWAL_RESERVE' FROM target WHERE #{kind}='WITHDRAWAL'
+      UNION ALL
+      SELECT last_command_id,'WITHDRAWAL_RELEASE' FROM target
+        WHERE #{kind}='WITHDRAWAL' AND status IN ('CANCELED','REJECTED','FAILED')
+      UNION ALL
+      SELECT last_command_id,'WITHDRAWAL_SETTLE' FROM target
+        WHERE #{kind}='WITHDRAWAL' AND status='CONFIRMED'
+    ),
+    -- 상태 변경 이력의 모든 명령도 조사합니다. 중간 단계에 잘못 쓰인 원장을 놓치지 않습니다.
+    related_commands AS (
+      SELECT command_id FROM exchange.transfer_events
+      <choose>
+        <when test="kind == 'DEPOSIT'">WHERE deposit_id=#{id}</when>
+        <otherwise>WHERE withdrawal_id=#{id}</otherwise>
+      </choose>
+      UNION SELECT credit_command_id FROM target
+      UNION SELECT request_command_id FROM target
+      UNION SELECT last_command_id FROM target
+    ),
+    actual_operations AS MATERIALIZED (
+      SELECT l.recorded_at,l.id,l.command_id,l.type
+      FROM related_commands r
+      JOIN exchange.commands c ON c.id=r.command_id
+      JOIN exchange.ledger_transactions l ON l.command_id=c.id AND l.recorded_at=c.recorded_at
+    ),
+    -- 기대하는 이동을 한 줄씩 적습니다. 수수료가 0이면 실제 원장처럼 생략합니다.
+    expected_entries AS (
+      SELECT o.command_id,o.type,m.account_id,t.asset_code,m.bucket,m.amount
+      FROM target t CROSS JOIN expected_operations o
+      CROSS JOIN LATERAL (VALUES
+        ('DEPOSIT_CREDIT',t.account_id,'AVAILABLE',t.amount),
+        ('DEPOSIT_CREDIT',CAST(#{clearingAccount,jdbcType=VARCHAR} AS uuid),'AVAILABLE',-t.amount),
+        ('WITHDRAWAL_RESERVE',t.account_id,'AVAILABLE',-(t.amount+t.fee)),
+        ('WITHDRAWAL_RESERVE',t.account_id,'RESERVED',t.amount+t.fee),
+        ('WITHDRAWAL_RELEASE',t.account_id,'RESERVED',-(t.amount+t.fee)),
+        ('WITHDRAWAL_RELEASE',t.account_id,'AVAILABLE',t.amount+t.fee),
+        ('WITHDRAWAL_SETTLE',t.account_id,'RESERVED',-(t.amount+t.fee)),
+        ('WITHDRAWAL_SETTLE',CAST(#{clearingAccount,jdbcType=VARCHAR} AS uuid),'AVAILABLE',t.amount),
+        ('WITHDRAWAL_SETTLE',CAST(#{feeAccount,jdbcType=VARCHAR} AS uuid),'AVAILABLE',t.fee)
+      ) AS m(type,account_id,bucket,amount)
+      WHERE m.type=o.type AND m.amount &lt;&gt; 0
+    ),
+    actual_entries AS (
+      SELECT o.command_id,o.type,e.account_id,e.asset_code,e.bucket,e.amount
+      FROM actual_operations o JOIN exchange.ledger_entries e
+        ON e.recorded_at=o.recorded_at AND e.ledger_transaction_id=o.id
+    ),
+    missing_operations AS (
+      SELECT command_id,type FROM expected_operations
+      EXCEPT ALL SELECT command_id,type FROM actual_operations
+    ),
+    extra_operations AS (
+      SELECT command_id,type FROM actual_operations
+      EXCEPT ALL SELECT command_id,type FROM expected_operations
+    ),
+    missing_entries AS (
+      SELECT * FROM expected_entries EXCEPT ALL SELECT * FROM actual_entries
+    ),
+    extra_entries AS (
+      SELECT * FROM actual_entries EXCEPT ALL SELECT * FROM expected_entries
+    )
+    SELECT (SELECT COUNT(*) FROM missing_operations)+(SELECT COUNT(*) FROM extra_operations) AS operation_differences,
+      (SELECT COUNT(*) FROM missing_entries)+(SELECT COUNT(*) FROM extra_entries) AS entry_differences
+  </select>
+</mapper>

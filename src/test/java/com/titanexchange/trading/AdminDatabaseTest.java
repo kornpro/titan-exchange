@@ -604,6 +604,34 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void transferReconciliationRequiresPermissionAndRendersReadOnlyReport() throws Exception {
+    String path = "/admin/reconciliation/transfer";
+    web.perform(get(path).with(login())).andExpect(status().isOk());
+    web.perform(get(path).param("id", "bad").with(login())).andExpect(status().isBadRequest());
+    web.perform(get(path).param("id", uuid(999).toString()).with(login()))
+        .andExpect(status().isNotFound());
+    web.perform(get(path).param("id", uuid(999).toString()).param("kind", "OTHER").with(login()))
+        .andExpect(status().isBadRequest());
+    sql.execute(
+        "INSERT INTO exchange.transfer_networks(code,enabled) VALUES ('SIM',true) ON CONFLICT DO"
+            + " NOTHING");
+    sql.update(
+        "INSERT INTO"
+            + " exchange.deposits(id,network_code,asset_code,transaction_hash,event_index,address,memo,amount,confirmations,status,reason_code,root_uuid,parent_uuid)"
+            + " VALUES(?,'SIM','TQUOTE','test',0,'unknown','',20,3,'HELD','UNKNOWN_ADDRESS',?,?)",
+        uuid(800),
+        uuid(801),
+        uuid(802));
+    web.perform(get(path).param("id", uuid(800).toString()).with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("검사한 항목이 모두 일치합니다")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("보류·재검토 사유는 별도로 조사")));
+    web.perform(get(path).with(jwt())).andExpect(status().isForbidden());
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get(path).with(login())).andExpect(status().isForbidden());
+  }
+
+  @Test
   void reconciliationShowsReportAndRequiresItsOwnPermission() throws Exception {
     var buy = place(BUYER_ACTOR, "admin-reconciliation", Side.BUY, "100", "1");
     web.perform(get("/admin/reconciliation").with(login())).andExpect(status().isOk());

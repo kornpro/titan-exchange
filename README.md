@@ -173,3 +173,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 출금 정체·소유권 복구 지연·반복 UNKNOWN 점검과 기존 경보 경로를 연결했습니다. [점검 기준과 운영 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/withdrawal-monitor-guide.md)를 참고하세요. 외부 발송은 기본 비활성입니다.
 
 모의 입금 관찰값 수집·확인·잔고 반영과 고객/관리자 조회를 연결했습니다. 기본 비활성이며 실제 노드·HTTP 연결은 아닙니다. [입금 수집과 실습 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/deposit-collection-guide.md)를 참고하세요.
+
+입출금 한 건의 상태·원장·출금 예약 대사를 관리자 읽기 전용 화면에 추가했습니다. [비교 기준과 한계](https://github.com/kornpro/titan-exchange-docs/blob/main/development/transfer-reconciliation-guide.md)를 참고하세요.
