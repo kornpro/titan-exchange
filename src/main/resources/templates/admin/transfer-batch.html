@@ -4,6 +4,8 @@
 <p th:text="${batch.statusText()}"></p>
 <p>대상: <span th:text="${batch.kind == 'DEPOSIT' ? '입금' : '출금'}"></span> / 생성 시각 <span th:text="${batch.fromTime}"></span> 이상, <span th:text="${batch.toTime}"></span> 미만</p>
 <p>처리 <span th:text="${batch.checkedCount}"></span> / 불일치 <span th:text="${batch.mismatchCount}"></span> / 실패 <span th:text="${batch.errorCount}"></span></p>
+<p>마지막 결과 저장 (UTC): <span th:text="${batch.lastProgressAt ?: '아직 기록 없음'}"></span></p>
+<p>정체 경보는 마지막 결과 저장 시각(없으면 요청 시각)을 기준으로 합니다. 대기·진행 지연을 조사하라는 의미이며 입출금 실패나 환불 지시가 아닙니다.</p>
 <p>회차 root_uuid: <code th:text="${batch.rootUuid}"></code></p>
 <p th:if="${!enabled}" class="alert alert-warning">이 서버의 작업자는 꺼져 있습니다. 다른 서버에도 작업자가 없으면 진행되지 않습니다.</p>
 <p class="alert alert-secondary">각 항목의 검사 시각은 서로 다릅니다. 종료·빈 목록만으로 정상 판단하지 마세요. 보류·재검토 사유와 실제 외부 지갑 자산은 별도 확인이 필요합니다. 저장 결과는 현재 상태와 다를 수 있으며 자동 수정하지 않습니다.</p>

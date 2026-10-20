@@ -70,11 +70,13 @@ class OperationalAlertDatabaseTest extends TradingDatabaseSupport {
     assertThat(alerts.finish(retry)).isZero();
   }
 
-  @Test
-  void localReceiverSeesStableKeyAndBodyButNewExecutionUuidOnRetry() throws Exception {
-    sql.execute(
-        "INSERT INTO exchange.operational_alerts(kind,source_id) VALUES"
-            + " ('OUTBOX_FAILED',gen_random_uuid())");
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {"OUTBOX_FAILED", "TRANSFER_CHECK_STALLED"})
+  void localReceiverSeesStableKeyAndBodyButNewExecutionUuidOnRetry(String kind) throws Exception {
+    sql.update(
+        "INSERT INTO exchange.operational_alerts(kind,source_id) VALUES (?,gen_random_uuid())",
+        kind);
     var keys = new CopyOnWriteArrayList<String>();
     var uuids = new CopyOnWriteArrayList<String>();
     var bodies = new CopyOnWriteArrayList<String>();

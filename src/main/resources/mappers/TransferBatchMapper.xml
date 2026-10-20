@@ -17,6 +17,7 @@
     <arg column="mismatch_count" javaType="_long"/>
     <arg column="error_count" javaType="_long"/>
     <arg column="root_uuid" javaType="string"/>
+    <arg column="last_progress_at" javaType="java.time.Instant"/>
 </constructor></resultMap>
 <resultMap id="result" type="com.titanexchange.reconciliation.TransferBatchResult"><constructor>
     <arg column="batch_id" javaType="string"/>
@@ -34,7 +35,7 @@
 </constructor></resultMap>
 
   <sql id="columns">id::text,admin_id::text,request_id::text,kind,from_time,to_time,status,created_at,
-    completed_at,after_time,after_id::text,checked_count,mismatch_count,error_count,root_uuid::text</sql>
+    completed_at,after_time,after_id::text,checked_count,mismatch_count,error_count,root_uuid::text,last_progress_at</sql>
   <select id="acquire" resultType="boolean">SELECT pg_try_advisory_xact_lock(71002,8)</select>
   <select id="pending" resultMap="batch">
     SELECT <include refid="columns"/> FROM exchange.transfer_check_batches b
@@ -63,7 +64,7 @@
       CAST(#{report,jdbcType=VARCHAR} AS jsonb),#{errorCode},CAST(#{uuid} AS uuid))
   </insert>
   <update id="advance">
-    UPDATE exchange.transfer_check_batches SET status='RUNNING',after_time=#{target.createdAt},after_id=CAST(#{target.id} AS uuid),
+    UPDATE exchange.transfer_check_batches SET status='RUNNING',last_progress_at=clock_timestamp(),after_time=#{target.createdAt},after_id=CAST(#{target.id} AS uuid),
       checked_count=checked_count+1,mismatch_count=mismatch_count+#{mismatch},error_count=error_count+#{error}
     WHERE id=CAST(#{id} AS uuid)
   </update>

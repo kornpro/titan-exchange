@@ -17,7 +17,8 @@ public record TransferBatch(
     long checkedCount,
     long mismatchCount,
     long errorCount,
-    String rootUuid) {
+    String rootUuid,
+    Instant lastProgressAt) {
   public String statusText() {
     return switch (status) {
       case "QUEUED" -> "대기 중";

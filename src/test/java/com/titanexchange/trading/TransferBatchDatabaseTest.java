@@ -115,6 +115,7 @@ class TransferBatchDatabaseTest extends TradingDatabaseSupport {
     var batch = start();
     assertThat(batches.tick()).isTrue();
     assertThat(reload(batch).checkedCount()).isEqualTo(1);
+    assertThat(reload(batch).lastProgressAt()).isNotNull();
     var restarted = new TransferBatchService(mapper, checks, permissions, transactionManager);
     finish(restarted, 60);
     var done = reload(batch);
@@ -196,9 +197,11 @@ class TransferBatchDatabaseTest extends TradingDatabaseSupport {
     assertThat(count("transfer_check_results")).isZero();
     assertThat(reload(batch).checkedCount()).isZero();
     assertThat(reload(batch).afterId()).isNull();
+    assertThat(reload(batch).lastProgressAt()).isNull();
     sql.execute("DROP TRIGGER test_fail_transfer_batch ON exchange.transfer_check_batches");
     finish(batches, 5);
     assertThat(reload(batch).checkedCount()).isEqualTo(1);
+    assertThat(reload(batch).lastProgressAt()).isNotNull();
     assertThat(count("transfer_check_results")).isEqualTo(1);
   }
 
@@ -269,6 +272,7 @@ class TransferBatchDatabaseTest extends TradingDatabaseSupport {
       var batch = batches.start(ADMIN, UUID.randomUUID(), "WITHDRAWAL", FROM, TO);
       finish(batches, 5);
       assertThat(reload(batch).checkedCount()).isEqualTo(1);
+      assertThat(reload(batch).lastProgressAt()).isNotNull();
       assertThat(
               mapper
                   .results(UUID.fromString(batch.id()), null, null, false)

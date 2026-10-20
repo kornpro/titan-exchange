@@ -11,6 +11,14 @@
       SELECT 'BALANCE_CHECK_STALLED',id FROM exchange.balance_check_batches
         WHERE status='RUNNING' AND COALESCE(last_progress_at,started_at) &lt;= CURRENT_TIMESTAMP - #{staleSeconds} * INTERVAL '1 second'
       UNION ALL
+      SELECT 'TRANSFER_MISMATCH',id FROM exchange.transfer_check_batches WHERE mismatch_count &gt; 0
+      UNION ALL
+      SELECT 'TRANSFER_CHECK_ERROR',id FROM exchange.transfer_check_batches WHERE error_count &gt; 0
+      UNION ALL
+      SELECT 'TRANSFER_CHECK_STALLED',id FROM exchange.transfer_check_batches
+        WHERE status IN ('QUEUED','RUNNING')
+          AND COALESCE(last_progress_at,created_at) &lt;= CURRENT_TIMESTAMP - #{staleSeconds} * INTERVAL '1 second'
+      UNION ALL
       SELECT 'OUTBOX_FAILED',id FROM exchange.outbox WHERE status='FAILED'
       UNION ALL
       SELECT kind,id FROM (<include refid="com.titanexchange.withdrawal.WithdrawalMonitorMapper.candidates"/>) withdrawal_issues
