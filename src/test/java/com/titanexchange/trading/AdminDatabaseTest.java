@@ -606,6 +606,118 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   @Autowired com.titanexchange.reconciliation.TransferBatchService transferBatches;
   @Autowired com.titanexchange.reconciliation.TransferBatchMapper transferBatchMapper;
 
+  @Autowired com.titanexchange.reconciliation.TransferResultNoteMapper transferNotes;
+
+  @Test
+  void transferNotesEnforceCsrfPermissionAndEscapeMemo() throws Exception {
+    grantBalanceRun();
+    var batch =
+        transferBatches.start(
+            ADMIN,
+            UUID.randomUUID(),
+            "DEPOSIT",
+            java.time.Instant.parse("2026-01-01T00:00:00Z"),
+            java.time.Instant.parse("2026-01-02T00:00:00Z"));
+    sql.update(
+        "DELETE FROM exchange.admin_role_members WHERE admin_id=? AND role_id IN (SELECT id FROM"
+            + " exchange.admin_roles WHERE code='OPERATOR')",
+        ADMIN);
+    UUID transfer = uuid(987);
+    transferBatchMapper.save(
+        new com.titanexchange.reconciliation.TransferBatchResult(
+            batch.id(),
+            transfer.toString(),
+            java.time.Instant.parse("2026-01-01T00:00:00Z"),
+            "ERROR",
+            java.time.Instant.now(),
+            null,
+            "QueryTimeoutException",
+            UUID.randomUUID().toString()));
+    String path = "/admin/reconciliation/transfer-result", request = UUID.randomUUID().toString();
+    web.perform(
+            get(path)
+                .param("batchId", batch.id())
+                .param("transferId", transfer.toString())
+                .with(login()))
+        .andExpect(status().isOk());
+    web.perform(
+            post(path + "/notes")
+                .param("batchId", batch.id())
+                .param("transferId", transfer.toString())
+                .param("requestId", request)
+                .param("kind", "ACTION_NOTE")
+                .param("memo", "<script>alert(1)</script>")
+                .with(login()))
+        .andExpect(status().isForbidden());
+    // 요청을 만든 뒤 VIEWER로 돌아온 상태: 메모 작성 권한을 다시 확인합니다.
+    web.perform(
+            post(path + "/notes")
+                .param("batchId", batch.id())
+                .param("transferId", transfer.toString())
+                .param("requestId", request)
+                .param("kind", "ACTION_NOTE")
+                .param("memo", "조사")
+                .with(login())
+                .with(csrf()))
+        .andExpect(status().isForbidden());
+    sql.update(
+        "INSERT INTO exchange.admin_role_members SELECT ?,id FROM exchange.admin_roles WHERE"
+            + " code='OPERATOR'",
+        ADMIN);
+    var response =
+        web.perform(
+                post(path + "/notes")
+                    .param("batchId", batch.id())
+                    .param("transferId", transfer.toString())
+                    .param("requestId", request)
+                    .param("kind", "ACTION_NOTE")
+                    .param("memo", "<script>alert(1)</script>")
+                    .param("adminId", uuid(999).toString())
+                    .with(login())
+                    .with(csrf()))
+            .andExpect(status().is3xxRedirection())
+            .andReturn();
+    web.perform(get(response.getResponse().getRedirectedUrl()).with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("&lt;script&gt;")))
+        .andExpect(
+            content()
+                .string(
+                    org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("<script>alert(1)</script>"))));
+    assertThat(transferNotes.history(batch.id(), transfer.toString(), 0).getFirst().adminId())
+        .isEqualTo(ADMIN.toString());
+    web.perform(
+            post(path + "/notes")
+                .param("batchId", batch.id())
+                .param("transferId", transfer.toString())
+                .param("requestId", request)
+                .param("kind", "ACTION_NOTE")
+                .param("memo", "다른 내용")
+                .with(login())
+                .with(csrf()))
+        .andExpect(status().isConflict());
+    web.perform(
+            get(path)
+                .param("batchId", batch.id())
+                .param("transferId", transfer.toString())
+                .param("afterId", "-1")
+                .with(login()))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            get(path)
+                .param("batchId", batch.id())
+                .param("transferId", uuid(999).toString())
+                .with(login()))
+        .andExpect(status().isNotFound());
+    web.perform(
+            get(path)
+                .param("batchId", batch.id())
+                .param("transferId", transfer.toString())
+                .with(jwt()))
+        .andExpect(status().isForbidden());
+  }
+
   @Test
   void transferBatchRequestChecksCsrfPermissionDuplicatesAndSavedReport() throws Exception {
     String path = "/admin/reconciliation/transfer-batches";

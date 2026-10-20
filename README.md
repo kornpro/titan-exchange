@@ -179,3 +179,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 기간별 입출금 점검 요청·재개·결과 저장과 50건 커서 조회를 추가했습니다. 작업자는 `TRANSFER_RECONCILIATION_ENABLED=true`로 켭니다. [일괄 점검 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/transfer-batch-guide.md)를 참고하세요.
 
 입출금 일괄 점검의 불일치·검사 실패·진행 정체를 기존 운영 경보로 연결했습니다. [판단 기준과 운영 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/transfer-batch-alert-guide.md)를 참고하세요. 외부 발송은 기본 비활성입니다.
+
+입출금 점검 결과별 확인 기록·조치 메모를 추가했습니다. 원래 결과를 변경하지 않고 관리자·요청 ID·추적 UUID를 별도 보존합니다. [사용 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/transfer-result-notes-guide.md)를 참고하세요.

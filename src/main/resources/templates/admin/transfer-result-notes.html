@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('입출금 점검 확인·조치 이력')}"></head>
+<body><header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4">
+<h1 class="h3">입출금 점검 확인·조치 이력</h1>
+<p class="alert alert-secondary">확인·조치 기록은 운영자가 남긴 설명입니다. 자금 정상 판정이나 문제 해결 인증이 아니며, 원래 점검 결과와 입출금 금액을 바꾸지 않습니다. 잘못 쓴 내용은 새 메모로 정정하세요.</p>
+<h2 class="h5" th:text="${issue.outcome == 'ERROR' ? '검사 실패' : issue.outcome == 'MISMATCH' ? '불일치' : '검사 항목 일치'}"></h2>
+<p>입출금 ID: <span th:text="${issue.transferId}"></span></p>
+<p>검사 시각 (UTC): <span th:text="${issue.checkedAt}"></span> / 검사 uuid: <code th:text="${issue.uuid}"></code></p>
+<p th:if="${issue.errorCode}" th:text="${issue.errorCode}"></p>
+<section th:with="result=${issue.result()}"><div th:if="${result}">
+<p>당시 상태: <span th:text="${result.status}"></span> / 업무 root_uuid: <code th:text="${result.rootUuid}"></code></p>
+<p th:if="${result.status == 'HELD' or result.status == 'REVIEW_REQUIRED'}" class="alert alert-warning">원장 일치 여부와 별도로 보류·재검토 사유를 조사하세요.</p>
+<table class="table"><thead><tr><th>항목</th><th>기준값</th><th>관측값</th><th>결과</th></tr></thead>
+<tbody><tr th:each="item : ${result.items}"><td th:text="${item.name}"></td><td th:text="${item.expected}"></td><td th:text="${item.actual}"></td><td th:text="${item.passed ? '일치' : '불일치'}"></td></tr></tbody></table>
+</div></section>
+<form th:if="${adminAccess.can('RECONCILIATION_NOTE')}" th:action="@{/admin/reconciliation/transfer-result/notes}" method="post" class="card p-3 my-4">
+<h2 class="h5">새 기록 남기기</h2>
+<input type="hidden" name="batchId" th:value="${issue.batchId}"><input type="hidden" name="transferId" th:value="${issue.transferId}">
+<input type="hidden" name="requestId" th:value="${requestId}">
+<label for="kind">기록 구분</label><select id="kind" name="kind" class="form-select mb-2"><option value="ACKNOWLEDGED">확인 기록</option><option value="ACTION_NOTE">조치 메모</option></select>
+<label for="memo">확인 내용 또는 수행한 조치 (1~2000자)</label><textarea id="memo" name="memo" class="form-control mb-2" maxlength="2000" rows="4" required></textarea>
+<button class="btn btn-primary" type="submit">기록 저장</button>
+</form>
+<h2 class="h5">저장된 이력</h2>
+<p th:if="${rows.isEmpty()}">이 페이지에 기록이 없습니다.</p>
+<section th:each="note : ${rows}" class="card p-3 mb-3">
+<h3 class="h6" th:text="${note.kindText()}"></h3>
+<p>기록 번호 <span th:text="${note.id}"></span> / 관리자 ID <span th:text="${note.adminId}"></span></p>
+<p>저장 (UTC): <span th:text="${note.createdAt}"></span> / 요청 ID: <span th:text="${note.requestId}"></span></p>
+<p style="white-space: pre-wrap; overflow-wrap: anywhere" th:text="${note.memo}"></p>
+<p>root_uuid: <code th:text="${note.rootUuid}"></code> / uuid: <code th:text="${note.uuid}"></code></p>
+</section>
+<a th:if="${next}" th:href="@{/admin/reconciliation/transfer-result(batchId=${issue.batchId},transferId=${issue.transferId},afterId=${next.id})}">다음 50건</a>
+<a th:href="@{/admin/reconciliation/transfer-result(batchId=${issue.batchId},transferId=${issue.transferId})}">처음부터 보기</a>
+<a th:href="@{/admin/reconciliation/transfer-batch(id=${issue.batchId})}">원래 점검 회차</a>
+</main></body></html>

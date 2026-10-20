@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.reconciliation.TransferResultNoteMapper">
+  <sql id="target">batch_id=CAST(#{batchId} AS uuid) AND transfer_id=CAST(#{transferId} AS uuid)</sql>
+  <sql id="columns">id,admin_id::text,request_id::text,batch_id::text,transfer_id::text,kind,memo,created_at,root_uuid::text,uuid::text</sql>
+  <select id="canWrite" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM exchange.admins a JOIN exchange.principals p ON p.id=a.principal_id
+      JOIN exchange.admin_role_members rm ON rm.admin_id=a.id
+      JOIN exchange.admin_role_permissions rp ON rp.role_id=rm.role_id
+      WHERE a.id=CAST(#{adminId} AS uuid) AND a.enabled AND p.enabled AND p.kind='ADMIN'
+        AND rp.permission_code='RECONCILIATION_NOTE')
+  </select>
+  <select id="result" resultType="com.titanexchange.reconciliation.TransferBatchResult">
+    SELECT batch_id::text,transfer_id::text,target_created_at,outcome,checked_at,report::text,error_code,uuid::text
+    FROM exchange.transfer_check_results WHERE <include refid="target"/>
+  </select>
+  <select id="lockResult" resultType="boolean">
+    SELECT TRUE FROM exchange.transfer_check_results WHERE <include refid="target"/> FOR UPDATE
+  </select>
+  <select id="request" resultType="com.titanexchange.reconciliation.TransferResultNote">
+    SELECT <include refid="columns"/> FROM exchange.transfer_result_notes
+    WHERE admin_id=CAST(#{adminId} AS uuid) AND request_id=CAST(#{requestId} AS uuid)
+  </select>
+  <insert id="insert">
+    INSERT INTO exchange.transfer_result_notes(admin_id,request_id,batch_id,transfer_id,kind,memo,root_uuid,uuid)
+    VALUES(CAST(#{adminId} AS uuid),CAST(#{requestId} AS uuid),CAST(#{batchId} AS uuid),CAST(#{transferId} AS uuid),
+      #{kind},#{memo},CAST(#{rootUuid} AS uuid),CAST(#{uuid} AS uuid))
+    ON CONFLICT(admin_id,request_id) DO NOTHING
+  </insert>
+  <select id="history" resultType="com.titanexchange.reconciliation.TransferResultNote">
+    SELECT <include refid="columns"/> FROM exchange.transfer_result_notes
+    WHERE <include refid="target"/> AND id > #{afterId} ORDER BY id LIMIT 51
+  </select>
+</mapper>

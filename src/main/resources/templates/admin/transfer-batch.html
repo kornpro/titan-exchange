@@ -19,6 +19,7 @@
 <div th:if="${result}"><p>당시 상태: <span th:text="${result.status}"></span> / 업무 root_uuid: <code th:text="${result.rootUuid}"></code></p>
 <p th:if="${result.status == 'HELD' or result.status == 'REVIEW_REQUIRED'}" class="alert alert-warning">원장 일치 여부와 별도로 보류·재검토 사유를 조사하세요.</p>
 <table class="table"><thead><tr><th>항목</th><th>기준값</th><th>관측값</th><th>결과</th></tr></thead><tbody><tr th:each="item : ${result.items}"><td th:text="${item.name}"></td><td th:text="${item.expected}"></td><td th:text="${item.actual}"></td><td th:text="${item.passed ? '일치' : '불일치'}"></td></tr></tbody></table></div>
+<a th:href="@{/admin/reconciliation/transfer-result(batchId=${row.batchId},transferId=${row.transferId})}">확인·조치 이력</a>
 <a th:href="@{/admin/reconciliation/transfer(kind=${batch.kind},id=${row.transferId})}">현재 상태로 다시 점검</a>
 </section>
 <a th:if="${next}" th:href="@{/admin/reconciliation/transfer-batch(id=${batch.id},afterTime=${next.targetCreatedAt},afterId=${next.transferId},issuesOnly=${issuesOnly})}">다음 50건</a>
