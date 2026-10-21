@@ -1,6 +1,6 @@
 package com.titanexchange.admin;
 
-import java.net.URI;
+import com.titanexchange.config.HttpsEndpoint;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -23,9 +23,8 @@ public class AdminSecurityConfiguration {
       @Value("${titan.admin.issuer}") String issuer,
       @Value("${titan.admin.client-id}") String clientId,
       @Value("${titan.admin.client-secret}") String secret) {
-    if (!"https".equalsIgnoreCase(URI.create(issuer).getScheme())
-        || clientId.isBlank()
-        || secret.isBlank()) {
+    HttpsEndpoint.issuer(issuer);
+    if (clientId.isBlank() || secret.isBlank()) {
       throw new IllegalArgumentException("관리자 OIDC HTTPS issuer, client-id, client-secret이 필요합니다.");
     }
     var client =

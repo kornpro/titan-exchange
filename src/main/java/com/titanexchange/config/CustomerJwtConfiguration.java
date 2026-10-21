@@ -1,6 +1,5 @@
 package com.titanexchange.config;
 
-import java.net.URI;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,8 +17,8 @@ public class CustomerJwtConfiguration {
       @Value("${titan.security.issuer}") String issuer,
       @Value("${titan.security.jwk-set-uri}") String jwks,
       @Value("${titan.security.audience}") String audience) {
-    requireHttps(issuer);
-    requireHttps(jwks);
+    HttpsEndpoint.issuer(issuer);
+    HttpsEndpoint.require(jwks);
     NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwks).build();
     decoder.setJwtValidator(validator(issuer, audience));
     return decoder;
@@ -42,11 +41,5 @@ public class CustomerJwtConfiguration {
         };
     return new DelegatingOAuth2TokenValidator<>(
         JwtValidators.createDefaultWithIssuer(issuer), claims);
-  }
-
-  private static void requireHttps(String value) {
-    URI uri = URI.create(value);
-    if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null)
-      throw new IllegalArgumentException("인증 서버 주소는 HTTPS여야 합니다.");
   }
 }

@@ -1,6 +1,6 @@
 package com.titanexchange.outbox;
 
-import java.net.URI;
+import com.titanexchange.config.HttpsEndpoint;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,12 +25,7 @@ public class OutboxConfiguration {
       HttpClient outboxHttpClient,
       @Value("${titan.outbox.order-result-url}") String url,
       @Value("${titan.outbox.bearer-token:}") String token) {
-    URI uri = URI.create(url);
-    if (!"https".equals(uri.getScheme())
-        || uri.getHost() == null
-        || uri.getUserInfo() != null
-        || uri.getFragment() != null)
-      throw new IllegalArgumentException("ORDER_RESULT 발송 대상은 서버 설정의 HTTPS 주소여야 합니다.");
+    var uri = HttpsEndpoint.require(url);
     var factory = new JdkClientHttpRequestFactory(outboxHttpClient);
     factory.setReadTimeout(Duration.ofSeconds(5));
     return new OutboxSender(RestClient.builder().requestFactory(factory).build(), uri, token);

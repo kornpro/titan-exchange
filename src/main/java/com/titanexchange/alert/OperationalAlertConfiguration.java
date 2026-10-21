@@ -1,6 +1,6 @@
 package com.titanexchange.alert;
 
-import java.net.URI;
+import com.titanexchange.config.HttpsEndpoint;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,13 +29,7 @@ public class OperationalAlertConfiguration {
       HttpClient operationalAlertHttpClient,
       @Value("${titan.alerts.url:}") String url,
       @Value("${titan.alerts.bearer-token:}") String token) {
-    URI uri = URI.create(url);
-    if (!"https".equals(uri.getScheme())
-        || uri.getHost() == null
-        || uri.getUserInfo() != null
-        || uri.getFragment() != null) {
-      throw new IllegalArgumentException("경보 수신 주소는 서버 설정의 HTTPS 주소여야 합니다.");
-    }
+    var uri = HttpsEndpoint.require(url);
     var factory = new JdkClientHttpRequestFactory(operationalAlertHttpClient);
     factory.setReadTimeout(Duration.ofSeconds(5));
     return new OperationalAlertDelivery(
