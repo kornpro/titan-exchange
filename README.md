@@ -197,3 +197,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 10분 지속 관측과 2분 구간 비교를 완료했습니다. `dev/observability/summarize_soak.py`로 관측 CSV를 요약할 수 있습니다. 측정 결과와 해석 범위는 [지속 거래 관측 문서](https://github.com/kornpro/titan-exchange-docs/blob/main/development/soak-trading-guide.md)에 기록합니다.
 
 [운영 배포 준비 점검](https://github.com/kornpro/titan-exchange-docs/blob/main/development/production-readiness-guide.md)을 정리했습니다. 외부 HTTPS 주소 검사를 공통 코드로 통일하고 잘못된 URI 오류에 입력 원문을 노출하지 않도록 했습니다. 실제 배포·외부 서비스 연결은 수행하지 않았습니다.
+
+[거래 readiness·liveness](https://github.com/kornpro/titan-exchange-docs/blob/main/development/trading-readiness-guide.md)를 분리했습니다. 거래 준비 상태는 Spring 요청 수락·DB 정상·엔진 RUNNING을 함께 확인합니다.

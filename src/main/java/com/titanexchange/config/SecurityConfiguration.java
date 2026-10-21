@@ -31,7 +31,14 @@ public class SecurityConfiguration {
     http.requestCache(cache -> cache.disable());
     http.authorizeHttpRequests(
         authorize -> {
-          authorize.requestMatchers(HttpMethod.GET, "/v1/markets", "/actuator/health").permitAll();
+          authorize
+              .requestMatchers(
+                  HttpMethod.GET,
+                  "/v1/markets",
+                  "/actuator/health",
+                  "/actuator/health/readiness",
+                  "/actuator/health/liveness")
+              .permitAll();
           if (enabled) {
             authorize
                 .requestMatchers(HttpMethod.POST, "/v1/withdrawals", "/v1/withdrawals/*/cancel")

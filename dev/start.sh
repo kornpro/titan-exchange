@@ -30,9 +30,10 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 wait_app() {
+  local wait_group="${1:-readiness}"
   for attempt in {1..90}; do
     kill -0 "$app_pid" 2>/dev/null || { echo 'Application failed. Check dev/runtime/app.log'; exit 1; }
-    if curl --silent --fail --cacert dev/runtime/certs/localhost.crt https://localhost:18443/actuator/health >/dev/null; then return; fi
+    if curl --silent --fail --cacert dev/runtime/certs/localhost.crt "https://localhost:18443/actuator/health/$wait_group" >/dev/null; then return; fi
     sleep 1
   done
   echo 'Application did not become ready.'; exit 1
@@ -41,7 +42,7 @@ wait_app() {
 TRANSFER_RECONCILIATION_ENABLED=false DEPOSIT_SIMULATOR_ENABLED=false WITHDRAWAL_SIMULATOR_ENABLED=false RECONCILIATION_ENABLED=false ADMIN_ENABLED=false CUSTOMER_API_ENABLED=false TRADING_ENGINE_ENABLED=false OUTBOX_ENABLED=false \
   "${java_demo[@]}" >>dev/runtime/app.log 2>&1 &
 app_pid=$!
-wait_app
+wait_app liveness
 month=$(date -u +%Y-%m-01)
 ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 \
   -v start_month="$month" -v month_count=4 <db/operations/create_partitions.sql >/dev/null
