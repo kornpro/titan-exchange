@@ -85,6 +85,7 @@ class FixedRateHttpTradingDatabaseTest extends TradingDatabaseSupport {
     int pending;
     long elapsed;
     JsonNode outcome;
+    final List<Long> postStarted = new ArrayList<>();
   }
 
   @Test
@@ -182,6 +183,156 @@ class FixedRateHttpTradingDatabaseTest extends TradingDatabaseSupport {
     System.out.println(report);
   }
 
+  private record Mixed(Attempt initial, Recovery recovery, long completionNanos) {}
+
+  @Test
+  @Timeout(90)
+  void newOrdersAndRetriesOverlapWithoutDuplicateTrades() throws Exception {
+    Files.deleteIfExists(DIRECTORY.resolve("mixed.txt"));
+    var maker =
+        settle(
+            send("POST", "/v1/orders", order("maker", "SELL", "1000"), sellerToken),
+            "maker",
+            sellerToken);
+    assertThat(maker.path("status").asString()).isEqualTo("OPEN");
+    final int rate = 300;
+    final int seconds = 3;
+    var slots = new Semaphore(32);
+    var results = new ArrayList<Mixed>();
+    int skippedLate = 0;
+    int skippedBusy = 0;
+    long began;
+    long finished;
+    // 처음 60개 슬롯 동안만 처리를 막아 재시도와 신규 유입이 겹치게 만듭니다.
+    try (var blocker = dataSource.getConnection()) {
+      blocker.setAutoCommit(false);
+      try (var statement = blocker.createStatement()) {
+        statement.execute("SELECT id FROM exchange.engine_state WHERE id=1 FOR UPDATE");
+      }
+      began = System.nanoTime();
+      try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+        var futures = new ArrayList<Future<Mixed>>();
+        for (int i = 0; i < rate * seconds; i++) {
+          long scheduled = began + TimeUnit.SECONDS.toNanos(i) / rate;
+          long remaining = scheduled - System.nanoTime();
+          if (remaining > 0) TimeUnit.NANOSECONDS.sleep(remaining);
+          if (i == 60) blocker.rollback();
+          if (System.nanoTime() - scheduled > MAX_LAG) {
+            skippedLate++;
+            continue;
+          }
+          // 슬롯은 최초 HTTP가 아니라 결과 확인·재시도까지 끝나야 반환합니다.
+          if (!slots.tryAcquire()) {
+            skippedBusy++;
+            continue;
+          }
+          String key = "mixed-" + i;
+          futures.add(
+              workers.submit(
+                  () -> {
+                    try {
+                      var first = submit(key, scheduled);
+                      assertThat(first.status()).isIn(200, 202, 503);
+                      var recovery = new Recovery();
+                      if (first.status() == 200) recovery.outcome = first.body();
+                      else {
+                        assertThat(first.body().path("code").asString())
+                            .isEqualTo(first.status() == 202 ? "RESULT_PENDING" : "QUEUE_FULL");
+                        recovery = recover(key, first);
+                      }
+                      assertThat(recovery.outcome.path("code").asString())
+                          .isEqualTo("ORDER_ACCEPTED");
+                      assertThat(recovery.outcome.path("status").asString()).isEqualTo("FILLED");
+                      return new Mixed(first, recovery, System.nanoTime() - scheduled);
+                    } finally {
+                      slots.release();
+                    }
+                  }));
+        }
+        for (var future : futures) results.add(future.get(25, TimeUnit.SECONDS));
+        finished = System.nanoTime();
+      } finally {
+        blocker.rollback();
+      }
+    }
+    assertThat(results.size() + skippedLate + skippedBusy).isEqualTo(rate * seconds);
+    long windowEnd = began + TimeUnit.SECONDS.toNanos(seconds);
+    long overlappingPosts =
+        results.stream()
+            .flatMap(r -> r.recovery().postStarted.stream())
+            .filter(time -> time < windowEnd)
+            .count();
+    assertThat(overlappingPosts).as("신규 유입 예정 구간의 실제 재시도 POST").isPositive();
+    var canceled =
+        settle(
+            send(
+                "POST",
+                "/v1/orders/" + maker.path("orderId").asString() + "/cancel",
+                json.writeValueAsString(Map.of("requestId", "maker-cancel")),
+                sellerToken),
+            "maker-cancel",
+            sellerToken);
+    assertThat(canceled.path("code").asString()).isEqualTo("ORDER_CANCELED");
+    assertThat(
+            sql.queryForList(
+                "SELECT request_id FROM exchange.commands WHERE actor_id=?",
+                String.class,
+                BUYER_ACTOR))
+        .containsExactlyInAnyOrderElementsOf(results.stream().map(r -> r.initial().key()).toList());
+    assertFinalState(results.size());
+    var report =
+        new StringBuilder("scope=scheduled_new_orders_with_bounded_retries_and_startup_db_stall\n")
+            .append(
+                "target_new_orders_per_second=300\n"
+                    + "generation_seconds=3\n"
+                    + "planned=900\n"
+                    + "queue_capacity=2\n"
+                    + "max_logical_in_flight=32\n")
+            .append("sent_new_orders=")
+            .append(results.size())
+            .append('\n')
+            .append("generator_skipped_late=")
+            .append(skippedLate)
+            .append('\n')
+            .append("generator_skipped_in_flight_limit=")
+            .append(skippedBusy)
+            .append('\n')
+            .append("retry_posts_during_generation_window=")
+            .append(overlappingPosts)
+            .append('\n');
+    for (int code : new int[] {200, 202, 503})
+      report
+          .append("initial_http_")
+          .append(code)
+          .append('=')
+          .append(results.stream().filter(r -> r.initial().status() == code).count())
+          .append('\n');
+    recoveryReport(
+        report,
+        "retry",
+        results.stream().filter(r -> r.initial().status() != 200).map(Mixed::recovery).toList());
+    latency(
+        report,
+        "initial_http",
+        results.stream().map(r -> r.initial().roundTrip()).sorted().toList());
+    latency(
+        report, "launch_lag", results.stream().map(r -> r.initial().launchLag()).sorted().toList());
+    latency(
+        report,
+        "scheduled_to_final",
+        results.stream().map(Mixed::completionNanos).sorted().toList());
+    report.append(
+        String.format(
+            Locale.ROOT, "generation_and_drain_seconds=%.3f\n", (finished - began) / 1e9));
+    report
+        .append("final_matched_orders=")
+        .append(results.size())
+        .append("\nfinal_consistency=passed\n");
+    Files.createDirectories(DIRECTORY);
+    Files.writeString(DIRECTORY.resolve("mixed.txt"), report);
+    System.out.println(report);
+  }
+
   private Recovery recover(String key, Attempt initial) throws Exception {
     var result = new Recovery();
     long began = System.nanoTime();
@@ -196,6 +347,7 @@ class FixedRateHttpTradingDatabaseTest extends TradingDatabaseSupport {
         response = send("GET", "/v1/commands/by-request-id/" + key, null, buyerToken);
       } else {
         result.posts++;
+        result.postStarted.add(System.nanoTime());
         response = send("POST", "/v1/orders", order(key, "BUY", "0.01"), buyerToken);
       }
       var value = json.readTree(response.body());
