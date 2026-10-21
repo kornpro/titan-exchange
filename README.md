@@ -193,3 +193,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 [신규 주문·재시도 혼합 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/mixed-http-load-guide.md)을 추가했습니다. 신규 접수·재시도·결과 조회를 분리 집계하고 예정 시각부터 최종 결과까지의 지연과 금융 정합성을 확인합니다.
 
 [지속 거래 JVM·큐 관측](https://github.com/kornpro/titan-exchange-docs/blob/main/development/soak-trading-guide.md)을 추가했습니다. 전용 DB에서 `./gradlew soakTradingTest -PsoakSeconds=120 --no-daemon`으로 실행하며 60~600초를 선택할 수 있습니다. 수동 GitHub 워크플로도 제공합니다.
+
+10분 지속 관측과 2분 구간 비교를 완료했습니다. `dev/observability/summarize_soak.py`로 관측 CSV를 요약할 수 있습니다. 측정 결과와 해석 범위는 [지속 거래 관측 문서](https://github.com/kornpro/titan-exchange-docs/blob/main/development/soak-trading-guide.md)에 기록합니다.
