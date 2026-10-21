@@ -78,3 +78,18 @@ jobs:
             build/reports/http-trading/
             build/test-results/httpTradingLoadTest/
           if-no-files-found: ignore
+      - name: Verify fixed-rate HTTP admission and final balances
+        run: ./gradlew fixedRateHttpTradingTest --no-daemon
+        env:
+          TEST_DB_URL: jdbc:postgresql://localhost:5432/titan_test
+          TEST_DB_USER: titan
+          TEST_DB_PASSWORD: test-only-password
+      - name: Preserve fixed-rate HTTP reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fixed-rate-http-reports
+          path: |
+            build/reports/fixed-rate-http/
+            build/test-results/fixedRateHttpTradingTest/
+          if-no-files-found: ignore

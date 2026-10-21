@@ -31,7 +31,7 @@ tasks.register('databaseTest', Test) {
     description = '전용 PostgreSQL 테스트 DB에서 Flyway와 MyBatis를 검증합니다.'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform { includeTags 'database'; excludeTags 'server-restart', 'sustained-load', 'http-load', 'backup-restore' }
+    useJUnitPlatform { includeTags 'database'; excludeTags 'server-restart', 'sustained-load', 'http-load', 'fixed-rate-load', 'backup-restore' }
     // 강제 종료 검증용 자식 JVM도 동일한 테스트 클래스와 의존성을 사용합니다.
     systemProperty 'titan.test.runtime-classpath', sourceSets.test.runtimeClasspath.asPath
 }
@@ -79,5 +79,13 @@ tasks.register('httpTradingLoadTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'http-load' }
+    outputs.upToDateWhen { false }
+}
+
+tasks.register('fixedRateHttpTradingTest', Test) {
+    description = '일정한 예정 간격의 HTTP 주문으로 발생기 누락·큐 거절·최종 정합성을 검증합니다.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'fixed-rate-load' }
     outputs.upToDateWhen { false }
 }
