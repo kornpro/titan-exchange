@@ -78,6 +78,184 @@ class FixedRateHttpTradingDatabaseTest extends TradingDatabaseSupport {
     runRate(300);
   }
 
+  private static class Recovery {
+    int posts;
+    int polls;
+    int queueFull;
+    int pending;
+    long elapsed;
+    JsonNode outcome;
+  }
+
+  @Test
+  @Timeout(90)
+  void rejectedRequestsRecoverWithOriginalKeysAndReplayOnlyOnce() throws Exception {
+    Files.deleteIfExists(DIRECTORY.resolve("recovery.txt"));
+    var maker =
+        settle(
+            send("POST", "/v1/orders", order("maker", "SELL", "1000"), sellerToken),
+            "maker",
+            sellerToken);
+    assertThat(maker.path("status").asString()).isEqualTo("OPEN");
+    var initial = new ArrayList<Attempt>();
+    // 전용 DB에서만 처리 지점을 잠시 막아 포화 응답을 확실히 재현합니다.
+    try (var blocker = dataSource.getConnection()) {
+      blocker.setAutoCommit(false);
+      try (var statement = blocker.createStatement()) {
+        statement.execute("SELECT id FROM exchange.engine_state WHERE id=1 FOR UPDATE");
+      }
+      try (var workers = Executors.newFixedThreadPool(8)) {
+        var futures = new ArrayList<Future<Attempt>>();
+        for (int i = 0; i < 32; i++) {
+          String key = "recover-" + i;
+          futures.add(workers.submit(() -> submit(key, System.nanoTime())));
+        }
+        for (var future : futures) initial.add(future.get(10, TimeUnit.SECONDS));
+      }
+      for (var attempt : initial) {
+        assertThat(attempt.status()).isIn(202, 503);
+        assertThat(attempt.body().path("code").asString())
+            .isEqualTo(attempt.status() == 202 ? "RESULT_PENDING" : "QUEUE_FULL");
+      }
+      assertThat(initial.stream().filter(a -> a.status() == 503).count()).isPositive();
+      assertThat(initial.stream().filter(a -> a.status() == 202).count()).isPositive();
+      blocker.rollback();
+    }
+    long began = System.nanoTime();
+    var recovered = new ArrayList<Recovery>();
+    try (var workers = Executors.newFixedThreadPool(8)) {
+      var futures = new ArrayList<Future<Recovery>>();
+      for (var attempt : initial)
+        futures.add(workers.submit(() -> recover(attempt.key(), attempt)));
+      for (var future : futures) recovered.add(future.get(25, TimeUnit.SECONDS));
+    }
+    long recoveryElapsed = System.nanoTime() - began;
+    // 이미 완료한 주문도 같은 키로 동시에 다시 보냅니다. 최초 결과 전체가 같아야 합니다.
+    var replays = new ArrayList<Recovery>();
+    try (var workers = Executors.newFixedThreadPool(8)) {
+      var futures = new ArrayList<Future<Recovery>>();
+      for (var attempt : initial) futures.add(workers.submit(() -> recover(attempt.key(), null)));
+      for (int i = 0; i < futures.size(); i++) {
+        var replay = futures.get(i).get(25, TimeUnit.SECONDS);
+        assertThat(replay.outcome).isEqualTo(recovered.get(i).outcome);
+        replays.add(replay);
+      }
+    }
+    var canceled =
+        settle(
+            send(
+                "POST",
+                "/v1/orders/" + maker.path("orderId").asString() + "/cancel",
+                json.writeValueAsString(Map.of("requestId", "maker-cancel")),
+                sellerToken),
+            "maker-cancel",
+            sellerToken);
+    assertThat(canceled.path("code").asString()).isEqualTo("ORDER_CANCELED");
+    assertThat(
+            sql.queryForList(
+                "SELECT request_id FROM exchange.commands WHERE actor_id=?",
+                String.class,
+                BUYER_ACTOR))
+        .containsExactlyInAnyOrderElementsOf(initial.stream().map(Attempt::key).toList());
+    assertFinalState(32);
+    var report =
+        new StringBuilder(
+            "scope=controlled_database_stall_then_bounded_retry_and_replay\n"
+                + "initial_requests=32\n"
+                + "workers=8\n"
+                + "queue_capacity=2\n");
+    report
+        .append("initial_pending=")
+        .append(initial.stream().filter(a -> a.status() == 202).count())
+        .append('\n');
+    report
+        .append("initial_queue_full=")
+        .append(initial.stream().filter(a -> a.status() == 503).count())
+        .append('\n');
+    report.append(
+        String.format(Locale.ROOT, "recovery_with_worker_wait_ms=%.3f\n", recoveryElapsed / 1e6));
+    recoveryReport(report, "recovery", recovered);
+    recoveryReport(report, "replay", replays);
+    report.append("final_matched_orders=32\nfinal_consistency=passed\n");
+    Files.createDirectories(DIRECTORY);
+    Files.writeString(DIRECTORY.resolve("recovery.txt"), report);
+    System.out.println(report);
+  }
+
+  private Recovery recover(String key, Attempt initial) throws Exception {
+    var result = new Recovery();
+    long began = System.nanoTime();
+    long deadline = began + TimeUnit.SECONDS.toNanos(15);
+    boolean polling = initial != null && initial.status() == 202;
+    int rejection = 0;
+    if (initial != null && initial.status() == 503) retryPause(key, rejection++);
+    while (System.nanoTime() < deadline) {
+      HttpResponse<String> response;
+      if (polling) {
+        result.polls++;
+        response = send("GET", "/v1/commands/by-request-id/" + key, null, buyerToken);
+      } else {
+        result.posts++;
+        response = send("POST", "/v1/orders", order(key, "BUY", "0.01"), buyerToken);
+      }
+      var value = json.readTree(response.body());
+      if (response.statusCode() == 200) {
+        assertThat(value.path("code").asString()).isEqualTo("ORDER_ACCEPTED");
+        assertThat(value.path("status").asString()).isEqualTo("FILLED");
+        UUID.fromString(value.path("commandId").asString());
+        result.outcome = value;
+        result.elapsed = System.nanoTime() - began;
+        return result;
+      }
+      if (!polling && response.statusCode() == 503) {
+        assertThat(value.path("code").asString()).isEqualTo("QUEUE_FULL");
+        result.queueFull++;
+        retryPause(key, rejection++);
+      } else if (!polling && response.statusCode() == 202) {
+        assertThat(value.path("code").asString()).isEqualTo("RESULT_PENDING");
+        result.pending++;
+        polling = true;
+        Thread.sleep(20);
+      } else if (polling && response.statusCode() == 404) {
+        Thread.sleep(20);
+      } else {
+        throw new AssertionError("예상하지 못한 복구 응답: " + response.statusCode() + " " + response.body());
+      }
+    }
+    throw new TimeoutException("복구 기한 초과: " + key);
+  }
+
+  private void retryPause(String key, int rejection) throws InterruptedException {
+    // 50, 100, 200, 400ms로 늘리고 키별 0~30ms를 더해 재시도 시점을 분산합니다.
+    long delay = 50L << Math.min(rejection, 3);
+    Thread.sleep(delay + Math.floorMod(key.hashCode() + rejection, 31));
+  }
+
+  private void recoveryReport(StringBuilder report, String name, List<Recovery> results) {
+    report
+        .append(name)
+        .append("_posts=")
+        .append(results.stream().mapToInt(r -> r.posts).sum())
+        .append('\n');
+    report
+        .append(name)
+        .append("_polls=")
+        .append(results.stream().mapToInt(r -> r.polls).sum())
+        .append('\n');
+    report
+        .append(name)
+        .append("_queue_full=")
+        .append(results.stream().mapToInt(r -> r.queueFull).sum())
+        .append('\n');
+    report
+        .append(name)
+        .append("_pending=")
+        .append(results.stream().mapToInt(r -> r.pending).sum())
+        .append('\n');
+    latency(
+        report, name + "_worker_to_result", results.stream().map(r -> r.elapsed).sorted().toList());
+  }
+
   private void runRate(int rate) throws Exception {
     Files.deleteIfExists(DIRECTORY.resolve("rate-" + rate + ".txt"));
     var maker =

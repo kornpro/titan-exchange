@@ -187,3 +187,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 [HTTP 동시 거래 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/http-trading-load-guide.md)을 추가했습니다. 서명 JWT·실제 HTTP·거래 엔진·DB를 연결해 주문·취소·재요청과 최종 잔고·원장을 확인합니다. 전용 DB에서 `./gradlew httpTradingLoadTest --no-daemon`으로 실행합니다.
 
 [고정 유입률 HTTP 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/fixed-rate-http-guide.md)을 추가했습니다. 예정 시간표에 따라 주문을 보내고 발생기 미전송·서버 큐 거절·최종 금융 정합성을 구분합니다. 전용 DB에서 `./gradlew fixedRateHttpTradingTest --no-daemon`으로 실행합니다.
+
+[큐 포화 후 재시도·회복 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/http-retry-recovery-guide.md)을 추가했습니다. 같은 요청 번호의 복구와 완료 후 재전송이 추가 체결을 만들지 않는지 확인합니다.
