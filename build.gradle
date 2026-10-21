@@ -31,7 +31,7 @@ tasks.register('databaseTest', Test) {
     description = '전용 PostgreSQL 테스트 DB에서 Flyway와 MyBatis를 검증합니다.'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform { includeTags 'database'; excludeTags 'server-restart', 'sustained-load', 'http-load', 'fixed-rate-load', 'backup-restore' }
+    useJUnitPlatform { includeTags 'database'; excludeTags 'server-restart', 'sustained-load', 'http-load', 'fixed-rate-load', 'soak-load', 'backup-restore' }
     // 강제 종료 검증용 자식 JVM도 동일한 테스트 클래스와 의존성을 사용합니다.
     systemProperty 'titan.test.runtime-classpath', sourceSets.test.runtimeClasspath.asPath
 }
@@ -87,5 +87,15 @@ tasks.register('fixedRateHttpTradingTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'fixed-rate-load' }
+    outputs.upToDateWhen { false }
+}
+
+// 장시간 관측은 명시적으로 실행합니다. 기본 2분, 최대 10분입니다.
+tasks.register('soakTradingTest', Test) {
+    description = '지속 거래 중 JVM 메모리·GC·큐를 관측하고 최종 정합성을 확인합니다.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'soak-load' }
+    systemProperty 'titan.soak.seconds', providers.gradleProperty('soakSeconds').getOrElse('120')
     outputs.upToDateWhen { false }
 }

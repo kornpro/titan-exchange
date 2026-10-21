@@ -57,6 +57,11 @@ public class TradingEngine implements SmartLifecycle {
     return state;
   }
 
+  /** 대기 중인 명령 수입니다. 현재 실행 중인 명령은 포함하지 않는 순간 관측값입니다. */
+  public int queuedCommands() {
+    return queue.size();
+  }
+
   @Override
   public boolean isRunning() {
     return state == State.RUNNING;

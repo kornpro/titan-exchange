@@ -191,3 +191,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 [큐 포화 후 재시도·회복 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/http-retry-recovery-guide.md)을 추가했습니다. 같은 요청 번호의 복구와 완료 후 재전송이 추가 체결을 만들지 않는지 확인합니다.
 
 [신규 주문·재시도 혼합 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/mixed-http-load-guide.md)을 추가했습니다. 신규 접수·재시도·결과 조회를 분리 집계하고 예정 시각부터 최종 결과까지의 지연과 금융 정합성을 확인합니다.
+
+[지속 거래 JVM·큐 관측](https://github.com/kornpro/titan-exchange-docs/blob/main/development/soak-trading-guide.md)을 추가했습니다. 전용 DB에서 `./gradlew soakTradingTest -PsoakSeconds=120 --no-daemon`으로 실행하며 60~600초를 선택할 수 있습니다. 수동 GitHub 워크플로도 제공합니다.
