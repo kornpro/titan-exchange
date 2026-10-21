@@ -72,11 +72,11 @@ class OrderApiDatabaseTest extends TradingDatabaseSupport {
     }
   }
 
-  String token(String subject, String scope) throws Exception {
+  static String token(String subject, String scope) throws Exception {
     return token(subject, scope, ISSUER, "titan-test", Instant.now().plusSeconds(300), KEY);
   }
 
-  String token(
+  static String token(
       String subject, String scope, String issuer, String audience, Instant expiry, KeyPair key)
       throws Exception {
     var claims =

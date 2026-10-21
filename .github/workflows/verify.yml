@@ -62,3 +62,19 @@ jobs:
             build/reports/sustained-trading/
             build/test-results/sustainedTradingTest/
           if-no-files-found: ignore
+
+      - name: Verify signed HTTP trading load and final balances
+        run: ./gradlew httpTradingLoadTest --no-daemon
+        env:
+          TEST_DB_URL: jdbc:postgresql://localhost:5432/titan_test
+          TEST_DB_USER: titan
+          TEST_DB_PASSWORD: test-only-password
+      - name: Preserve HTTP load reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: http-trading-reports
+          path: |
+            build/reports/http-trading/
+            build/test-results/httpTradingLoadTest/
+          if-no-files-found: ignore

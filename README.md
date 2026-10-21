@@ -183,3 +183,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 입출금 점검 결과별 확인 기록·조치 메모를 추가했습니다. 원래 결과를 변경하지 않고 관리자·요청 ID·추적 UUID를 별도 보존합니다. [사용 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/transfer-result-notes-guide.md)를 참고하세요.
 
 입출금 점검 회차·결과·조치 메모의 대용량 조회 검증 도구를 추가했습니다. [측정 방법과 결과](https://github.com/kornpro/titan-exchange-docs/blob/main/development/transfer-history-performance-guide.md)를 참고하세요.
+
+[HTTP 동시 거래 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/http-trading-load-guide.md)을 추가했습니다. 서명 JWT·실제 HTTP·거래 엔진·DB를 연결해 주문·취소·재요청과 최종 잔고·원장을 확인합니다. 전용 DB에서 `./gradlew httpTradingLoadTest --no-daemon`으로 실행합니다.
