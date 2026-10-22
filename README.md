@@ -205,3 +205,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 [실제 프로세스 정상 종료 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/process-shutdown-guide.md): SIGTERM·진행 중 HTTP 주문·소유권 반환·재시작 재요청을 연결해 확인합니다.
 
 [HTTP 종료 대기 제한 초과](https://github.com/kornpro/titan-exchange-docs/blob/main/development/shutdown-timeout-guide.md): 제한 초과 후 커밋 완료와 커밋 전 강제 종료를 나눠 DB 결과·동일 키 복구를 검증합니다.
+
+[엔진 20초 종료 대기 초과](https://github.com/kornpro/titan-exchange-docs/blob/main/development/engine-shutdown-timeout-guide.md): 실제 제한 초과 로그·프로세스 종료·미확정 정산 롤백·동일 키 복구를 검증합니다.

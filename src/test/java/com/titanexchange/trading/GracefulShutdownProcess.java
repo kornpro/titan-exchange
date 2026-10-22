@@ -23,7 +23,7 @@ public class GracefulShutdownProcess {
         app.run(
             "--server.port=0",
             "--spring.lifecycle.timeout-per-shutdown-phase="
-                + (args[1].equals("timeout") ? "1s" : "30s"),
+                + (args[1].endsWith("timeout") ? "1s" : "30s"),
             "--server.address=127.0.0.1",
             "--server.ssl.enabled=false",
             "--titan.trading.engine-enabled=true",
@@ -49,7 +49,9 @@ public class GracefulShutdownProcess {
                 public void beforeCommit(TransactionExecution transaction) {
                   try {
                     Files.writeString(directory.resolve("at-commit"), "ready");
-                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                    long deadline =
+                        System.nanoTime()
+                            + TimeUnit.SECONDS.toNanos(args[1].equals("engine-timeout") ? 120 : 20);
                     while (!Files.exists(directory.resolve("release"))) {
                       if (context.getBean(TradingEngine.class).state()
                           == TradingEngine.State.STOPPING)

@@ -105,20 +105,33 @@ class GracefulShutdownDatabaseTest extends TradingDatabaseSupport {
 
   @Test
   void httpShutdownTimeoutStillAllowsActiveCommitToFinish() throws Exception {
-    verifyTimeoutRecovery(false);
+    verifyTimeoutRecovery(ShutdownEnd.COMMIT);
   }
 
   @Test
   void forcedExitAfterHttpShutdownTimeoutRollsBackAndSameKeyCanBeRetried() throws Exception {
-    verifyTimeoutRecovery(true);
+    verifyTimeoutRecovery(ShutdownEnd.FORCE_EXIT);
   }
 
-  private void verifyTimeoutRecovery(boolean forceExit) throws Exception {
+  @Test
+  void engineStopTimeoutExitsWithoutCommittingAndRestartRecovers() throws Exception {
+    verifyTimeoutRecovery(ShutdownEnd.ENGINE_TIMEOUT);
+  }
+
+  private enum ShutdownEnd {
+    COMMIT,
+    FORCE_EXIT,
+    ENGINE_TIMEOUT
+  }
+
+  private void verifyTimeoutRecovery(ShutdownEnd ending) throws Exception {
+    boolean rolledBack = ending != ShutdownEnd.COMMIT;
     sql.update("UPDATE exchange.principals SET issuer=?", OrderApiDatabaseTest.ISSUER);
     place(SELLER_ACTOR, "maker", Side.SELL, "100", "1");
     int originalLedgerRows = count("ledger_entries");
     Path first = Files.createDirectory(directory.resolve("timed-out"));
-    Process child = start(first, "timeout");
+    Process child =
+        start(first, ending == ShutdownEnd.ENGINE_TIMEOUT ? "engine-timeout" : "timeout");
     try (var http = HttpClient.newHttpClient()) {
       var active =
           http.sendAsync(
@@ -141,21 +154,32 @@ class GracefulShutdownDatabaseTest extends TradingDatabaseSupport {
               sql.queryForObject(
                   "SELECT owner_uuid FROM exchange.engine_state WHERE id=1", String.class))
           .isNotNull();
-      if (forceExit) {
+      var competitor = new TradingEngine(service, dataSource, 10, false);
+      try {
+        assertThatThrownBy(competitor::start).hasRootCauseMessage("ENGINE_ALREADY_OWNED");
+      } finally {
+        competitor.stop();
+      }
+      if (ending == ShutdownEnd.FORCE_EXIT) {
         child.destroyForcibly();
-      } else {
+      } else if (ending == ShutdownEnd.COMMIT) {
         Files.writeString(first.resolve("release"), "continue");
       }
-      assertThat(child.waitFor(35, TimeUnit.SECONDS)).isTrue();
+      // ENGINE_TIMEOUT은 강제 종료나 커밋 해제 없이 실제 20초 대기 초과를 기다립니다.
+      assertThat(child.waitFor(40, TimeUnit.SECONDS)).isTrue();
+      if (ending == ShutdownEnd.ENGINE_TIMEOUT) {
+        assertThat(Files.readString(first.resolve("output.log")))
+            .contains("거래 스레드 종료를 확인하지 못했습니다. 소유권은 아직 반환하지 않습니다.");
+      }
       // 종료 제한 초과 시 HTTP 응답 여부는 금융 결과의 증거로 사용하지 않습니다.
       try {
         var response = active.get(20, TimeUnit.SECONDS);
         assertThat(response.statusCode()).isIn(200, 202, 503);
-        if (forceExit) assertThat(response.statusCode()).isNotEqualTo(200);
+        if (rolledBack) assertThat(response.statusCode()).isNotEqualTo(200);
       } catch (java.util.concurrent.ExecutionException error) {
         assertThat(error.getCause()).isInstanceOf(IOException.class);
       }
-      if (forceExit) {
+      if (rolledBack) {
         assertThat(count("commands")).isEqualTo(1);
         assertThat(count("trades")).isZero();
         assertThat(count("outbox")).isEqualTo(1);
@@ -178,7 +202,7 @@ class GracefulShutdownDatabaseTest extends TradingDatabaseSupport {
           http.send(
               request(second, "/v1/commands/by-request-id/active", null, 5),
               HttpResponse.BodyHandlers.ofString());
-      assertThat(beforeRetry.statusCode()).isEqualTo(forceExit ? 404 : 200);
+      assertThat(beforeRetry.statusCode()).isEqualTo(rolledBack ? 404 : 200);
       var retry =
           http.send(
               request(second, "/v1/orders", order("active"), 15),
@@ -186,7 +210,7 @@ class GracefulShutdownDatabaseTest extends TradingDatabaseSupport {
       assertThat(retry.statusCode()).isEqualTo(200);
       var json = JsonMapper.builder().build();
       assertThat(json.readTree(retry.body()).path("status").asString()).isEqualTo("FILLED");
-      if (!forceExit)
+      if (!rolledBack)
         assertThat(json.readTree(retry.body())).isEqualTo(json.readTree(beforeRetry.body()));
       var replay =
           http.send(
