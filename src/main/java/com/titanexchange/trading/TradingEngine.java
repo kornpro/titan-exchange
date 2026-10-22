@@ -14,6 +14,7 @@ import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.server.context.WebServerGracefulShutdownLifecycle;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
@@ -65,6 +66,12 @@ public class TradingEngine implements SmartLifecycle {
   @Override
   public boolean isRunning() {
     return state == State.RUNNING;
+  }
+
+  @Override
+  public int getPhase() {
+    // 종료는 높은 phase부터 진행합니다. HTTP 접수 차단·응답 대기 후 엔진을 종료합니다.
+    return WebServerGracefulShutdownLifecycle.SMART_LIFECYCLE_PHASE - 1;
   }
 
   @Override
