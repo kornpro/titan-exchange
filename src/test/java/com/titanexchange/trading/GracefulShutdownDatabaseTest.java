@@ -103,6 +103,110 @@ class GracefulShutdownDatabaseTest extends TradingDatabaseSupport {
     }
   }
 
+  @Test
+  void httpShutdownTimeoutStillAllowsActiveCommitToFinish() throws Exception {
+    verifyTimeoutRecovery(false);
+  }
+
+  @Test
+  void forcedExitAfterHttpShutdownTimeoutRollsBackAndSameKeyCanBeRetried() throws Exception {
+    verifyTimeoutRecovery(true);
+  }
+
+  private void verifyTimeoutRecovery(boolean forceExit) throws Exception {
+    sql.update("UPDATE exchange.principals SET issuer=?", OrderApiDatabaseTest.ISSUER);
+    place(SELLER_ACTOR, "maker", Side.SELL, "100", "1");
+    int originalLedgerRows = count("ledger_entries");
+    Path first = Files.createDirectory(directory.resolve("timed-out"));
+    Process child = start(first, "timeout");
+    try (var http = HttpClient.newHttpClient()) {
+      var active =
+          http.sendAsync(
+              request(first, "/v1/orders", order("active"), 15),
+              HttpResponse.BodyHandlers.ofString());
+      waitFor(child, first, () -> Files.exists(first.resolve("at-commit")));
+      child.destroy();
+      // HTTP 대기 단계를 넘어 엔진 stop에 도달했지만 거래는 아직 커밋하지 않았습니다.
+      waitFor(child, first, () -> Files.exists(first.resolve("engine-stopping")));
+      assertThat(Files.readString(first.resolve("output.log")))
+          .contains(
+              "Shutdown phase "
+                  + org.springframework.boot.web.server.context.WebServerGracefulShutdownLifecycle
+                      .SMART_LIFECYCLE_PHASE)
+          .contains("still running after timeout of 1000ms");
+      assertThat(child.isAlive()).isTrue();
+      assertThat(count("commands")).isEqualTo(1);
+      assertThat(count("trades")).isZero();
+      assertThat(
+              sql.queryForObject(
+                  "SELECT owner_uuid FROM exchange.engine_state WHERE id=1", String.class))
+          .isNotNull();
+      if (forceExit) {
+        child.destroyForcibly();
+      } else {
+        Files.writeString(first.resolve("release"), "continue");
+      }
+      assertThat(child.waitFor(35, TimeUnit.SECONDS)).isTrue();
+      // 종료 제한 초과 시 HTTP 응답 여부는 금융 결과의 증거로 사용하지 않습니다.
+      try {
+        var response = active.get(20, TimeUnit.SECONDS);
+        assertThat(response.statusCode()).isIn(200, 202, 503);
+        if (forceExit) assertThat(response.statusCode()).isNotEqualTo(200);
+      } catch (java.util.concurrent.ExecutionException error) {
+        assertThat(error.getCause()).isInstanceOf(IOException.class);
+      }
+      if (forceExit) {
+        assertThat(count("commands")).isEqualTo(1);
+        assertThat(count("trades")).isZero();
+        assertThat(count("outbox")).isEqualTo(1);
+        assertThat(count("ledger_entries")).isEqualTo(originalLedgerRows);
+        balance(BUYER, "TQUOTE", "1000", "0");
+        balance(SELLER, "TBASE", "9", "1");
+      } else {
+        assertThat(count("commands")).isEqualTo(2);
+        assertThat(count("trades")).isEqualTo(1);
+        balance(BUYER, "TQUOTE", "900", "0");
+        assertThat(
+                sql.queryForObject(
+                    "SELECT owner_uuid FROM exchange.engine_state WHERE id=1", String.class))
+            .isNull();
+      }
+      assertLedgerAndReservations();
+      Path second = Files.createDirectory(directory.resolve("recovered"));
+      Process recovered = start(second, "normal");
+      var beforeRetry =
+          http.send(
+              request(second, "/v1/commands/by-request-id/active", null, 5),
+              HttpResponse.BodyHandlers.ofString());
+      assertThat(beforeRetry.statusCode()).isEqualTo(forceExit ? 404 : 200);
+      var retry =
+          http.send(
+              request(second, "/v1/orders", order("active"), 15),
+              HttpResponse.BodyHandlers.ofString());
+      assertThat(retry.statusCode()).isEqualTo(200);
+      var json = JsonMapper.builder().build();
+      assertThat(json.readTree(retry.body()).path("status").asString()).isEqualTo("FILLED");
+      if (!forceExit)
+        assertThat(json.readTree(retry.body())).isEqualTo(json.readTree(beforeRetry.body()));
+      var replay =
+          http.send(
+              request(second, "/v1/orders", order("active"), 15),
+              HttpResponse.BodyHandlers.ofString());
+      assertThat(replay.statusCode()).isEqualTo(200);
+      assertThat(json.readTree(replay.body())).isEqualTo(json.readTree(retry.body()));
+      assertThat(count("commands")).isEqualTo(2);
+      assertThat(count("trades")).isEqualTo(1);
+      assertThat(count("outbox")).isEqualTo(2);
+      balance(BUYER, "TQUOTE", "900", "0");
+      balance(BUYER, "TBASE", "1", "0");
+      balance(SELLER, "TQUOTE", "100", "0");
+      balance(SELLER, "TBASE", "9", "0");
+      assertLedgerAndReservations();
+      recovered.destroy();
+      assertThat(recovered.waitFor(35, TimeUnit.SECONDS)).isTrue();
+    }
+  }
+
   private Process start(Path signals, String mode) throws Exception {
     var builder =
         new ProcessBuilder(

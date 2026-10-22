@@ -22,6 +22,8 @@ public class GracefulShutdownProcess {
     var context =
         app.run(
             "--server.port=0",
+            "--spring.lifecycle.timeout-per-shutdown-phase="
+                + (args[1].equals("timeout") ? "1s" : "30s"),
             "--server.address=127.0.0.1",
             "--server.ssl.enabled=false",
             "--titan.trading.engine-enabled=true",
@@ -38,7 +40,7 @@ public class GracefulShutdownProcess {
             "--titan.alerts.enabled=false",
             "--titan.deposit.simulator-enabled=false",
             "--titan.withdrawal.simulator-enabled=false");
-    if (args[1].equals("pause")) {
+    if (!args[1].equals("normal")) {
       context
           .getBean(ConfigurableTransactionManager.class)
           .addListener(
@@ -49,6 +51,9 @@ public class GracefulShutdownProcess {
                     Files.writeString(directory.resolve("at-commit"), "ready");
                     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
                     while (!Files.exists(directory.resolve("release"))) {
+                      if (context.getBean(TradingEngine.class).state()
+                          == TradingEngine.State.STOPPING)
+                        Files.writeString(directory.resolve("engine-stopping"), "ready");
                       if (System.nanoTime() >= deadline)
                         throw new IllegalStateException("커밋 대기 초과");
                       Thread.sleep(10);
