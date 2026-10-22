@@ -231,6 +231,7 @@ public class TradingEngine implements SmartLifecycle {
     }
   }
 
+  /** 새 접수와 대기 요청은 거절하고, 이미 실행 중인 거래의 결과를 기다린 뒤 소유권을 반환합니다. */
   @Override
   public void stop() {
     Thread running;

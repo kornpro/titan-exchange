@@ -199,3 +199,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 [운영 배포 준비 점검](https://github.com/kornpro/titan-exchange-docs/blob/main/development/production-readiness-guide.md)을 정리했습니다. 외부 HTTPS 주소 검사를 공통 코드로 통일하고 잘못된 URI 오류에 입력 원문을 노출하지 않도록 했습니다. 실제 배포·외부 서비스 연결은 수행하지 않았습니다.
 
 [거래 readiness·liveness](https://github.com/kornpro/titan-exchange-docs/blob/main/development/trading-readiness-guide.md)를 분리했습니다. 거래 준비 상태는 Spring 요청 수락·DB 정상·엔진 RUNNING을 함께 확인합니다.
+
+[거래 엔진 종료 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/trading-shutdown-guide.md): 실행 중 커밋 대기, 대기·신규 요청 거절, 소유권 반환과 재시작 중복 방지를 확인합니다.
