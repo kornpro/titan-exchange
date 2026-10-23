@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """동일 스키마의 두 실제 Git 버전으로 격리 DB 배포·복귀를 검증합니다."""
+import argparse
 import hashlib
 import json
 import os
@@ -32,6 +33,10 @@ def sha(path):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--expand-schema", action="store_true",
+                        help="새 임시 빌드에만 테스트 V21 nullable 컬럼을 추가")
+    args = parser.parse_args()
     docker = shutil.which("docker")
     java_home = os.environ.get("JAVA_HOME")
     if not docker or not java_home:
@@ -49,7 +54,8 @@ def main():
     name = "titan-release-" + token
     created = False
     result = {"status": "RUNNING", "old_commit": old, "new_commit": new,
-              "scope": "same-schema V20, internal engine commands and HTTP readiness"}
+              "scope": "internal engine commands and HTTP readiness",
+              "schema_mode": "test-expanded-V21" if args.expand_schema else "same-schema-V20"}
 
     def interrupted(*_):
         raise KeyboardInterrupt()
@@ -72,13 +78,21 @@ def main():
                 run(["git", "archive", "--format=tar", "-o", str(archive), commit], cwd=ROOT)
                 run(["tar", "-xf", str(archive), "-C", str(source)])
                 migrations[label] = {p.name: sha(p) for p in (source / "src/main/resources/db/migration").glob("*.sql")}
+                if args.expand_schema and label == "new":
+                    fixture = ROOT / "dev/recovery/fixtures/V21__rehearsal_order_note.sql"
+                    target = source / "src/main/resources/db/migration" / fixture.name
+                    if any(int(name.split("__")[0][1:]) >= 21 for name in migrations[label]):
+                        raise RuntimeError("V21 이상이 이미 있는 버전은 테스트 확장 모드에서 지원하지 않습니다.")
+                    shutil.copy2(fixture, target)
+                    result["test_migration"] = {"name": fixture.name, "sha256": sha(fixture)}
                 logged([str(source / "gradlew"), "bootJar", "--offline", "--no-daemon"], output / (label + "-build.log"), cwd=source)
                 jars = [p for p in (source / "build/libs").glob("*.jar") if not p.name.endswith("-plain.jar")]
                 if len(jars) != 1:
                     raise RuntimeError("실행 JAR 하나를 확인하지 못했습니다.")
                 artifact = output / (label + ".jar")
                 shutil.copy2(jars[0], artifact)
-                artifacts[label] = {"commit": commit, "sha256": sha(artifact)}
+                artifacts[label] = {"commit": commit, "sha256": sha(artifact),
+                                    "test_migration_added": args.expand_schema and label == "new"}
                 unpacked = scratch / (label + "-runtime")
                 with zipfile.ZipFile(artifact) as jar:
                     jar.extractall(unpacked)
@@ -123,6 +137,25 @@ def main():
                 logged([str(Path(java_home) / "bin/java"), "-Xmx256m", "-cp", classpath,
                         "com.titanexchange.trading.DeploymentRehearsalProcess", stage, str(output)],
                        output / (stage + ".log"), env=env, cwd=ROOT)
+                if args.expand_schema and stage in ("upgrade", "rollback"):
+                    # 새 스키마가 적용·보존되고 기존 컬럼을 쓰는 이전 앱이 동작하는지 확인합니다.
+                    sql("""DO $$ BEGIN
+                        IF NOT EXISTS (SELECT 1 FROM public.flyway_schema_history WHERE version='21' AND success)
+                        THEN RAISE EXCEPTION 'test V21 missing'; END IF;
+                        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='exchange'
+                          AND table_name='orders' AND column_name='rehearsal_note' AND is_nullable='YES')
+                        THEN RAISE EXCEPTION 'test column missing'; END IF;
+                    END $$;""")
+                    if stage == "upgrade":
+                        sql("UPDATE exchange.orders SET rehearsal_note='test-preserved';")
+                    else:
+                        sql("""DO $$ BEGIN
+                            IF (SELECT count(*) FROM exchange.orders WHERE rehearsal_note='test-preserved')<>3
+                              OR (SELECT count(*) FROM exchange.orders WHERE rehearsal_note IS NULL)<>1
+                            THEN RAISE EXCEPTION 'expanded values not preserved'; END IF;
+                        END $$;""")
+                    (output / (stage + "-expanded.txt")).write_text(sql(
+                        "SELECT rehearsal_note,count(*) FROM exchange.orders GROUP BY rehearsal_note ORDER BY rehearsal_note;"))
                 (output / (stage + "-state.txt")).write_text(sql(status_sql))
                 owner = sql("SELECT CASE WHEN owner_uuid IS NULL THEN 'RELEASED' ELSE 'OWNED' END FROM exchange.engine_state;")
                 if "RELEASED" not in owner or "OWNED" in owner:
@@ -150,7 +183,7 @@ def main():
                       "environment=isolated titan_test; no external traffic or wallet",
                       "old_commit=" + old, "new_commit=" + new,
                       "sequence=old -> new -> old; sequential processes",
-                      "schema=same migration bytes required; no DB downgrade",
+                      "schema=" + result["schema_mode"] + "; no DB downgrade",
                       "checks=HTTP readiness, internal commands, replay, balances, ledger, ownership",
                       "evidence=result.json and stage logs/state/result files",
                       "not_performed=proxy routing, remote auth, HTTP trading, production deployment"]

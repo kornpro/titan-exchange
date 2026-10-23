@@ -66,3 +66,15 @@ python3 -m unittest discover -s dev/recovery -p test_migration_review.py
 DB에 연결하지 않고 두 Git 커밋의 migration 이름·버전·내용 SHA-256을 비교합니다. 작업 디렉터리의 미커밋 변경은 포함하지 않습니다. 출력은 JSON이며 종료 코드는 SAME_FILES=0, APPENDED_REVIEW_REQUIRED=2, BLOCKED=3, 입력·Git 오류=4입니다. 0도 DB 호환성이나 배포 승인 결과는 아닙니다.
 
 현재 저장소의 `V정수__이름.sql` 형식만 지원합니다. 기존 수정·삭제·이름 변경·과거 번호 삽입·중복 번호·빈 migration 집합·지원하지 않는 형식은 차단합니다. Repeatable이나 소수 버전은 Flyway 자체가 잘못된 것이 아니라 이 도구에서 지원하지 않는 것입니다. SQL 의미·실제 적용 이력·애플리케이션 호환성은 별도 검증합니다. [스키마 변경 배포 기준](https://github.com/kornpro/titan-exchange-docs/blob/main/development/schema-compatibility-guide.md)을 함께 확인하세요.
+
+## 테스트 전용 확장 스키마에서 이전 앱 실행
+
+```sh
+python3 dev/recovery/deployment_rehearsal.py --expand-schema
+```
+
+기본 모드의 동일 migration 제한을 유지하면서, 이 명시적 모드에서만 새 버전의 임시 소스에 `fixtures/V21__rehearsal_order_note.sql`을 복사합니다. 두 원본 커밋의 migration은 같아야 하고 V21 이상이 이미 있으면 거절합니다. 운영 migration에는 추가하지 않습니다.
+
+테스트 V21은 orders에 nullable rehearsal_note 컬럼 하나를 추가합니다. upgrade 단계 후 SQL로 합성 메모를 저장하고 이전 앱 복귀 후 기존 메모 3건 보존·추가 주문의 NULL 1건을 확인합니다. 메모 쓰기는 검증 도구의 SQL이며 새 앱 기능이 아닙니다. 새 JAR은 커밋 그대로가 아닌 테스트 migration 추가 빌드임을 result.json에 표시합니다.
+
+기존 거래·readiness·재시도·잔고·원장 검증은 그대로 수행하며 Flyway 검증을 끄거나 이력을 고치지 않습니다. 이 nullable 컬럼 사례의 성공을 모든 스키마 변경의 호환성으로 해석하지 않습니다. [확장 스키마 리허설 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/expanded-schema-rehearsal-guide.md)를 참고하세요.
