@@ -32,14 +32,14 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--expand-schema", action="store_true",
                         help="새 임시 빌드에만 테스트 V21 nullable 컬럼을 추가")
     modes.add_argument("--incompatible-schema", action="store_true",
                        help="새 임시 빌드에 이전 주문을 거절하는 테스트 제약 추가")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     docker = shutil.which("docker")
     java_home = os.environ.get("JAVA_HOME")
     if not docker or not java_home:
@@ -213,6 +213,7 @@ def main():
             (output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
             print("Rehearsal evidence:", output)
     print(result["status"], "commands=", result["commands"], "trades=", result["trades"])
+    return output
 
 
 if __name__ == "__main__":

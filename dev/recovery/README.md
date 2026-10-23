@@ -88,3 +88,15 @@ python3 dev/recovery/deployment_rehearsal.py --incompatible-schema
 이 모드는 --expand-schema와 함께 사용할 수 없습니다. 새 임시 JAR에만 테스트 V21 CHECK(original_quantity >= 0.4)를 넣습니다. 기존 합성 주문은 통과하지만 이전 앱의 0.2 주문이 실제 23514·rehearsal_min_quantity 오류로 실패해야 합니다. 준비 단계의 새 앱은 migration만 적용하고 추가 주문은 보내지 않습니다.
 
 이전 앱의 readiness 200 → 주문 실패·엔진 FAILED → readiness 503, 8개 금융 테이블 전체 내용과 명령 순번 불변을 확인합니다. 예상한 거절이 확인되어야 결과가 PASS_EXPECTED_REJECTION이며 compatibility는 INCOMPATIBLE입니다. 종료 코드 0은 부정 시험 통과이지 배포 가능 판정이 아닙니다. 거래 도중 일반 오류·시간 초과·예상 밖 성공이면 실패합니다. [부정 사례 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/incompatible-schema-guide.md)를 참고하세요.
+
+## 세 사례를 한 번에 실행하기
+
+```sh
+python3 dev/recovery/deployment_suite.py
+```
+
+동일 스키마 → nullable 컬럼 추가 → 비호환 제약 순서로 실행합니다. 각 사례는 별도 임시 DB·JAR·증거 디렉터리를 사용하며 병렬 실행하지 않습니다. 어느 단계든 오류나 예상 밖 결과가 나오면 중단하고 나머지는 NOT_RUN으로 표시합니다.
+
+`titan-suite-<ID>/summary.json`과 `summary.txt`에 시험 결과와 사례별 호환성, 하위 증거 경로를 기록합니다. checks_status=PASS는 세 시험이 의도대로 동작했다는 뜻이고 deployment_approval은 항상 NOT_ASSESSED입니다. 비호환 사례의 compatibility는 INCOMPATIBLE 그대로입니다. 종료 코드 0을 배포 허가로 사용하지 마세요.
+
+판정 규칙·실패 중단은 `python3 -m unittest discover -s dev/recovery -p 'test_*.py'`로 확인하며 CI에도 연결되어 있습니다. 무거운 세 리허설 묶음은 이 명령으로 직접 실행하고 일반 CI에 자동 추가하지 않았습니다.
