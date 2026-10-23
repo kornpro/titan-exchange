@@ -55,3 +55,14 @@ python3 dev/recovery/deployment_rehearsal.py
 `dev/runtime/recovery/titan-release-<실행 ID>/`에 두 JAR·SHA-256·커밋·migration 해시, 빌드 로그, 단계별 거래/상태 결과, `execution-record.txt`, `result.json`을 남깁니다. 프로세스는 순차 실행하며 Spring context를 닫은 뒤 다음 버전을 시작합니다. 실행이 만든 라벨을 확인한 컨테이너·볼륨만 삭제하고 결과 파일은 보관합니다. 같은 소스의 Gradle 검증과 동시에 실행하지 마세요.
 
 기준 커밋은 HTTP 종료 phase 수정 전 버전입니다. 이전 버전 복귀는 해당 수정까지 되돌립니다. 이 기준은 리허설 사례이며 운영 롤백 권장 버전이 아닙니다. 자세한 범위는 [문서 저장소의 배포 리허설 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/deployment-rehearsal-guide.md)를 확인하세요.
+
+## 배포 커밋의 migration 변경 분류
+
+```sh
+python3 dev/recovery/migration_review.py --base 1181d53 --target HEAD
+python3 -m unittest discover -s dev/recovery -p test_migration_review.py
+```
+
+DB에 연결하지 않고 두 Git 커밋의 migration 이름·버전·내용 SHA-256을 비교합니다. 작업 디렉터리의 미커밋 변경은 포함하지 않습니다. 출력은 JSON이며 종료 코드는 SAME_FILES=0, APPENDED_REVIEW_REQUIRED=2, BLOCKED=3, 입력·Git 오류=4입니다. 0도 DB 호환성이나 배포 승인 결과는 아닙니다.
+
+현재 저장소의 `V정수__이름.sql` 형식만 지원합니다. 기존 수정·삭제·이름 변경·과거 번호 삽입·중복 번호·빈 migration 집합·지원하지 않는 형식은 차단합니다. Repeatable이나 소수 버전은 Flyway 자체가 잘못된 것이 아니라 이 도구에서 지원하지 않는 것입니다. SQL 의미·실제 적용 이력·애플리케이션 호환성은 별도 검증합니다. [스키마 변경 배포 기준](https://github.com/kornpro/titan-exchange-docs/blob/main/development/schema-compatibility-guide.md)을 함께 확인하세요.

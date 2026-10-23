@@ -211,3 +211,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 [배포·롤백 실행 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/deployment-rollback-runbook.md)와 실행 기록 양식을 추가했습니다. `db/operations/deployment_status.sql`은 배포 전후 Flyway·엔진 상태·세션 락을 읽기 전용으로 관측합니다.
 
 [격리 배포·이전 버전 복귀 리허설](https://github.com/kornpro/titan-exchange-docs/blob/main/development/deployment-rehearsal-guide.md)을 추가했습니다. `python3 dev/recovery/deployment_rehearsal.py`로 동일 스키마의 두 JAR을 이전 → 현재 → 이전 순서로 실행하고 거래·재요청·잔고 보존을 확인합니다.
+
+[스키마 변경 배포 기준](https://github.com/kornpro/titan-exchange-docs/blob/main/development/schema-compatibility-guide.md)을 추가했습니다. `python3 dev/recovery/migration_review.py --base <배포-커밋> --target HEAD`는 migration 변경을 분류하며 DB 호환성을 자동 승인하지 않습니다.
