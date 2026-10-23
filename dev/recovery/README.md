@@ -41,3 +41,17 @@ python3 dev/recovery/backup_restore.py
 각 컨테이너는 CPU 2개·메모리 512MiB로 제한하고 실행이 만든 소유 라벨을 확인한 뒤 제거합니다. 백업 파일과 로그는 로컬 무시 목록에 남으며 자동 업로드하지 않습니다. 일반 테스트와 동시에 실행하지 마세요.
 
 이는 쓰기를 멈춘 작은 합성 DB의 논리 백업 실습입니다. 운영 DB의 지속 쓰기, WAL/PITR, 역할·권한 복원, 외부 지갑·인증 서비스의 복구, 암호화·외부 보관·보존 정책, 실제 RPO/RTO는 별도 범위입니다. 복원 대상에서 외부 알림을 발송하지 않습니다.
+
+## 동일 스키마의 두 버전 배포·복귀 리허설
+
+```sh
+python3 dev/recovery/deployment_rehearsal.py
+```
+
+현재 HEAD와 고정 기준 커밋 `1181d53`을 별도 임시 경로에서 `bootJar --offline`으로 빌드합니다. JDK 25·Docker·기존 Gradle 의존성 캐시가 필요합니다. 운영 소스·빌드 설정의 미커밋 변경은 거절하며, 전체 migration 파일의 이름과 SHA-256이 같은 경우에만 진행합니다. 새 임시 PostgreSQL만 생성하고 외부 DB 주소는 받지 않습니다.
+
+기존 백업 시험의 합성 부분 체결 데이터를 준비한 뒤 이전 → 현재 → 이전 버전으로 실행합니다. 보관한 JAR의 BOOT-INF/classes·lib를 풀어 쓰고 테스트 전용 Java 진입점 하나만 추가합니다. 거래는 내부 엔진 명령이며 HTTP는 readiness만 확인합니다. `java -jar` 실행·원격 인증·프록시 배포의 검증은 아닙니다.
+
+`dev/runtime/recovery/titan-release-<실행 ID>/`에 두 JAR·SHA-256·커밋·migration 해시, 빌드 로그, 단계별 거래/상태 결과, `execution-record.txt`, `result.json`을 남깁니다. 프로세스는 순차 실행하며 Spring context를 닫은 뒤 다음 버전을 시작합니다. 실행이 만든 라벨을 확인한 컨테이너·볼륨만 삭제하고 결과 파일은 보관합니다. 같은 소스의 Gradle 검증과 동시에 실행하지 마세요.
+
+기준 커밋은 HTTP 종료 phase 수정 전 버전입니다. 이전 버전 복귀는 해당 수정까지 되돌립니다. 이 기준은 리허설 사례이며 운영 롤백 권장 버전이 아닙니다. 자세한 범위는 [문서 저장소의 배포 리허설 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/deployment-rehearsal-guide.md)를 확인하세요.
