@@ -215,3 +215,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 [스키마 변경 배포 기준](https://github.com/kornpro/titan-exchange-docs/blob/main/development/schema-compatibility-guide.md)을 추가했습니다. `python3 dev/recovery/migration_review.py --base <배포-커밋> --target HEAD`는 migration 변경을 분류하며 DB 호환성을 자동 승인하지 않습니다.
 
 [테스트 확장 스키마 리허설](https://github.com/kornpro/titan-exchange-docs/blob/main/development/expanded-schema-rehearsal-guide.md): `deployment_rehearsal.py --expand-schema`는 새 임시 JAR에만 nullable 컬럼을 추가하고 이전 앱의 시작·거래·기존 값 보존을 검사합니다.
+
+[스키마 호환성 부정 사례](https://github.com/kornpro/titan-exchange-docs/blob/main/development/incompatible-schema-guide.md): `deployment_rehearsal.py --incompatible-schema`는 readiness 성공 뒤 제약 위반·전체 금융 데이터 롤백·readiness 실패 전환을 검증합니다.

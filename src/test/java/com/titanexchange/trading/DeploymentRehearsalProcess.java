@@ -19,8 +19,8 @@ public class DeploymentRehearsalProcess {
     if (url == null || !URI.create(url.substring(5)).getPath().equals("/titan_test"))
       throw new IllegalStateException("전용 titan_test DB가 필요합니다.");
     String stage = args[0];
-    if (!Set.of("before", "upgrade", "rollback").contains(stage))
-      throw new IllegalArgumentException("잘못된 단계");
+    if (!Set.of("before", "upgrade", "rollback", "prepare-incompatible", "reject-incompatible")
+        .contains(stage)) throw new IllegalArgumentException("잘못된 단계");
     Path output = Path.of(args[1]);
     Properties checkpoint = new Properties();
     try (var reader = Files.newBufferedReader(output.resolve("checkpoint.properties"))) {
@@ -71,6 +71,15 @@ public class DeploymentRehearsalProcess {
       require(
           new BigDecimal(replay.remainingQuantity()).compareTo(new BigDecimal("0.6")) == 0,
           "stored remaining quantity");
+      if (stage.equals("prepare-incompatible")) {
+        require(count(sql, "commands") == 2 && count(sql, "trades") == 1, "preserved state");
+        writeNegativeResult(sql, output, stage, "PREPARED");
+        return;
+      }
+      if (stage.equals("reject-incompatible")) {
+        rejectIncompatibleOrder(engine, sql, port, output, stage);
+        return;
+      }
       int beforeCommands = stage.equals("rollback") ? 3 : 2;
       require(count(sql, "commands") == beforeCommands, "preserved commands");
       require(count(sql, "trades") == beforeCommands - 1, "preserved trades");
@@ -162,6 +171,88 @@ public class DeploymentRehearsalProcess {
               + (commands - 1)
               + "\nreadiness=200\n");
     }
+  }
+
+  private static Map<String, List<String>> tradingSnapshot(JdbcTemplate sql) {
+    var result = new TreeMap<String, List<String>>();
+    for (String table :
+        List.of(
+            "commands",
+            "orders",
+            "trades",
+            "balances",
+            "ledger_entries",
+            "ledger_transactions",
+            "outbox",
+            "outbox_payloads")) {
+      result.put(
+          table,
+          sql.queryForList(
+              "SELECT to_jsonb(t)::text FROM exchange."
+                  + table
+                  + " t ORDER BY to_jsonb(t)::text COLLATE \"C\"",
+              String.class));
+    }
+    return result;
+  }
+
+  private static void rejectIncompatibleOrder(
+      TradingEngine engine, JdbcTemplate sql, int port, Path output, String stage)
+      throws Exception {
+    var before = tradingSnapshot(sql);
+    var request =
+        new PlaceOrder(
+            id(2),
+            "incompatible-sell",
+            id(21),
+            Side.SELL,
+            new BigDecimal("100"),
+            new BigDecimal("0.2"));
+    boolean expectedFailure = false;
+    try {
+      engine.submit(request).await(Duration.ofSeconds(10));
+    } catch (java.util.concurrent.ExecutionException error) {
+      for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
+        if (cause instanceof java.sql.SQLException failure
+            && "23514".equals(failure.getSQLState())
+            && failure.getMessage().contains("rehearsal_min_quantity")) expectedFailure = true;
+      }
+    }
+    require(expectedFailure, "exact check constraint failure");
+    long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+    while (engine.state() != TradingEngine.State.FAILED && System.nanoTime() < deadline)
+      Thread.sleep(10);
+    require(engine.state() == TradingEngine.State.FAILED, "engine failed closed");
+    engine.stop();
+    require(before.equals(tradingSnapshot(sql)), "all financial rows rolled back");
+    require(
+        sql.queryForObject("SELECT last_command_sequence FROM exchange.engine_state", Long.class)
+            == 2L,
+        "sequence unchanged");
+    try (var http = HttpClient.newHttpClient()) {
+      var probe =
+          HttpRequest.newBuilder(
+                  URI.create("http://127.0.0.1:" + port + "/actuator/health/readiness"))
+              .timeout(Duration.ofSeconds(5))
+              .build();
+      require(
+          http.send(probe, HttpResponse.BodyHandlers.ofString()).statusCode() == 503,
+          "readiness after failure");
+    }
+    writeNegativeResult(
+        sql, output, stage, "EXPECTED_REJECTION_23514;readiness_before=200;readiness_after=503");
+  }
+
+  private static void writeNegativeResult(
+      JdbcTemplate sql, Path output, String stage, String outcome) throws Exception {
+    long epoch = sql.queryForObject("SELECT epoch FROM exchange.engine_state", Long.class);
+    Files.writeString(
+        output.resolve(stage + "-result.txt"),
+        "outcome="
+            + outcome
+            + "\nepoch="
+            + epoch
+            + "\ncommands=2\ntrades=1\ncompatibility=INCOMPATIBLE\n");
   }
 
   private static UUID id(int value) {

@@ -34,8 +34,11 @@ def sha(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--expand-schema", action="store_true",
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--expand-schema", action="store_true",
                         help="새 임시 빌드에만 테스트 V21 nullable 컬럼을 추가")
+    modes.add_argument("--incompatible-schema", action="store_true",
+                       help="새 임시 빌드에 이전 주문을 거절하는 테스트 제약 추가")
     args = parser.parse_args()
     docker = shutil.which("docker")
     java_home = os.environ.get("JAVA_HOME")
@@ -55,7 +58,8 @@ def main():
     created = False
     result = {"status": "RUNNING", "old_commit": old, "new_commit": new,
               "scope": "internal engine commands and HTTP readiness",
-              "schema_mode": "test-expanded-V21" if args.expand_schema else "same-schema-V20"}
+              "schema_mode": ("test-incompatible-V21" if args.incompatible_schema else
+                              "test-expanded-V21" if args.expand_schema else "same-schema-V20")}
 
     def interrupted(*_):
         raise KeyboardInterrupt()
@@ -78,8 +82,10 @@ def main():
                 run(["git", "archive", "--format=tar", "-o", str(archive), commit], cwd=ROOT)
                 run(["tar", "-xf", str(archive), "-C", str(source)])
                 migrations[label] = {p.name: sha(p) for p in (source / "src/main/resources/db/migration").glob("*.sql")}
-                if args.expand_schema and label == "new":
-                    fixture = ROOT / "dev/recovery/fixtures/V21__rehearsal_order_note.sql"
+                if (args.expand_schema or args.incompatible_schema) and label == "new":
+                    fixture_name = ("V21__rehearsal_quantity_constraint.sql" if args.incompatible_schema
+                                    else "V21__rehearsal_order_note.sql")
+                    fixture = ROOT / "dev/recovery/fixtures" / fixture_name
                     target = source / "src/main/resources/db/migration" / fixture.name
                     if any(int(name.split("__")[0][1:]) >= 21 for name in migrations[label]):
                         raise RuntimeError("V21 이상이 이미 있는 버전은 테스트 확장 모드에서 지원하지 않습니다.")
@@ -92,7 +98,7 @@ def main():
                 artifact = output / (label + ".jar")
                 shutil.copy2(jars[0], artifact)
                 artifacts[label] = {"commit": commit, "sha256": sha(artifact),
-                                    "test_migration_added": args.expand_schema and label == "new"}
+                                    "test_migration_added": (args.expand_schema or args.incompatible_schema) and label == "new"}
                 unpacked = scratch / (label + "-runtime")
                 with zipfile.ZipFile(artifact) as jar:
                     jar.extractall(unpacked)
@@ -131,7 +137,11 @@ def main():
             status_sql = (ROOT / "db/operations/deployment_status.sql").read_text()
             (output / "seed-state.txt").write_text(sql(status_sql))
             epochs = []
-            for stage, label in [("before", "old"), ("upgrade", "new"), ("rollback", "old")]:
+            stages = [("before", "old"), ("upgrade", "new"), ("rollback", "old")]
+            if args.incompatible_schema:
+                stages = [("before", "old"), ("prepare-incompatible", "new"), ("reject-incompatible", "old")]
+            result["stages"] = [stage for stage, _ in stages]
+            for stage, label in stages:
                 runtime = scratch / (label + "-runtime/BOOT-INF")
                 classpath = os.pathsep.join([str(scratch / "driver"), str(runtime / "classes"), str(runtime / "lib/*")])
                 logged([str(Path(java_home) / "bin/java"), "-Xmx256m", "-cp", classpath,
@@ -164,7 +174,17 @@ def main():
                 epochs.append(int(values["epoch"]))
             if not epochs[0] < epochs[1] < epochs[2]:
                 raise RuntimeError("버전 전환의 소유권 epoch가 증가하지 않았습니다.")
-            result.update(status="PASS", epochs=epochs, commands=4, trades=3, outbox=4)
+            if args.incompatible_schema:
+                sql("""DO $$ BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM public.flyway_schema_history WHERE version='21' AND success)
+                      OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='rehearsal_min_quantity'
+                        AND conrelid='exchange.orders'::regclass)
+                    THEN RAISE EXCEPTION 'test constraint missing'; END IF;
+                END $$;""")
+                result.update(status="PASS_EXPECTED_REJECTION", compatibility="INCOMPATIBLE",
+                              epochs=epochs, commands=2, trades=1, outbox=2)
+            else:
+                result.update(status="PASS", epochs=epochs, commands=4, trades=3, outbox=4)
     except BaseException as error:
         result.update(status="FAILED", error_type=type(error).__name__)
         raise
@@ -182,7 +202,7 @@ def main():
             record = ["Titan Exchange isolated deployment rehearsal", "status=" + result["status"],
                       "environment=isolated titan_test; no external traffic or wallet",
                       "old_commit=" + old, "new_commit=" + new,
-                      "sequence=old -> new -> old; sequential processes",
+                      "stages=" + ",".join(result.get("stages", [])),
                       "schema=" + result["schema_mode"] + "; no DB downgrade",
                       "checks=HTTP readiness, internal commands, replay, balances, ledger, ownership",
                       "evidence=result.json and stage logs/state/result files",
@@ -192,7 +212,7 @@ def main():
             (output / "execution-record.txt").write_text("\n".join(record) + "\n")
             (output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
             print("Rehearsal evidence:", output)
-    print("PASS: old -> new -> old; commands=4, trades=3, outbox=4")
+    print(result["status"], "commands=", result["commands"], "trades=", result["trades"])
 
 
 if __name__ == "__main__":

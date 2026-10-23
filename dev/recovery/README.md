@@ -78,3 +78,13 @@ python3 dev/recovery/deployment_rehearsal.py --expand-schema
 테스트 V21은 orders에 nullable rehearsal_note 컬럼 하나를 추가합니다. upgrade 단계 후 SQL로 합성 메모를 저장하고 이전 앱 복귀 후 기존 메모 3건 보존·추가 주문의 NULL 1건을 확인합니다. 메모 쓰기는 검증 도구의 SQL이며 새 앱 기능이 아닙니다. 새 JAR은 커밋 그대로가 아닌 테스트 migration 추가 빌드임을 result.json에 표시합니다.
 
 기존 거래·readiness·재시도·잔고·원장 검증은 그대로 수행하며 Flyway 검증을 끄거나 이력을 고치지 않습니다. 이 nullable 컬럼 사례의 성공을 모든 스키마 변경의 호환성으로 해석하지 않습니다. [확장 스키마 리허설 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/expanded-schema-rehearsal-guide.md)를 참고하세요.
+
+## 시작은 되지만 주문이 실패하는 부정 사례
+
+```sh
+python3 dev/recovery/deployment_rehearsal.py --incompatible-schema
+```
+
+이 모드는 --expand-schema와 함께 사용할 수 없습니다. 새 임시 JAR에만 테스트 V21 CHECK(original_quantity >= 0.4)를 넣습니다. 기존 합성 주문은 통과하지만 이전 앱의 0.2 주문이 실제 23514·rehearsal_min_quantity 오류로 실패해야 합니다. 준비 단계의 새 앱은 migration만 적용하고 추가 주문은 보내지 않습니다.
+
+이전 앱의 readiness 200 → 주문 실패·엔진 FAILED → readiness 503, 8개 금융 테이블 전체 내용과 명령 순번 불변을 확인합니다. 예상한 거절이 확인되어야 결과가 PASS_EXPECTED_REJECTION이며 compatibility는 INCOMPATIBLE입니다. 종료 코드 0은 부정 시험 통과이지 배포 가능 판정이 아닙니다. 거래 도중 일반 오류·시간 초과·예상 밖 성공이면 실패합니다. [부정 사례 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/incompatible-schema-guide.md)를 참고하세요.
