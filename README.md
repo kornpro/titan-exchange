@@ -220,4 +220,6 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 
 [배포 전 스키마 검증 묶음](https://github.com/kornpro/titan-exchange-docs/blob/main/development/deployment-suite-guide.md): `python3 dev/recovery/deployment_suite.py`로 세 리허설을 순차 실행하고 시험 통과와 호환성 판단을 분리한 요약을 생성합니다.
 
-[실제 환경 연결 계획](https://github.com/kornpro/titan-exchange-docs/blob/main/development/production-integration-plan.md)에 남은 작업의 우선순위·완료 조건과 스테이징 준비 양식을 정리했습니다. 다음 구현은 스테이징 설정 계약과 실행 전 설정 검사입니다.
+[실제 환경 연결 계획](https://github.com/kornpro/titan-exchange-docs/blob/main/development/production-integration-plan.md)에 남은 작업의 우선순위·완료 조건과 스테이징 준비 양식을 정리했습니다. 스테이징 실행 전 설정 검사를 구현했습니다.
+
+[스테이징 설정 검사 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/staging-settings-guide.md): `python3 dev/staging/check_settings.py`는 현재 환경 변수의 필수값·기능 조합을 검사합니다. 네트워크 요청은 하지 않으며 입력값을 출력하지 않습니다.

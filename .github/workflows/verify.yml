@@ -24,6 +24,8 @@ jobs:
           java-version: '25'
       - name: Verify deployment review tools
         run: python3 -m unittest discover -s dev/recovery -p 'test_*.py'
+      - name: Verify staging settings checker
+        run: python3 -m unittest discover -s dev/staging -p 'test_*.py'
       - name: Build and verify
         run: ./gradlew build databaseTest --no-daemon
         env:

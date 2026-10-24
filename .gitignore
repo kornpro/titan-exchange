@@ -22,3 +22,5 @@ out/
 /dev/performance/__pycache__/
 
 /dev/recovery/__pycache__/
+
+/dev/staging/__pycache__/
