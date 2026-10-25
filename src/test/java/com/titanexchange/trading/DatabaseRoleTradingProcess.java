@@ -6,9 +6,9 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.UUID;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 격리 리허설 전용. DDL과 초기 데이터 준비는 외부의 migrator 단계에서 끝냅니다. */
@@ -17,12 +17,17 @@ public class DatabaseRoleTradingProcess {
     String url = System.getenv("DB_URL");
     require(url != null && URI.create(url.substring(5)).getPath().equals("/titan_test"), "test DB");
     require("titan_app".equals(System.getenv("DB_USER")), "app role");
-    try (var context =
-        SpringApplication.run(
-            TitanExchangeApplication.class,
-            "--spring.flyway.enabled=false",
-            "--server.port=0",
-            "--titan.trading.engine-enabled=true")) {
+    try (var api = new RoleHttpsClient();
+        var context =
+            SpringApplication.run(
+                TitanExchangeApplication.class,
+                "--spring.flyway.enabled=false",
+                "--server.port=0",
+                "--titan.trading.engine-enabled=true",
+                "--titan.security.enabled=true",
+                "--titan.security.issuer=" + RoleHttpsClient.ISSUER,
+                "--titan.security.audience=" + RoleHttpsClient.AUDIENCE,
+                "--titan.security.jwk-set-uri=" + api.jwksUrl())) {
       var sql = context.getBean(JdbcTemplate.class);
       require(
           "titan_app".equals(sql.queryForObject("SELECT current_user", String.class)),
@@ -37,23 +42,29 @@ public class DatabaseRoleTradingProcess {
               sql.queryForObject(
                   "SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()", Boolean.class)),
           "current JDBC session uses TLS");
-      var engine = context.getBean(TradingEngine.class);
+      api.connect(((WebServerApplicationContext) context).getWebServer().getPort());
+      String beforeAuth = snapshot(sql);
+      api.verifyAuthRejections(
+          new PlaceOrder(id(1), "auth-rejected", id(21), Side.BUY, decimal("100"), decimal("1")));
+      require(snapshot(sql).equals(beforeAuth), "auth rejection leaves financial tables unchanged");
+      require(api.fetchedKeys(), "real HTTPS JWKS fetch");
       var buy = new PlaceOrder(id(1), "role-buy", id(21), Side.BUY, decimal("100"), decimal("1"));
       var sell =
           new PlaceOrder(id(2), "role-sell", id(21), Side.SELL, decimal("90"), decimal("0.4"));
-      var bought = engine.submit(buy).await(Duration.ofSeconds(10));
+      var bought = api.place(buy);
       require("OPEN".equals(bought.status()), "stored buy response");
-      var sold = engine.submit(sell).await(Duration.ofSeconds(10));
+      api.verifyOrderOwnership(bought.orderId());
+      var sold = api.place(sell);
       require("FILLED".equals(sold.status()), "sell filled");
       var cancel = new CancelOrder(id(1), "role-cancel", bought.orderId());
-      var canceled = engine.submit(cancel).await(Duration.ofSeconds(10));
+      var canceled = api.cancel(cancel);
       require("CANCELED".equals(canceled.status()), "cancel remainder");
       require(decimal(canceled.filledQuantity()).compareTo(decimal("0.4")) == 0, "filled quantity");
       require(
           decimal(canceled.canceledQuantity()).compareTo(decimal("0.6")) == 0, "canceled quantity");
-      require(engine.submit(buy).await(Duration.ofSeconds(10)).equals(bought), "buy retry");
-      require(engine.submit(sell).await(Duration.ofSeconds(10)).equals(sold), "sell retry");
-      require(engine.submit(cancel).await(Duration.ofSeconds(10)).equals(canceled), "cancel retry");
+      require(api.place(buy).equals(bought), "buy retry");
+      require(api.place(sell).equals(sold), "sell retry");
+      require(api.cancel(cancel).equals(canceled), "cancel retry");
       balance(sql, id(11), "TQUOTE", "999959.96");
       balance(sql, id(11), "TBASE", "0.4");
       balance(sql, id(12), "TBASE", "9999.6");
@@ -115,12 +126,47 @@ public class DatabaseRoleTradingProcess {
               + bought.rootUuid()
               + "\nuuid="
               + bought.uuid()
-              + "\ntls=true\ncommands=4\norders=2\ntrades=1\noutbox=3\n"
+              + "\n"
+              + "https=true\n"
+              + "jwks=true\n"
+              + "authRejected=8\n"
+              + "tls=true\n"
+              + "commands=4\n"
+              + "orders=2\n"
+              + "trades=1\n"
+              + "outbox=3\n"
               + "epoch="
               + sql.queryForObject("SELECT epoch FROM exchange.engine_state", Long.class)
               + "\n";
       Files.writeString(Path.of(args[0]), result);
     }
+  }
+
+  private static String snapshot(JdbcTemplate sql) {
+    // 엔진 시작 이후의 업무 테이블을 비교합니다. 로그·세션 같은 관측 데이터는 제외합니다.
+    var result = new StringBuilder();
+    for (String table :
+        new String[] {
+          "commands",
+          "command_results",
+          "orders",
+          "trades",
+          "account_trades",
+          "balances",
+          "ledger_transactions",
+          "ledger_entries",
+          "outbox",
+          "outbox_payloads"
+        }) {
+      result.append(
+          sql.queryForObject(
+              "SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text,'[]') "
+                  + "FROM exchange."
+                  + table
+                  + " t",
+              String.class));
+    }
+    return result.toString();
   }
 
   private static void balance(JdbcTemplate sql, UUID account, String asset, String expected) {

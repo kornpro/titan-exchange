@@ -221,6 +221,16 @@ def main():
         driver = output / "driver/com/titanexchange/trading"
         driver.mkdir(parents=True)
         shutil.copy2(ROOT / "build/classes/java/test/com/titanexchange/trading/DatabaseRoleTradingProcess.class", driver)
+        client_source = ROOT / "src/test/java/com/titanexchange/trading/RoleHttpsClient.java"
+        report["https_client_sha256"] = hashlib.sha256(client_source.read_bytes()).hexdigest()
+        shutil.copy2(ROOT / "build/classes/java/test/com/titanexchange/trading/RoleHttpsClient.class", driver)
+        # 서버 개인키 저장소와 별개로, 공개 인증서만 가진 명시적 신뢰 저장소를 만듭니다.
+        run([str(Path(java_home) / "bin/keytool"), "-importcert", "-noprompt", "-alias", "local-test",
+             "-file", str(output / "server.crt"), "-keystore", str(output / "trust.p12"),
+             "-storetype", "PKCS12", "-storepass", "isolated-test-only"])
+        (output / "trust.p12").chmod(0o600)
+        trust_options = ["-Djavax.net.ssl.trustStore=" + str(output / "trust.p12"),
+                         "-Djavax.net.ssl.trustStoreType=PKCS12", "-Djavax.net.ssl.trustStorePassword=isolated-test-only"]
         classpath = os.pathsep.join([str(output / "driver"), str(runtime / "BOOT-INF/classes"),
                                     str(runtime / "BOOT-INF/lib/*")])
         previous = None
@@ -228,7 +238,7 @@ def main():
             result_file = output / (stage + ".properties")
             log = (output / (stage + ".log")).open("w")
             process = subprocess.Popen([str(Path(java_home) / "bin/java"), "-Xmx256m",
-                                        "-Dspring.config.location=classpath:/application.yml", *tls_options, "-cp", classpath,
+                                        "-Dspring.config.location=classpath:/application.yml", *tls_options, *trust_options, "-cp", classpath,
                                         "com.titanexchange.trading.DatabaseRoleTradingProcess", str(result_file)],
                                        cwd=output, env=env, stdout=log, stderr=subprocess.STDOUT)
             if process.wait(timeout=90) != 0:
