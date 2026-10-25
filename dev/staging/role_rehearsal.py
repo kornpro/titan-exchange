@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import uuid
+import zipfile
 
 from connection_rehearsal import ROOT, FEE, free_port, run, stop_app, wait_health
 from check_settings import FLAGS
@@ -65,7 +66,7 @@ def main():
     signal.signal(signal.SIGTERM, interrupted)
     try:
         with (output / "build.log").open("w") as build_log:
-            subprocess.run([str(ROOT / "gradlew"), "bootJar", "--offline", "--no-daemon"],
+            subprocess.run([str(ROOT / "gradlew"), "bootJar", "testClasses", "--offline", "--no-daemon"],
                            cwd=ROOT, check=True, stdout=build_log, stderr=subprocess.STDOUT, timeout=180)
         artifact = output / "app.jar"
         shutil.copy2(ROOT / "build/libs/titan-exchange-0.1.0-SNAPSHOT.jar", artifact)
@@ -164,6 +165,59 @@ def main():
         if identity != "t":
             raise RuntimeError("실제 앱 DB 세션 역할이 올바르지 않습니다.")
         record("runtime-session-role", "titan_app / non-superuser")
+        stop_app(process)
+        log.close()
+        partition_file = ROOT / "db/operations/create_partitions.sql"
+        seed_file = ROOT / "dev/staging/fixtures/role_trading_seed.sql"
+        opening_file = ROOT / "dev/opening-ledger.sql"
+        for path in (partition_file, seed_file, opening_file):
+            report["sql_sha256"][str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
+        # UTC 현재 월과 다음 월을 실제 운영 SQL로 준비합니다. DEFAULT 파티션은 쓰지 않습니다.
+        partition_sql = ("SELECT to_char(date_trunc('month',now() AT TIME ZONE 'UTC'),'YYYY-MM-DD') "
+                         "AS start_month \\gset\n\\set month_count 2\n" + partition_file.read_text())
+        sql(partition_sql, "titan_app", denied=True)
+        record("denied-create-monthly-partitions", "42501")
+        sql(partition_sql, "titan_migrator")
+        partition_count = sql("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+                              "WHERE n.nspname='exchange' AND c.relispartition AND c.relkind='r' "
+                              "AND pg_get_userbyid(c.relowner)='titan_migrator' "
+                              "AND has_table_privilege('titan_app',c.oid,'SELECT') "
+                              "AND has_table_privilege('titan_app',c.oid,'INSERT');")
+        if partition_count != "12":
+            raise RuntimeError("6개 테이블의 두 달 파티션 소유자·앱 권한이 올바르지 않습니다.")
+        record("monthly-partitions-owner-and-app-access", 12)
+        sql(seed_file.read_text(), "titan_migrator")
+        sql(opening_file.read_text(), "titan_migrator")
+        runtime = output / "runtime"
+        with zipfile.ZipFile(artifact) as jar:
+            jar.extractall(runtime)
+        driver_source = ROOT / "src/test/java/com/titanexchange/trading/DatabaseRoleTradingProcess.java"
+        report["trading_driver_sha256"] = hashlib.sha256(driver_source.read_bytes()).hexdigest()
+        driver = output / "driver/com/titanexchange/trading"
+        driver.mkdir(parents=True)
+        shutil.copy2(ROOT / "build/classes/java/test/com/titanexchange/trading/DatabaseRoleTradingProcess.class", driver)
+        classpath = os.pathsep.join([str(output / "driver"), str(runtime / "BOOT-INF/classes"),
+                                    str(runtime / "BOOT-INF/lib/*")])
+        previous = None
+        for stage in ("trade", "restart-replay"):
+            result_file = output / (stage + ".properties")
+            log = (output / (stage + ".log")).open("w")
+            process = subprocess.Popen([str(Path(java_home) / "bin/java"), "-Xmx256m",
+                                        "-Dspring.config.location=classpath:/application.yml", "-cp", classpath,
+                                        "com.titanexchange.trading.DatabaseRoleTradingProcess", str(result_file)],
+                                       cwd=output, env=env, stdout=log, stderr=subprocess.STDOUT)
+            if process.wait(timeout=90) != 0:
+                raise RuntimeError("분리 계정 거래 검증 실패: " + stage)
+            log.close()
+            values = dict(line.split("=", 1) for line in result_file.read_text().splitlines())
+            if previous:
+                if int(values["epoch"]) <= int(previous["epoch"]):
+                    raise RuntimeError("재시작 소유권 epoch가 증가하지 않았습니다.")
+                if {k: v for k, v in values.items() if k != "epoch"} != {
+                        k: v for k, v in previous.items() if k != "epoch"}:
+                    raise RuntimeError("재시작 재요청의 결과가 달라졌습니다.")
+            previous = values
+            record("app-role-" + stage, values)
         report["status"] = "PASS"
     except BaseException as error:
         report["failure_type"] = type(error).__name__

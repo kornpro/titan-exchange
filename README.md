@@ -229,3 +229,5 @@ V12는 입출금 테이블 7개와 원장 유형을 추가하고 엔진·관리�
 격리 연결 리허설은 잘못된 DB CA·호스트명에 대한 실제 JDBC 시작 거절도 검사합니다. 드라이버 TLS 원인과 비정상 종료를 확인한 뒤 정상 설정의 readiness 회복을 검증합니다.
 
 [DB 역할 분리 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/database-role-guide.md): `python3 dev/staging/role_rehearsal.py`는 새 DB에서 migration 소유자와 앱 역할을 나누고 DML 허용·DDL 거절·실제 앱 시작을 확인합니다.
+
+DB 역할 리허설은 migrator의 월별 파티션 생성과 분리 앱 계정의 실제 주문·부분 체결·취소·수수료·원장·재시작 재요청까지 검증합니다. 테스트 진입점을 통한 내부 엔진 호출이며 HTTP 고객 인증 검증은 별도입니다.
