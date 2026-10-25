@@ -32,6 +32,11 @@ public class DatabaseRoleTradingProcess {
               sql.queryForObject(
                   "SELECT rolsuper FROM pg_roles WHERE rolname=current_user", Boolean.class)),
           "not superuser");
+      require(
+          Boolean.TRUE.equals(
+              sql.queryForObject(
+                  "SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()", Boolean.class)),
+          "current JDBC session uses TLS");
       var engine = context.getBean(TradingEngine.class);
       var buy = new PlaceOrder(id(1), "role-buy", id(21), Side.BUY, decimal("100"), decimal("1"));
       var sell =
@@ -110,7 +115,7 @@ public class DatabaseRoleTradingProcess {
               + bought.rootUuid()
               + "\nuuid="
               + bought.uuid()
-              + "\ncommands=4\norders=2\ntrades=1\noutbox=3\n"
+              + "\ntls=true\ncommands=4\norders=2\ntrades=1\noutbox=3\n"
               + "epoch="
               + sql.queryForObject("SELECT epoch FROM exchange.engine_state", Long.class)
               + "\n";

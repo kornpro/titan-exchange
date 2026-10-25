@@ -6,14 +6,15 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import ssl
 import subprocess
 import sys
 import time
 import uuid
 import zipfile
 
-from connection_rehearsal import ROOT, FEE, free_port, run, stop_app, wait_health
-from check_settings import FLAGS
+from connection_rehearsal import ROOT, FEE, free_port, run, stop_app, wait_health, require_tls_rejection
+from check_settings import FLAGS, check_settings
 
 
 def require_permission_denied(result):
@@ -24,9 +25,10 @@ def require_permission_denied(result):
 
 def main():
     docker = shutil.which("docker")
+    openssl = shutil.which("openssl")
     java_home = os.environ.get("JAVA_HOME")
-    if not docker or not java_home:
-        raise RuntimeError("실행 중인 Docker와 Java 25 JAVA_HOME이 필요합니다.")
+    if not docker or not java_home or not openssl:
+        raise RuntimeError("실행 중인 Docker·OpenSSL과 Java 25 JAVA_HOME이 필요합니다.")
     token = uuid.uuid4().hex
     output = ROOT / "dev/runtime/staging" / ("roles-" + token)
     output.mkdir(parents=True, mode=0o700)
@@ -34,7 +36,7 @@ def main():
     process = None
     log = None
     created = False
-    report = {"status": "FAILED", "scope": "ISOLATED_DATABASE_ROLES",
+    report = {"status": "FAILED", "scope": "ISOLATED_DATABASE_ROLES_TLS",
               "deployment_approval": "NOT_ASSESSED", "checks": [],
               "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
 
@@ -73,12 +75,27 @@ def main():
         report["jar_sha256"] = hashlib.sha256(artifact.read_bytes()).hexdigest()
         report["source_commit"] = run(["git", "rev-parse", "HEAD"], cwd=ROOT)
         report["working_tree_dirty"] = bool(run(["git", "status", "--porcelain"], cwd=ROOT))
+        run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+             "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+             "-keyout", str(output / "server.key"), "-out", str(output / "server.crt")])
+        (output / "server.key").chmod(0o600)
+        run([openssl, "pkcs12", "-export", "-inkey", str(output / "server.key"),
+             "-in", str(output / "server.crt"), "-out", str(output / "server.p12"),
+             "-passout", "pass:isolated-test-only"])
+        (output / "server.p12").chmod(0o600)
+        context = ssl.create_default_context(cafile=str(output / "server.crt"))
+        tls_options = ["-Dserver.ssl.enabled=true", "-Dserver.ssl.key-store=" + str(output / "server.p12"),
+                       "-Dserver.ssl.key-store-type=PKCS12", "-Dserver.ssl.key-store-password=isolated-test-only"]
         db_port, app_port = free_port(), free_port()
         run([docker, "create", "--name", container, "--label", "titan.role-test=" + token,
              "--memory", "512m", "--cpus", "2", "-p", f"127.0.0.1:{db_port}:5432",
              "-e", "POSTGRES_USER=titan", "-e", "POSTGRES_DB=titan_test",
-             "-e", "POSTGRES_PASSWORD=isolated-test-only", "postgres:18.1"])
+             "-e", "POSTGRES_PASSWORD=isolated-test-only", "--entrypoint", "/bin/sh", "postgres:18.1",
+             "-c", "chown postgres:postgres /tmp/server.key && exec docker-entrypoint.sh postgres "
+             "-c ssl=on -c ssl_cert_file=/tmp/server.crt -c ssl_key_file=/tmp/server.key"])
         created = True
+        for name in ("server.crt", "server.key"):
+            run([docker, "cp", str(output / name), container + ":/tmp/" + name])
         run([docker, "start", container])
         for _ in range(60):
             ready = subprocess.run([docker, "exec", container, "pg_isready", "-U", "titan"],
@@ -97,16 +114,20 @@ def main():
             "ALTER ROLE titan_migrator PASSWORD 'isolated-migration-only';")
         env = {name: os.environ[name] for name in ("PATH", "HOME", "LANG") if name in os.environ}
         env.update({name: "false" for name in FLAGS})
-        env.update(DB_URL=f"jdbc:postgresql://localhost:{db_port}/titan_test",
+        env.update(DB_URL=f"jdbc:postgresql://localhost:{db_port}/titan_test?sslmode=verify-full&sslrootcert={output / 'server.crt'}",
                    DB_USER="titan_app", DB_PASSWORD="isolated-app-only",
                    SERVER_ADDRESS="127.0.0.1", SERVER_PORT=str(app_port),
                    TITAN_TRADING_FEE_ACCOUNT_ID=FEE)
-        base = f"http://127.0.0.1:{app_port}/actuator/health/"
+        base = f"https://localhost:{app_port}/actuator/health/"
 
         def start(migrate):
             nonlocal process, log
             app_env = env.copy()
             app_env["TRADING_ENGINE_ENABLED"] = "false" if migrate else "true"
+            settings = check_settings(app_env)
+            if settings["settings_status"] != "PASS":
+                raise RuntimeError("생성한 역할·TLS 설정이 검사 계약을 만족하지 않습니다.")
+            record("settings-migration" if migrate else "settings-runtime", settings)
             options = ["-Dspring.flyway.enabled=" + str(migrate).lower()]
             if migrate:
                 options += ["-Dspring.flyway.user=titan_migrator",
@@ -114,9 +135,9 @@ def main():
             log = (output / ("migration.log" if migrate else "runtime.log")).open("w")
             process = subprocess.Popen([str(Path(java_home) / "bin/java"), "-Xmx256m",
                                         "-Dspring.config.location=classpath:/application.yml",
-                                        *options, "-jar", str(artifact)],
+                                        *tls_options, *options, "-jar", str(artifact)],
                                        cwd=output, env=app_env, stdout=log, stderr=subprocess.STDOUT)
-            wait_health(process, base + "liveness", None, (200, {"status": "UP"}))
+            wait_health(process, base + "liveness", context, (200, {"status": "UP"}))
 
         start(True)
         stop_app(process)
@@ -158,13 +179,17 @@ def main():
         sql("DROP TABLE exchange.role_probe;", "titan_migrator")
         start(False)
         record("runtime-ready-without-migration-credentials",
-               wait_health(process, base + "readiness", None, (200, {"status": "UP"})))
-        identity = sql("SELECT count(*) > 0 AND bool_and(a.usename='titan_app' AND NOT r.rolsuper) "
-                       "FROM pg_stat_activity a JOIN pg_roles r ON r.rolname=a.usename "
+               wait_health(process, base + "readiness", context, (200, {"status": "UP"})))
+        require_tls_rejection(base + "liveness", ssl.create_default_context())
+        record("https-untrusted-certificate", "CERTIFICATE_VERIFY_FAILED")
+        require_tls_rejection(base.replace("localhost", "127.0.0.1") + "liveness", context)
+        record("https-wrong-hostname", "CERTIFICATE_VERIFY_FAILED")
+        identity = sql("SELECT count(*) > 0 AND bool_and(a.usename='titan_app' AND NOT r.rolsuper AND s.ssl) "
+                       "FROM pg_stat_activity a JOIN pg_roles r ON r.rolname=a.usename JOIN pg_stat_ssl s ON s.pid=a.pid "
                        "WHERE a.datname='titan_test' AND a.client_addr IS NOT NULL;")
         if identity != "t":
             raise RuntimeError("실제 앱 DB 세션 역할이 올바르지 않습니다.")
-        record("runtime-session-role", "titan_app / non-superuser")
+        record("runtime-session-role", "titan_app / non-superuser / TLS")
         stop_app(process)
         log.close()
         partition_file = ROOT / "db/operations/create_partitions.sql"
@@ -203,7 +228,7 @@ def main():
             result_file = output / (stage + ".properties")
             log = (output / (stage + ".log")).open("w")
             process = subprocess.Popen([str(Path(java_home) / "bin/java"), "-Xmx256m",
-                                        "-Dspring.config.location=classpath:/application.yml", "-cp", classpath,
+                                        "-Dspring.config.location=classpath:/application.yml", *tls_options, "-cp", classpath,
                                         "com.titanexchange.trading.DatabaseRoleTradingProcess", str(result_file)],
                                        cwd=output, env=env, stdout=log, stderr=subprocess.STDOUT)
             if process.wait(timeout=90) != 0:
