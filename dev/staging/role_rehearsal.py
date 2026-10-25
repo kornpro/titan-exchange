@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""격리 DB에서 소유자 migration과 비소유자 앱의 실제 권한을 확인합니다."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import uuid
+
+from connection_rehearsal import ROOT, FEE, free_port, run, stop_app, wait_health
+from check_settings import FLAGS
+
+
+def require_permission_denied(result):
+    # 실패 문구는 언어에 따라 달라져도 SQLSTATE 42501은 동일합니다.
+    if result.returncode == 0 or "42501" not in result.stderr:
+        raise RuntimeError("예상한 권한 거절 SQLSTATE 42501이 아닙니다.")
+
+
+def main():
+    docker = shutil.which("docker")
+    java_home = os.environ.get("JAVA_HOME")
+    if not docker or not java_home:
+        raise RuntimeError("실행 중인 Docker와 Java 25 JAVA_HOME이 필요합니다.")
+    token = uuid.uuid4().hex
+    output = ROOT / "dev/runtime/staging" / ("roles-" + token)
+    output.mkdir(parents=True, mode=0o700)
+    container = "titan-roles-" + token
+    process = None
+    log = None
+    created = False
+    report = {"status": "FAILED", "scope": "ISOLATED_DATABASE_ROLES",
+              "deployment_approval": "NOT_ASSESSED", "checks": [],
+              "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+
+    def owned():
+        actual = run([docker, "inspect", "--format", '{{index .Config.Labels "titan.role-test"}}', container])
+        if actual != token:
+            raise RuntimeError("이번 실행의 컨테이너가 아닙니다.")
+
+    def sql(statement, user="titan", denied=False):
+        owned()
+        result = subprocess.run([docker, "exec", "-i", container, "psql", "-X", "-qAt",
+                                 "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose",
+                                 "-U", user, "-d", "titan_test"],
+                                input="SET statement_timeout='5s';\n" + statement,
+                                capture_output=True, text=True, timeout=15)
+        if denied:
+            require_permission_denied(result)
+        elif result.returncode != 0:
+            raise RuntimeError("격리 DB SQL 실행 실패: " + result.stderr)
+        return result.stdout.strip()
+
+    def record(name, evidence):
+        report["checks"].append({"check": name, "evidence": evidence})
+        print(name + ": PASS", flush=True)
+
+    def interrupted(*_):
+        raise KeyboardInterrupt()
+
+    signal.signal(signal.SIGTERM, interrupted)
+    try:
+        with (output / "build.log").open("w") as build_log:
+            subprocess.run([str(ROOT / "gradlew"), "bootJar", "--offline", "--no-daemon"],
+                           cwd=ROOT, check=True, stdout=build_log, stderr=subprocess.STDOUT, timeout=180)
+        artifact = output / "app.jar"
+        shutil.copy2(ROOT / "build/libs/titan-exchange-0.1.0-SNAPSHOT.jar", artifact)
+        report["jar_sha256"] = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        report["source_commit"] = run(["git", "rev-parse", "HEAD"], cwd=ROOT)
+        report["working_tree_dirty"] = bool(run(["git", "status", "--porcelain"], cwd=ROOT))
+        db_port, app_port = free_port(), free_port()
+        run([docker, "create", "--name", container, "--label", "titan.role-test=" + token,
+             "--memory", "512m", "--cpus", "2", "-p", f"127.0.0.1:{db_port}:5432",
+             "-e", "POSTGRES_USER=titan", "-e", "POSTGRES_DB=titan_test",
+             "-e", "POSTGRES_PASSWORD=isolated-test-only", "postgres:18.1"])
+        created = True
+        run([docker, "start", container])
+        for _ in range(60):
+            ready = subprocess.run([docker, "exec", container, "pg_isready", "-U", "titan"],
+                                   capture_output=True, timeout=10)
+            if ready.returncode == 0:
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError("DB 시작 제한 시간 초과")
+        role_sql = ROOT / "db/operations/create_database_roles.sql"
+        grant_sql = ROOT / "db/operations/grant_application_access.sql"
+        report["sql_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                                for p in (role_sql, grant_sql)}
+        sql(role_sql.read_text())
+        sql("ALTER ROLE titan_app PASSWORD 'isolated-app-only'; "
+            "ALTER ROLE titan_migrator PASSWORD 'isolated-migration-only';")
+        env = {name: os.environ[name] for name in ("PATH", "HOME", "LANG") if name in os.environ}
+        env.update({name: "false" for name in FLAGS})
+        env.update(DB_URL=f"jdbc:postgresql://localhost:{db_port}/titan_test",
+                   DB_USER="titan_app", DB_PASSWORD="isolated-app-only",
+                   SERVER_ADDRESS="127.0.0.1", SERVER_PORT=str(app_port),
+                   TITAN_TRADING_FEE_ACCOUNT_ID=FEE)
+        base = f"http://127.0.0.1:{app_port}/actuator/health/"
+
+        def start(migrate):
+            nonlocal process, log
+            app_env = env.copy()
+            app_env["TRADING_ENGINE_ENABLED"] = "false" if migrate else "true"
+            options = ["-Dspring.flyway.enabled=" + str(migrate).lower()]
+            if migrate:
+                options += ["-Dspring.flyway.user=titan_migrator",
+                            "-Dspring.flyway.password=isolated-migration-only"]
+            log = (output / ("migration.log" if migrate else "runtime.log")).open("w")
+            process = subprocess.Popen([str(Path(java_home) / "bin/java"), "-Xmx256m",
+                                        "-Dspring.config.location=classpath:/application.yml",
+                                        *options, "-jar", str(artifact)],
+                                       cwd=output, env=app_env, stdout=log, stderr=subprocess.STDOUT)
+            wait_health(process, base + "liveness", None, (200, {"status": "UP"}))
+
+        start(True)
+        stop_app(process)
+        log.close()
+        owners = sql("SELECT bool_and(tableowner='titan_migrator') FROM pg_tables "
+                     "WHERE schemaname IN ('exchange','simulated_wallet') "
+                     "OR (schemaname='public' AND tablename='flyway_schema_history');")
+        if owners != "t":
+            raise RuntimeError("migration 소유자가 올바르지 않습니다.")
+        record("migration-owner", "titan_migrator")
+        sql(grant_sql.read_text(), "titan_migrator")
+        sql(f"INSERT INTO exchange.accounts(id,kind,status) VALUES ('{FEE}','FEE','ACTIVE');",
+            "titan_migrator")
+        # 새 테이블에 기본 권한이 적용되고 앱 DML은 되지만 DDL은 안 되는지 확인합니다.
+        sql("CREATE TABLE exchange.role_probe(id integer PRIMARY KEY, value text);", "titan_migrator")
+        result = sql("INSERT INTO exchange.role_probe VALUES (1,'before'); "
+                     "UPDATE exchange.role_probe SET value='after' WHERE id=1; "
+                     "SELECT value FROM exchange.role_probe WHERE id=1; "
+                     "DELETE FROM exchange.role_probe WHERE id=1;", "titan_app")
+        if result != "after":
+            raise RuntimeError("앱 DML 결과가 올바르지 않습니다.")
+        record("app-dml-new-table", "SELECT INSERT UPDATE DELETE")
+        blocked = {
+            "create-table": "CREATE TABLE exchange.forbidden(id integer);",
+            "public-create-table": "CREATE TABLE public.forbidden(id integer);",
+            "temporary-table": "CREATE TEMP TABLE forbidden(id integer);",
+            "create-schema": "CREATE SCHEMA forbidden;",
+            "alter-table": "ALTER TABLE exchange.role_probe ADD COLUMN forbidden int;",
+            "drop-table": "DROP TABLE exchange.role_probe;",
+            "truncate": "TRUNCATE exchange.role_probe;",
+            "migration-history": "SELECT * FROM public.flyway_schema_history;",
+            "simulated-wallet": "SELECT * FROM simulated_wallet.transfers;",
+            "assume-migrator": "SET ROLE titan_migrator;",
+            "create-role": "CREATE ROLE forbidden;",
+        }
+        for name, statement in blocked.items():
+            sql(statement, "titan_app", denied=True)
+            record("denied-" + name, "42501")
+        sql("DROP TABLE exchange.role_probe;", "titan_migrator")
+        start(False)
+        record("runtime-ready-without-migration-credentials",
+               wait_health(process, base + "readiness", None, (200, {"status": "UP"})))
+        identity = sql("SELECT count(*) > 0 AND bool_and(a.usename='titan_app' AND NOT r.rolsuper) "
+                       "FROM pg_stat_activity a JOIN pg_roles r ON r.rolname=a.usename "
+                       "WHERE a.datname='titan_test' AND a.client_addr IS NOT NULL;")
+        if identity != "t":
+            raise RuntimeError("실제 앱 DB 세션 역할이 올바르지 않습니다.")
+        record("runtime-session-role", "titan_app / non-superuser")
+        report["status"] = "PASS"
+    except BaseException as error:
+        report["failure_type"] = type(error).__name__
+        raise
+    finally:
+        try:
+            stop_app(process)
+        except Exception:
+            report["status"] = "FAILED"
+            report["app_cleanup"] = "FAILED"
+        if log:
+            log.close()
+        if created:
+            try:
+                owned()
+                run([docker, "rm", "-f", container])
+                report["container_cleanup"] = "REMOVED"
+            except Exception:
+                report["status"] = "FAILED"
+                report["container_cleanup"] = "FAILED"
+        (output / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+        print("검증 기록: " + str(output), flush=True)
+    if report["status"] != "PASS":
+        raise RuntimeError("역할 검증 또는 정리에 실패했습니다.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 1:
+        raise SystemExit("인수는 지원하지 않습니다. 새 격리 DB만 사용합니다.")
+    main()
