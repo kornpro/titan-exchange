@@ -72,6 +72,19 @@ def require_tls_rejection(url, context):
     raise RuntimeError("거절해야 할 TLS 연결이 성공했습니다.")
 
 
+def verify_jdbc_rejection(exit_code, log_text, reason):
+    """시작 실패만 보지 않고 PostgreSQL 드라이버의 정확한 TLS 원인을 확인합니다."""
+    markers = {
+        "untrusted-ca": "sun.security.provider.certpath.SunCertPathBuilderException",
+        "wrong-hostname": "org.postgresql.ssl.MakeSSL.verifyPeerName",
+    }
+    marker = markers[reason]
+    if (exit_code <= 0 or "org.postgresql.util.PSQLException" not in log_text
+            or marker.lower() not in log_text.lower()):
+        raise RuntimeError("예상한 JDBC TLS 거절 원인을 확인하지 못했습니다.")
+    return {"exit_code": exit_code, "reason": reason, "jdbc_tls_cause_verified": True}
+
+
 def stop_app(process):
     if process is None or process.poll() is not None:
         return
@@ -146,6 +159,11 @@ def main():
              "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
              "-keyout", str(output / "server.key"), "-out", str(output / "server.crt")])
         (output / "server.key").chmod(0o600)
+        # 서버 인증서와 관계없는 유효한 인증서입니다. 파일 누락 오류와 구분합니다.
+        run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+             "-subj", "/CN=unrelated-test-ca", "-keyout", str(output / "unrelated.key"),
+             "-out", str(output / "unrelated.crt")])
+        (output / "unrelated.key").chmod(0o600)
         run([openssl, "pkcs12", "-export", "-inkey", str(output / "server.key"),
              "-in", str(output / "server.crt"), "-out", str(output / "server.p12"),
              "-passout", "pass:isolated-test-only"])
@@ -171,11 +189,14 @@ def main():
         context = ssl.create_default_context(cafile=str(output / "server.crt"))
         base = f"https://localhost:{app_port}/actuator/health/"
 
-        def start(engine):
+        def start(engine, jdbc_url=None, expected_failure=None):
             nonlocal process, log, starts
             starts += 1
             env["TRADING_ENGINE_ENABLED"] = "true" if engine else "false"
-            settings = check_settings(env)
+            app_env = env.copy()
+            if jdbc_url is not None:
+                app_env["DB_URL"] = jdbc_url
+            settings = check_settings(app_env)
             if settings["settings_status"] != "PASS":
                 raise RuntimeError("생성한 격리 설정이 검사 계약을 만족하지 않습니다.")
             record("settings-engine-" + str(engine).lower(), settings)
@@ -184,7 +205,17 @@ def main():
                 java, "-Xmx256m", "-Dspring.config.location=classpath:/application.yml",
                 "-Dserver.ssl.enabled=true", "-Dserver.ssl.key-store=" + str(output / "server.p12"),
                 "-Dserver.ssl.key-store-type=PKCS12", "-Dserver.ssl.key-store-password=isolated-test-only",
-                "-jar", str(artifact)], cwd=output, env=env, stdout=log, stderr=subprocess.STDOUT)
+                "-jar", str(artifact)], cwd=output, env=app_env, stdout=log, stderr=subprocess.STDOUT)
+            if expected_failure:
+                try:
+                    exit_code = process.wait(timeout=45)
+                except subprocess.TimeoutExpired:
+                    raise RuntimeError("잘못된 DB TLS 설정으로 앱이 종료되지 않았습니다.") from None
+                log.close()
+                evidence = verify_jdbc_rejection(
+                    exit_code, (output / f"app-{starts}.log").read_text(), expected_failure)
+                evidence["log_file"] = f"app-{starts}.log"
+                return evidence
             wait_health(process, base + "liveness", context, (200, {"status": "UP"}))
 
         start(False)
@@ -200,6 +231,21 @@ def main():
         stop_app(process)
         log.close()
         sql(f"INSERT INTO exchange.accounts(id,kind,status) VALUES ('{FEE}','FEE','ACTIVE');")
+        # 같은 JAR·DB·자격 정보에서 URL의 신뢰 인증서 또는 호스트만 바꿉니다.
+        state_sql = ("SELECT json_build_object('engine', (SELECT row_to_json(e) FROM exchange.engine_state e), "
+                     "'migrations', (SELECT count(*) FROM public.flyway_schema_history), "
+                     "'accounts', (SELECT count(*) FROM exchange.accounts))::text;")
+        before = sql(state_sql)
+        bad_urls = {
+            "untrusted-ca": env["DB_URL"].replace("server.crt", "unrelated.crt"),
+            "wrong-hostname": env["DB_URL"].replace("//localhost:", "//127.0.0.1:"),
+        }
+        for reason, jdbc_url in bad_urls.items():
+            evidence = start(True, jdbc_url=jdbc_url, expected_failure=reason)
+            if sql(state_sql) != before:
+                raise RuntimeError("JDBC 거절 뒤 엔진·마이그레이션·계정 상태가 변경됐습니다.")
+            evidence["bootstrap_state_unchanged"] = True
+            record("jdbc-" + reason, evidence)
         start(True)
         record("engine-ready", wait_health(process, base + "readiness", context, (200, {"status": "UP"})))
         require_tls_rejection(base + "liveness", ssl.create_default_context())

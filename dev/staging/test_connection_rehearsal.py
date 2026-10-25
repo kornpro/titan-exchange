@@ -5,10 +5,41 @@ import unittest
 import urllib.error
 from unittest.mock import Mock, patch
 
-from connection_rehearsal import require_tls_rejection, stop_app, wait_health
+from connection_rehearsal import require_tls_rejection, stop_app, wait_health, verify_jdbc_rejection
 
 
 class ConnectionRehearsalTest(unittest.TestCase):
+    def test_jdbc_rejection_requires_the_specific_driver_cause(self):
+        cases = {
+            "untrusted-ca": "sun.security.provider.certpath.SunCertPathBuilderException: test",
+            "wrong-hostname": "호스트 이름 확인 실패\n at org.postgresql.ssl.MakeSSL.verifyPeerName",
+        }
+        for reason, marker in cases.items():
+            with self.subTest(reason=reason):
+                log = "org.postgresql.util.PSQLException: " + marker
+                result = verify_jdbc_rejection(1, log, reason)
+                self.assertTrue(result["jdbc_tls_cause_verified"])
+                self.assertNotIn(marker, str(result))
+                for code in (0, -9, -15):
+                    with self.assertRaises(RuntimeError):
+                        verify_jdbc_rejection(code, log, reason)
+
+    def test_unrelated_startup_failures_do_not_pass_as_jdbc_tls(self):
+        for log in ("", "port already in use", "org.postgresql.util.PSQLException: password failed",
+                    "org.postgresql.util.PSQLException: connection refused",
+                    "org.postgresql.util.PSQLException: root certificate file not found",
+                    "sun.security.provider.certpath.SunCertPathBuilderException"):
+            for reason in ("untrusted-ca", "wrong-hostname"):
+                with self.subTest(reason=reason, log=log):
+                    with self.assertRaises(RuntimeError):
+                        verify_jdbc_rejection(1, log, reason)
+
+    def test_jdbc_ca_failure_is_not_hostname_failure(self):
+        log = ("org.postgresql.util.PSQLException: "
+               "sun.security.provider.certpath.SunCertPathBuilderException")
+        with self.assertRaises(RuntimeError):
+            verify_jdbc_rejection(1, log, "wrong-hostname")
+
     def test_only_certificate_verification_failure_is_expected_rejection(self):
         with patch("connection_rehearsal.health", side_effect=urllib.error.URLError(
                 ssl.SSLCertVerificationError("test-only"))):
