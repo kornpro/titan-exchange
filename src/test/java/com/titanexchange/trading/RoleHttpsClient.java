@@ -20,7 +20,10 @@ import tools.jackson.databind.json.JsonMapper;
 final class RoleHttpsClient implements AutoCloseable {
   static final String ISSUER = "https://localhost:18444/realms/titan-demo";
   static final String AUDIENCE = "role-rehearsal";
-  private final KeyPair key;
+  private KeyPair key;
+  private String keyId = "test-key";
+  private volatile byte[] publishedKeys;
+  private volatile boolean unavailable;
   private final HttpsServer jwks;
   private final AtomicInteger keyRequests = new AtomicInteger();
   private final HttpClient http =
@@ -46,18 +49,20 @@ final class RoleHttpsClient implements AutoCloseable {
     tls.init(managers.getKeyManagers(), null, null);
     jwks = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     jwks.setHttpsConfigurator(new HttpsConfigurator(tls));
-    String publicKey =
-        new RSAKey.Builder((RSAPublicKey) key.getPublic()).keyID("test-key").build().toJSONString();
-    byte[] body =
-        ("{\"keys\":[" + publicKey + "]}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    publishKeys(publicKey(key, keyId));
     jwks.createContext(
         "/jwks",
         exchange -> {
           keyRequests.incrementAndGet();
           try (exchange) {
             exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, body.length);
-            exchange.getResponseBody().write(body);
+            if (unavailable) {
+              exchange.sendResponseHeaders(503, -1);
+            } else {
+              byte[] body = publishedKeys;
+              exchange.sendResponseHeaders(200, body.length);
+              exchange.getResponseBody().write(body);
+            }
           }
         });
     jwks.start();
@@ -82,6 +87,18 @@ final class RoleHttpsClient implements AutoCloseable {
   private String token(
       int actor, String scope, String issuer, String audience, Instant expires, KeyPair signingKey)
       throws Exception {
+    return token(actor, scope, issuer, audience, expires, signingKey, keyId);
+  }
+
+  private String token(
+      int actor,
+      String scope,
+      String issuer,
+      String audience,
+      Instant expires,
+      KeyPair signingKey,
+      String signingKeyId)
+      throws Exception {
     var claims =
         new JWTClaimsSet.Builder()
             .issuer(issuer)
@@ -91,7 +108,8 @@ final class RoleHttpsClient implements AutoCloseable {
             .claim("scope", scope)
             .build();
     var jwt =
-        new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(), claims);
+        new SignedJWT(
+            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKeyId).build(), claims);
     jwt.sign(new RSASSASigner(signingKey.getPrivate()));
     return jwt.serialize();
   }
@@ -221,6 +239,58 @@ final class RoleHttpsClient implements AutoCloseable {
             token(1, "orders:read", ISSUER, AUDIENCE, Instant.now().plusSeconds(300), key)),
         403);
     expect(send("POST", "/v1/orders", body, token(9)), 403);
+  }
+
+  private String publicKey(KeyPair pair, String id) {
+    return new RSAKey.Builder((RSAPublicKey) pair.getPublic()).keyID(id).build().toJSONString();
+  }
+
+  private void publishKeys(String... keys) {
+    publishedKeys =
+        ("{\"keys\":[" + String.join(",", keys) + "]}")
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  void verifyRotationAndOutage(PlaceOrder rejectedRequest) throws Exception {
+    String lookup = "/v1/commands/by-request-id/rotation-read-only";
+    String oldToken = token(1);
+    expect(send("GET", lookup, null, oldToken), 404);
+    int beforeOutage = keyRequests.get();
+    var generator = KeyPairGenerator.getInstance("RSA");
+    generator.initialize(2048);
+    KeyPair nextKey = generator.generateKeyPair();
+    String nextId = "rotated-key";
+    String nextToken =
+        token(
+            1,
+            "orders:write orders:read",
+            ISSUER,
+            AUDIENCE,
+            Instant.now().plusSeconds(300),
+            nextKey,
+            nextId);
+    unavailable = true;
+    try {
+      // 이미 검증해 캐시에 있는 키는 짧은 장애 동안 계속 사용할 수 있습니다.
+      expect(send("GET", lookup, null, oldToken), 404);
+      if (keyRequests.get() != beforeOutage)
+        throw new IllegalStateException("cached key unexpectedly fetched");
+      expect(send("POST", "/v1/orders", orderBody(rejectedRequest), nextToken), 401);
+      if (keyRequests.get() <= beforeOutage)
+        throw new IllegalStateException("unknown key did not fetch JWKS");
+    } finally {
+      unavailable = false;
+    }
+    // 기존 키와 새 키를 함께 제공하는 교체 구간입니다. 앱·디코더는 재시작하지 않습니다.
+    publishKeys(publicKey(key, keyId), publicKey(nextKey, nextId));
+    int beforeRotation = keyRequests.get();
+    expect(send("GET", lookup, null, nextToken), 404);
+    if (keyRequests.get() <= beforeRotation)
+      throw new IllegalStateException("new key was not refreshed");
+    expect(send("GET", lookup, null, oldToken), 404);
+    key = nextKey;
+    keyId = nextId;
+    // 이후 실제 주문도 새 키를 사용합니다. 기존 키 제거·즉시 폐기는 별도 정책입니다.
   }
 
   void verifyOrderOwnership(UUID orderId) throws Exception {
