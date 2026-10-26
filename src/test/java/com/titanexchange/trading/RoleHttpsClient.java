@@ -40,6 +40,7 @@ final class RoleHttpsClient implements AutoCloseable {
           .build();
   private final JsonMapper json = JsonMapper.builder().build();
   private String base;
+  private final boolean retryAlert = Boolean.getBoolean("titan.test.jwks-alert-retry");
   private final java.util.List<java.util.Map<String, String>> alertReceipts =
       new java.util.concurrent.CopyOnWriteArrayList<>();
 
@@ -89,7 +90,11 @@ final class RoleHttpsClient implements AutoCloseable {
         "/alerts",
         exchange -> {
           try (exchange) {
-            var body = json.readTree(exchange.getRequestBody().readAllBytes());
+            String rawBody =
+                new String(
+                    exchange.getRequestBody().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            var body = json.readTree(rawBody);
             var headers = exchange.getRequestHeaders();
             alertReceipts.add(
                 Map.of(
@@ -99,8 +104,10 @@ final class RoleHttpsClient implements AutoCloseable {
                     "key", headers.getFirst("Idempotency-Key"),
                     "root", headers.getFirst("X-Root-UUID"),
                     "parent", headers.getFirst("X-Parent-UUID"),
-                    "execution", headers.getFirst("X-Header-Token")));
-            exchange.sendResponseHeaders(204, -1);
+                    "execution", headers.getFirst("X-Header-Token"),
+                    "body", rawBody,
+                    "receivedNanos", Long.toString(System.nanoTime())));
+            exchange.sendResponseHeaders(retryAlert && alertReceipts.size() == 1 ? 503 : 204, -1);
           }
         });
     jwks.start();
@@ -135,7 +142,9 @@ final class RoleHttpsClient implements AutoCloseable {
       for (int attempt = 0; attempt < 3; attempt++)
         expect(send("POST", "/v1/orders", orderBody(request), bearer), 401);
       // 스케줄러를 직접 호출하지 않고 실제 10초 주기의 저장·전송을 기다립니다.
-      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(retryAlert ? 120 : 40);
+      int expectedReceipts = retryAlert ? 2 : 1;
+      boolean failedAttemptObserved = false;
       boolean sent = false;
       while (System.nanoTime() < deadline) {
         int completed =
@@ -143,14 +152,43 @@ final class RoleHttpsClient implements AutoCloseable {
                 "SELECT count(*) FROM exchange.operational_alerts WHERE kind='JWKS_FETCH_FAILURE'"
                     + " AND sent_at IS NOT NULL",
                 Integer.class);
-        if (completed == before + 1 && alertReceipts.size() == 1) {
+        if (retryAlert && alertReceipts.size() == 1) {
+          String alertId = alertReceipts.getFirst().get("alertId");
+          int pending =
+              sql.queryForObject(
+                  "SELECT count(*) FROM exchange.operational_alerts WHERE id=CAST(? AS uuid) AND"
+                      + " attempt_count=1 AND sent_at IS NULL",
+                  Integer.class,
+                  alertId);
+          if (pending == 1) failedAttemptObserved = true;
+        }
+        if (completed == before + 1 && alertReceipts.size() == expectedReceipts) {
           sent = true;
           break;
         }
         Thread.sleep(200);
       }
       if (!sent) throw new IllegalStateException("scheduled JWKS alert was not delivered");
-      var receipt = alertReceipts.getFirst();
+      if (retryAlert) {
+        if (!failedAttemptObserved)
+          throw new IllegalStateException("failed attempt was not pending");
+        var first = alertReceipts.getFirst();
+        var second = alertReceipts.getLast();
+        for (String field :
+            new String[] {"alertId", "sourceId", "kind", "key", "root", "parent", "body"}) {
+          if (!first.get(field).equals(second.get(field)))
+            throw new IllegalStateException("retry changed alert field: " + field);
+        }
+        if (first.get("execution").equals(second.get("execution")))
+          throw new IllegalStateException("retry reused execution UUID");
+        UUID.fromString(first.get("execution"));
+        long gap =
+            Long.parseLong(second.get("receivedNanos"))
+                - Long.parseLong(first.get("receivedNanos"));
+        if (gap < TimeUnit.SECONDS.toNanos(55))
+          throw new IllegalStateException("retry did not wait for the real retry interval");
+      }
+      var receipt = alertReceipts.getLast();
       if (!receipt.get("kind").equals("JWKS_FETCH_FAILURE")
           || !receipt.get("alertId").equals(receipt.get("key"))
           || !receipt.get("alertId").equals(receipt.get("root"))
@@ -161,10 +199,11 @@ final class RoleHttpsClient implements AutoCloseable {
       int matching =
           sql.queryForObject(
               "SELECT count(*) FROM exchange.operational_alerts WHERE id=CAST(? AS uuid) AND"
-                  + " source_id=CAST(? AS uuid) AND attempt_count=1 AND sent_at IS NOT NULL",
+                  + " source_id=CAST(? AS uuid) AND attempt_count=? AND sent_at IS NOT NULL",
               Integer.class,
               receipt.get("alertId"),
-              receipt.get("sourceId"));
+              receipt.get("sourceId"),
+              expectedReceipts);
       if (matching != 1)
         throw new IllegalStateException("received alert differs from stored alert");
       for (int attempt = 0; attempt < 3; attempt++)
@@ -174,7 +213,7 @@ final class RoleHttpsClient implements AutoCloseable {
           sql.queryForObject(
               "SELECT count(*) FROM exchange.operational_alerts WHERE kind='JWKS_FETCH_FAILURE'",
               Integer.class);
-      if (total != before + 1 || alertReceipts.size() != 1)
+      if (total != before + 1 || alertReceipts.size() != expectedReceipts)
         throw new IllegalStateException("cooldown did not suppress duplicate alert");
     } finally {
       unavailable = false;

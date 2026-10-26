@@ -53,6 +53,7 @@ def verify_jwks_logs(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jwks-cache-expiry", action="store_true", help="실제 5분 캐시 만료도 검증")
+    parser.add_argument("--jwks-alert-retry", action="store_true", help="경보 첫 503 응답 후 실제 60초 재전송 검증")
     args = parser.parse_args()
     docker = shutil.which("docker")
     openssl = shutil.which("openssl")
@@ -270,10 +271,12 @@ def main():
             expiry_file = output / "jwks-cache-expiry.properties"
             expiry_args = [str(expiry_file)] if args.jwks_cache_expiry and stage == "trade" else []
             process = subprocess.Popen([str(Path(java_home) / "bin/java"), "-Xmx256m",
-                                        "-Dspring.config.location=classpath:/application.yml", *tls_options, *trust_options, "-cp", classpath,
+                                        "-Dspring.config.location=classpath:/application.yml",
+                                        "-Dtitan.test.jwks-alert-retry=" + str(args.jwks_alert_retry).lower(),
+                                        *tls_options, *trust_options, "-cp", classpath,
                                         "com.titanexchange.trading.DatabaseRoleTradingProcess", str(result_file), *expiry_args],
                                        cwd=output, env=env, stdout=log, stderr=subprocess.STDOUT)
-            if process.wait(timeout=450 if expiry_args else 90) != 0:
+            if process.wait(timeout=600 if expiry_args else (200 if args.jwks_alert_retry else 90)) != 0:
                 raise RuntimeError("분리 계정 거래 검증 실패: " + stage)
             log.close()
             record("jwks-logs-" + stage, verify_jwks_logs(output / (stage + ".log")))

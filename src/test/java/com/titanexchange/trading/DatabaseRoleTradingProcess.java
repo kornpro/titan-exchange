@@ -169,6 +169,9 @@ public class DatabaseRoleTradingProcess {
               + coldDelayMillis
               + "\n"
               + "scheduledJwksAlert=true\n"
+              + "jwksAlertRetry="
+              + Boolean.getBoolean("titan.test.jwks-alert-retry")
+              + "\n"
               + "jwksAlertCooldown=true\n"
               + "jwksAlertRecovery=true\n"
               + "keyRotation=true\n"
