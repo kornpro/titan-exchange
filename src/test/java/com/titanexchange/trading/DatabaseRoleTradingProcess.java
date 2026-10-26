@@ -60,7 +60,8 @@ public class DatabaseRoleTradingProcess {
           new PlaceOrder(
               id(1), "jwks-unavailable", id(21), Side.BUY, decimal("100"), decimal("1")));
       require(
-          snapshot(sql).equals(beforeRotation), "JWKS outage leaves financial tables unchanged");
+          snapshot(sql).equals(beforeRotation),
+          "JWKS outage and key removal leave financial tables unchanged");
       var buy = new PlaceOrder(id(1), "role-buy", id(21), Side.BUY, decimal("100"), decimal("1"));
       var sell =
           new PlaceOrder(id(2), "role-sell", id(21), Side.SELL, decimal("90"), decimal("0.4"));
@@ -147,6 +148,9 @@ public class DatabaseRoleTradingProcess {
               + coldDelayMillis
               + "\n"
               + "keyRotation=true\n"
+              + "removedKeyCached=true\n"
+              + "removedKeyAfterRefresh=401\n"
+              + "retainedKeysAccepted=true\n"
               + "cachedKeyDuringOutage=true\n"
               + "unknownKeyOutageStatus=401\n"
               + "https=true\n"

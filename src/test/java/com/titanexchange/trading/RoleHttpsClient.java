@@ -339,9 +339,46 @@ final class RoleHttpsClient implements AutoCloseable {
     if (keyRequests.get() <= beforeRotation)
       throw new IllegalStateException("new key was not refreshed");
     expect(send("GET", lookup, null, oldToken), 404);
+    verifyKeyRemoval(oldToken, nextToken, nextKey, nextId, rejectedRequest);
     key = nextKey;
     keyId = nextId;
-    // 이후 실제 주문도 새 키를 사용합니다. 기존 키 제거·즉시 폐기는 별도 정책입니다.
+    // 이후 실제 주문도 유지된 새 키를 사용합니다.
+  }
+
+  private void verifyKeyRemoval(
+      String oldToken, String nextToken, KeyPair nextKey, String nextId, PlaceOrder rejectedRequest)
+      throws Exception {
+    String lookup = "/v1/commands/by-request-id/key-removal-read-only";
+    // 서버에서 지워도 앱 캐시에 남아 있는 기존 키는 즉시 사라지지 않습니다.
+    publishKeys(publicKey(nextKey, nextId));
+    int beforeRemoval = keyRequests.get();
+    expect(send("GET", lookup, null, oldToken), 404);
+    if (keyRequests.get() != beforeRemoval)
+      throw new IllegalStateException("removed key was not served from cache");
+
+    // 처음 보는 키 C를 게시하고 사용하여 실제 JWKS 재조회를 유도합니다.
+    var generator = KeyPairGenerator.getInstance("RSA");
+    generator.initialize(2048);
+    KeyPair refreshKey = generator.generateKeyPair();
+    String refreshId = "refresh-key";
+    publishKeys(publicKey(nextKey, nextId), publicKey(refreshKey, refreshId));
+    String refreshToken =
+        token(
+            1,
+            "orders:read",
+            ISSUER,
+            AUDIENCE,
+            Instant.now().plusSeconds(300),
+            refreshKey,
+            refreshId);
+    expect(send("GET", lookup, null, refreshToken), 404);
+    if (keyRequests.get() <= beforeRemoval)
+      throw new IllegalStateException("key removal did not refresh JWKS");
+
+    // 같은 기존 토큰으로 정상 주문을 보내도 갱신된 키 집합에 없으면 거절해야 합니다.
+    expect(send("POST", "/v1/orders", orderBody(rejectedRequest), oldToken), 401);
+    expect(send("GET", lookup, null, nextToken), 404);
+    expect(send("GET", lookup, null, refreshToken), 404);
   }
 
   void verifyOrderOwnership(UUID orderId) throws Exception {
