@@ -43,6 +43,13 @@ public class DatabaseRoleTradingProcess {
                   "SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()", Boolean.class)),
           "current JDBC session uses TLS");
       api.connect(((WebServerApplicationContext) context).getWebServer().getPort());
+      String beforeCold = snapshot(sql);
+      long coldDelayMillis =
+          api.verifyColdJwksFailureAndDelay(
+              new PlaceOrder(
+                  id(1), "cold-jwks-failure", id(21), Side.BUY, decimal("100"), decimal("1")));
+      require(
+          snapshot(sql).equals(beforeCold), "cold JWKS failures leave financial tables unchanged");
       String beforeAuth = snapshot(sql);
       api.verifyAuthRejections(
           new PlaceOrder(id(1), "auth-rejected", id(21), Side.BUY, decimal("100"), decimal("1")));
@@ -132,6 +139,12 @@ public class DatabaseRoleTradingProcess {
               + bought.rootUuid()
               + "\nuuid="
               + bought.uuid()
+              + "\n"
+              + "coldJwks503=401\n"
+              + "coldJwksDelay=401\n"
+              + "coldJwksRecovery=true\n"
+              + "coldDelayMillis="
+              + coldDelayMillis
               + "\n"
               + "keyRotation=true\n"
               + "cachedKeyDuringOutage=true\n"

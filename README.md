@@ -237,3 +237,5 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 [JWT HTTPS 거래 통합](https://github.com/kornpro/titan-exchange-docs/blob/main/development/role-jwt-http-guide.md): 역할 리허설의 거래를 실제 인증된 HTTPS 주문·취소로 전환했습니다. 로컬 HTTPS JWKS 공개키 조회·8개 인증 거절·업무 데이터 불변·재시작 재요청을 확인합니다.
 
 [JWT 키 교체·JWKS 장애](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-rotation-guide.md): 역할 리허설은 앱 재시작 없이 새 키 인증, 캐시된 키의 짧은 장애 대응, 새 키 조회 503에 따른 주문 거절·복구를 검증합니다.
+
+[최초 JWKS 조회 장애·지연](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-cold-start-guide.md): 공개키 연결·응답 대기를 각각 3초로 제한하고, 빈 캐시에서 503·응답 보류·복구 및 거래 데이터 보존을 검증합니다.

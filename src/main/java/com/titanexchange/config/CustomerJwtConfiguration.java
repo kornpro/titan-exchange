@@ -1,25 +1,43 @@
 package com.titanexchange.config;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jwt.*;
+import org.springframework.web.client.RestTemplate;
 
 @Configuration
 @ConditionalOnProperty(name = "titan.security.enabled", havingValue = "true")
 public class CustomerJwtConfiguration {
+  @Bean(destroyMethod = "close")
+  HttpClient customerJwksHttpClient() {
+    return HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(3))
+        .followRedirects(HttpClient.Redirect.NEVER)
+        .build();
+  }
+
   @Bean
   @ConditionalOnMissingBean(JwtDecoder.class)
   JwtDecoder customerJwtDecoder(
+      @Qualifier("customerJwksHttpClient") HttpClient client,
       @Value("${titan.security.issuer}") String issuer,
       @Value("${titan.security.jwk-set-uri}") String jwks,
       @Value("${titan.security.audience}") String audience) {
     HttpsEndpoint.issuer(issuer);
     HttpsEndpoint.require(jwks);
-    NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwks).build();
+    // Nimbus가 받는 RestOperations 어댑터에 연결·응답 대기 제한을 명시합니다.
+    var factory = new JdkClientHttpRequestFactory(client);
+    factory.setReadTimeout(Duration.ofSeconds(3));
+    NimbusJwtDecoder decoder =
+        NimbusJwtDecoder.withJwkSetUri(jwks).restOperations(new RestTemplate(factory)).build();
     decoder.setJwtValidator(validator(issuer, audience));
     return decoder;
   }

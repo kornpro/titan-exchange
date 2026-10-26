@@ -12,6 +12,10 @@ import java.security.*;
 import java.security.interfaces.RSAPublicKey;
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.*;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,6 +28,9 @@ final class RoleHttpsClient implements AutoCloseable {
   private String keyId = "test-key";
   private volatile byte[] publishedKeys;
   private volatile boolean unavailable;
+  private volatile CountDownLatch delayedResponse;
+  private final AtomicInteger delayedRequests = new AtomicInteger();
+  private final ExecutorService jwksWorkers = Executors.newFixedThreadPool(4);
   private final HttpsServer jwks;
   private final AtomicInteger keyRequests = new AtomicInteger();
   private final HttpClient http =
@@ -48,6 +55,7 @@ final class RoleHttpsClient implements AutoCloseable {
     var tls = SSLContext.getInstance("TLS");
     tls.init(managers.getKeyManagers(), null, null);
     jwks = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    jwks.setExecutor(jwksWorkers);
     jwks.setHttpsConfigurator(new HttpsConfigurator(tls));
     publishKeys(publicKey(key, keyId));
     jwks.createContext(
@@ -55,6 +63,16 @@ final class RoleHttpsClient implements AutoCloseable {
         exchange -> {
           keyRequests.incrementAndGet();
           try (exchange) {
+            CountDownLatch gate = delayedResponse;
+            if (gate != null) {
+              delayedRequests.incrementAndGet();
+              try {
+                if (!gate.await(20, TimeUnit.SECONDS)) return;
+              } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+              }
+            }
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             if (unavailable) {
               exchange.sendResponseHeaders(503, -1);
@@ -184,6 +202,39 @@ final class RoleHttpsClient implements AutoCloseable {
     return json.readValue(response.body(), OrderOutcome.class);
   }
 
+  long verifyColdJwksFailureAndDelay(PlaceOrder request) throws Exception {
+    if (keyRequests.get() != 0)
+      throw new IllegalStateException("JWKS was fetched before cold test");
+    String bearer = token(1);
+    unavailable = true;
+    try {
+      expect(send("POST", "/v1/orders", orderBody(request), bearer), 401);
+      if (keyRequests.get() == 0)
+        throw new IllegalStateException("cold JWKS failure was not requested");
+    } finally {
+      unavailable = false;
+    }
+    // 성공한 키 응답이 한 번도 없으므로 캐시는 아직 비어 있습니다.
+    var gate = new CountDownLatch(1);
+    delayedResponse = gate;
+    long began = System.nanoTime();
+    long millis;
+    try {
+      expect(send("POST", "/v1/orders", orderBody(request), bearer), 401);
+      millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began);
+      if (delayedRequests.get() == 0 || millis < 2000 || millis > 9000)
+        throw new IllegalStateException("JWKS response timeout was not observed within bounds");
+    } finally {
+      delayedResponse = null;
+      gate.countDown();
+    }
+    int beforeRecovery = keyRequests.get();
+    expect(send("GET", "/v1/commands/by-request-id/cold-recovery", null, bearer), 404);
+    if (keyRequests.get() <= beforeRecovery)
+      throw new IllegalStateException("cold recovery did not fetch JWKS");
+    return millis;
+  }
+
   void verifyAuthRejections(PlaceOrder request) throws Exception {
     String body = orderBody(request);
     expect(send("POST", "/v1/orders", body, null), 401);
@@ -307,6 +358,7 @@ final class RoleHttpsClient implements AutoCloseable {
   @Override
   public void close() {
     jwks.stop(0);
+    jwksWorkers.shutdownNow();
     http.close();
   }
 }

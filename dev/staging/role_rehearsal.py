@@ -248,8 +248,8 @@ def main():
             if previous:
                 if int(values["epoch"]) <= int(previous["epoch"]):
                     raise RuntimeError("재시작 소유권 epoch가 증가하지 않았습니다.")
-                if {k: v for k, v in values.items() if k != "epoch"} != {
-                        k: v for k, v in previous.items() if k != "epoch"}:
+                if {k: v for k, v in values.items() if k not in ("epoch", "coldDelayMillis")} != {
+                        k: v for k, v in previous.items() if k not in ("epoch", "coldDelayMillis")}:
                     raise RuntimeError("재시작 재요청의 결과가 달라졌습니다.")
             previous = values
             record("app-role-" + stage, values)
