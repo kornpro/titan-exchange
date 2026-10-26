@@ -23,6 +23,33 @@ def require_permission_denied(result):
         raise RuntimeError("예상한 권한 거절 SQLSTATE 42501이 아닙니다.")
 
 
+def verify_jwks_logs(path):
+    events = []
+    for line in path.read_text().splitlines():
+        if line.startswith("{"):
+            events.append(json.loads(line))
+    fetches = [event for event in events if event.get("message", "").startswith("JWKS_FETCH_")]
+    for expected in ("JWKS_FETCH_HTTP_SUCCEEDED status=200",
+                     "JWKS_FETCH_FAILED reason=HTTP_STATUS status=503",
+                     "JWKS_FETCH_FAILED reason=TRANSPORT_ERROR"):
+        if not any(event["message"].startswith(expected) for event in fetches):
+            raise RuntimeError("공개키 조회 로그 누락: " + expected)
+    for event in fetches:
+        trace = event.get("uuid")
+        if not trace or event.get("root_uuid") != trace:
+            raise RuntimeError("공개키 조회 UUID 연결 누락")
+        related = [row for row in events if row.get("uuid") == trace]
+        starts = [row for row in related if row.get("message", "").startswith("HTTP_STARTED")]
+        ends = [row for row in related if row.get("message", "").startswith("HTTP_DISPATCH_FINISHED")]
+        if not starts or not ends or not (
+                int(starts[0]["sequence"]) < int(event["sequence"]) < int(ends[-1]["sequence"])):
+            raise RuntimeError("공개키 조회 로그의 요청 내 순서 불일치")
+        if event["message"].startswith("JWKS_FETCH_FAILED"):
+            if ends[-1]["message"] != "HTTP_DISPATCH_FINISHED status=401":
+                raise RuntimeError("공개키 조회 장애와 인증 거절 연결 실패")
+    return {"fetch_logs": len(fetches), "uuid_and_sequence": "PASS", "failure_response": 401}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jwks-cache-expiry", action="store_true", help="실제 5분 캐시 만료도 검증")
@@ -249,6 +276,7 @@ def main():
             if process.wait(timeout=450 if expiry_args else 90) != 0:
                 raise RuntimeError("분리 계정 거래 검증 실패: " + stage)
             log.close()
+            record("jwks-logs-" + stage, verify_jwks_logs(output / (stage + ".log")))
             if expiry_args:
                 expiry = dict(line.split("=", 1) for line in expiry_file.read_text().splitlines())
                 record("jwks-cache-expiry", expiry)

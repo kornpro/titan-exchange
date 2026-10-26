@@ -36,8 +36,9 @@ public class CustomerJwtConfiguration {
     // Nimbus가 받는 RestOperations 어댑터에 연결·응답 대기 제한을 명시합니다.
     var factory = new JdkClientHttpRequestFactory(client);
     factory.setReadTimeout(Duration.ofSeconds(3));
-    NimbusJwtDecoder decoder =
-        NimbusJwtDecoder.withJwkSetUri(jwks).restOperations(new RestTemplate(factory)).build();
+    var rest = new RestTemplate(factory);
+    rest.getInterceptors().add(new JwksRequestLoggingInterceptor());
+    NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwks).restOperations(rest).build();
     decoder.setJwtValidator(validator(issuer, audience));
     return decoder;
   }
