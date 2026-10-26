@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """격리 DB에서 소유자 migration과 비소유자 앱의 실제 권한을 확인합니다."""
+import argparse
 import hashlib
 import json
 import os
@@ -8,7 +9,6 @@ import shutil
 import signal
 import ssl
 import subprocess
-import sys
 import time
 import uuid
 import zipfile
@@ -24,6 +24,9 @@ def require_permission_denied(result):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jwks-cache-expiry", action="store_true", help="실제 5분 캐시 만료도 검증")
+    args = parser.parse_args()
     docker = shutil.which("docker")
     openssl = shutil.which("openssl")
     java_home = os.environ.get("JAVA_HOME")
@@ -237,13 +240,18 @@ def main():
         for stage in ("trade", "restart-replay"):
             result_file = output / (stage + ".properties")
             log = (output / (stage + ".log")).open("w")
+            expiry_file = output / "jwks-cache-expiry.properties"
+            expiry_args = [str(expiry_file)] if args.jwks_cache_expiry and stage == "trade" else []
             process = subprocess.Popen([str(Path(java_home) / "bin/java"), "-Xmx256m",
                                         "-Dspring.config.location=classpath:/application.yml", *tls_options, *trust_options, "-cp", classpath,
-                                        "com.titanexchange.trading.DatabaseRoleTradingProcess", str(result_file)],
+                                        "com.titanexchange.trading.DatabaseRoleTradingProcess", str(result_file), *expiry_args],
                                        cwd=output, env=env, stdout=log, stderr=subprocess.STDOUT)
-            if process.wait(timeout=90) != 0:
+            if process.wait(timeout=450 if expiry_args else 90) != 0:
                 raise RuntimeError("분리 계정 거래 검증 실패: " + stage)
             log.close()
+            if expiry_args:
+                expiry = dict(line.split("=", 1) for line in expiry_file.read_text().splitlines())
+                record("jwks-cache-expiry", expiry)
             values = dict(line.split("=", 1) for line in result_file.read_text().splitlines())
             if previous:
                 if int(values["epoch"]) <= int(previous["epoch"]):
@@ -280,6 +288,4 @@ def main():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 1:
-        raise SystemExit("인수는 지원하지 않습니다. 새 격리 DB만 사용합니다.")
     main()

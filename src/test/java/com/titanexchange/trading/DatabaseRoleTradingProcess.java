@@ -62,6 +62,20 @@ public class DatabaseRoleTradingProcess {
       require(
           snapshot(sql).equals(beforeRotation),
           "JWKS outage and key removal leave financial tables unchanged");
+      if (args.length == 2) {
+        String beforeExpiry = snapshot(sql);
+        api.verifyCacheExpiry(
+            new PlaceOrder(id(1), "jwks-expired", id(21), Side.BUY, decimal("100"), decimal("1")));
+        require(
+            snapshot(sql).equals(beforeExpiry), "expired JWKS leaves financial tables unchanged");
+        Files.writeString(
+            Path.of(args[1]),
+            "cachedBeforeExpiry=true\n"
+                + "expiredCacheOutage=401\n"
+                + "recoveredSameToken=true\n"
+                + "financialTablesUnchanged=true\n"
+                + "waitSeconds=305\n");
+      }
       var buy = new PlaceOrder(id(1), "role-buy", id(21), Side.BUY, decimal("100"), decimal("1"));
       var sell =
           new PlaceOrder(id(2), "role-sell", id(21), Side.SELL, decimal("90"), decimal("0.4"));

@@ -381,6 +381,36 @@ final class RoleHttpsClient implements AutoCloseable {
     expect(send("GET", lookup, null, refreshToken), 404);
   }
 
+  void verifyCacheExpiry(PlaceOrder rejectedRequest) throws Exception {
+    String lookup = "/v1/commands/by-request-id/cache-expiry-read-only";
+    // 토큰 만료와 공개키 캐시 만료를 구분하기 위해 토큰은 15분간 유효하게 만듭니다.
+    String bearer =
+        token(1, "orders:read orders:write", ISSUER, AUDIENCE, Instant.now().plusSeconds(900), key);
+    expect(send("GET", lookup, null, bearer), 404);
+    int beforeExpiry = keyRequests.get();
+    unavailable = true;
+    try {
+      expect(send("GET", lookup, null, bearer), 404);
+      if (keyRequests.get() != beforeExpiry)
+        throw new IllegalStateException("expected cached key before expiry");
+      // 운영 디코더의 기본 5분 TTL을 그대로 둡니다. 시계나 캐시를 조작하지 않습니다.
+      for (int minute = 0; minute < 5; minute++) {
+        Thread.sleep(60_000);
+        System.out.println("JWKS cache expiry wait: " + (minute + 1) + "/5 minutes");
+      }
+      Thread.sleep(5_000);
+      expect(send("POST", "/v1/orders", orderBody(rejectedRequest), bearer), 401);
+      if (keyRequests.get() <= beforeExpiry)
+        throw new IllegalStateException("expired cache did not fetch JWKS");
+    } finally {
+      unavailable = false;
+    }
+    int beforeRecovery = keyRequests.get();
+    expect(send("GET", lookup, null, bearer), 404);
+    if (keyRequests.get() <= beforeRecovery)
+      throw new IllegalStateException("expired cache did not recover with a fresh fetch");
+  }
+
   void verifyOrderOwnership(UUID orderId) throws Exception {
     expect(send("GET", "/v1/orders/" + orderId, null, token(1)), 200);
     expect(send("GET", "/v1/orders/" + orderId, null, token(2)), 404);

@@ -241,3 +241,5 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 [최초 JWKS 조회 장애·지연](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-cold-start-guide.md): 공개키 연결·응답 대기를 각각 3초로 제한하고, 빈 캐시에서 503·응답 보류·복구 및 거래 데이터 보존을 검증합니다.
 
 [공개키 제거와 캐시](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-key-removal-guide.md): 서버에서 키를 제거한 직후의 캐시 인증과 재조회 이후 기존 토큰 거절·거래 데이터 보존을 검증합니다.
+
+[공개키 캐시의 시간 만료 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-cache-expiry-guide.md): `python3 dev/staging/role_rehearsal.py --jwks-cache-expiry`로 실제 305초 대기 후 조회 장애·동일 토큰 복구·금융 데이터 보존을 확인합니다.
