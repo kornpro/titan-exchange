@@ -48,6 +48,7 @@ class HttpsEndpointTest {
             () ->
                 config.customerJwtDecoder(
                     null,
+                    null,
                     "https://example.com/realm?secret=value",
                     "https://example.com/jwks",
                     "audience"))
@@ -57,6 +58,7 @@ class HttpsEndpointTest {
     assertThatThrownBy(
             () ->
                 config.customerJwtDecoder(
+                    null,
                     null,
                     "https://example.com/realm",
                     "https://user:secret@example.com/jwks",

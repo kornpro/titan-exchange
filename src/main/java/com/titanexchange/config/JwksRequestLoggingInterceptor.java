@@ -1,5 +1,6 @@
 package com.titanexchange.config;
 
+import com.titanexchange.alert.JwksFailureMonitor;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
@@ -13,6 +14,12 @@ import org.springframework.http.client.ClientHttpResponse;
 final class JwksRequestLoggingInterceptor implements ClientHttpRequestInterceptor {
   private static final Logger log = LoggerFactory.getLogger(JwksRequestLoggingInterceptor.class);
 
+  private final JwksFailureMonitor monitor;
+
+  JwksRequestLoggingInterceptor(JwksFailureMonitor monitor) {
+    this.monitor = monitor;
+  }
+
   @Override
   public ClientHttpResponse intercept(
       HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
@@ -22,12 +29,15 @@ final class JwksRequestLoggingInterceptor implements ClientHttpRequestIntercepto
       int status = response.getStatusCode().value();
       long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
       if (response.getStatusCode().is2xxSuccessful()) {
+        monitor.succeeded();
         log.info("JWKS_FETCH_HTTP_SUCCEEDED status={} duration_ms={}", status, elapsed);
       } else {
+        monitor.failed();
         log.warn("JWKS_FETCH_FAILED reason=HTTP_STATUS status={} duration_ms={}", status, elapsed);
       }
       return response;
     } catch (IOException failure) {
+      monitor.failed();
       log.warn(
           "JWKS_FETCH_FAILED reason=TRANSPORT_ERROR duration_ms={}",
           TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));

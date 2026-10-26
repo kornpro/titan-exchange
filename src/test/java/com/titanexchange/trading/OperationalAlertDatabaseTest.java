@@ -26,6 +26,45 @@ class OperationalAlertDatabaseTest extends TradingDatabaseSupport {
     sql.execute("TRUNCATE exchange.operational_alerts");
   }
 
+  @Test
+  void jwksCauseIsStoredOnceAndUsesExistingClaimRetry() {
+    var monitor = new JwksFailureMonitor(java.time.Clock.systemUTC());
+    var schedule = new JwksAlertSchedule(monitor, alerts, transactionManager);
+    monitor.failed();
+    monitor.failed();
+    schedule.runOnce();
+    assertThat(
+            sql.queryForObject("SELECT count(*) FROM exchange.operational_alerts", Integer.class))
+        .isZero();
+    monitor.failed();
+    var cause = monitor.pending();
+    schedule.runOnce();
+    assertThat(monitor.pending()).isNull();
+    assertThat(alerts.enqueueJwksFailure(cause.toString())).isZero();
+    schedule.runOnce();
+    var alert = alerts.claim();
+    assertThat(alert.kind()).isEqualTo("JWKS_FETCH_FAILURE");
+    assertThat(alert.sourceId()).isEqualTo(cause.toString());
+    assertThat(alerts.claim()).isNull();
+  }
+
+  @Test
+  void jwksStoreFailureRetainsPendingCauseForRetry() {
+    var monitor = new JwksFailureMonitor(java.time.Clock.systemUTC());
+    monitor.failed();
+    monitor.failed();
+    monitor.failed();
+    var cause = monitor.pending();
+    var failing = org.mockito.Mockito.mock(OperationalAlertMapper.class);
+    org.mockito.Mockito.when(failing.enqueueJwksFailure(cause.toString()))
+        .thenThrow(new IllegalStateException("test"));
+    var schedule = new JwksAlertSchedule(monitor, failing, transactionManager);
+    assertThatThrownBy(schedule::runOnce).isInstanceOf(IllegalStateException.class);
+    assertThat(monitor.pending()).isEqualTo(cause);
+    new JwksAlertSchedule(monitor, alerts, transactionManager).runOnce();
+    assertThat(monitor.pending()).isNull();
+  }
+
   void batch() {
     sql.execute(
         "INSERT INTO"
@@ -72,7 +111,7 @@ class OperationalAlertDatabaseTest extends TradingDatabaseSupport {
 
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.ValueSource(
-      strings = {"OUTBOX_FAILED", "TRANSFER_CHECK_STALLED"})
+      strings = {"OUTBOX_FAILED", "TRANSFER_CHECK_STALLED", "JWKS_FETCH_FAILURE"})
   void localReceiverSeesStableKeyAndBodyButNewExecutionUuidOnRetry(String kind) throws Exception {
     sql.update(
         "INSERT INTO exchange.operational_alerts(kind,source_id) VALUES (?,gen_random_uuid())",

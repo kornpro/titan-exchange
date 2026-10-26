@@ -16,6 +16,15 @@ import org.springframework.web.client.RestClient;
 @EnableScheduling
 @ConditionalOnProperty(name = "titan.alerts.enabled", havingValue = "true")
 public class OperationalAlertConfiguration {
+  @Bean
+  @ConditionalOnProperty(name = "titan.security.enabled", havingValue = "true")
+  JwksAlertSchedule jwksAlertSchedule(
+      JwksFailureMonitor monitor,
+      OperationalAlertMapper mapper,
+      PlatformTransactionManager manager) {
+    return new JwksAlertSchedule(monitor, mapper, manager);
+  }
+
   @Bean(destroyMethod = "close")
   HttpClient operationalAlertHttpClient() {
     return HttpClient.newBuilder()

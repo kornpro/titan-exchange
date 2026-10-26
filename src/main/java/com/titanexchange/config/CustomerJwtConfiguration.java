@@ -1,6 +1,8 @@
 package com.titanexchange.config;
 
+import com.titanexchange.alert.JwksFailureMonitor;
 import java.net.http.HttpClient;
+import java.time.Clock;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,6 +18,11 @@ import org.springframework.web.client.RestTemplate;
 @Configuration
 @ConditionalOnProperty(name = "titan.security.enabled", havingValue = "true")
 public class CustomerJwtConfiguration {
+  @Bean
+  JwksFailureMonitor jwksFailureMonitor() {
+    return new JwksFailureMonitor(Clock.systemUTC());
+  }
+
   @Bean(destroyMethod = "close")
   HttpClient customerJwksHttpClient() {
     return HttpClient.newBuilder()
@@ -28,6 +35,7 @@ public class CustomerJwtConfiguration {
   @ConditionalOnMissingBean(JwtDecoder.class)
   JwtDecoder customerJwtDecoder(
       @Qualifier("customerJwksHttpClient") HttpClient client,
+      JwksFailureMonitor monitor,
       @Value("${titan.security.issuer}") String issuer,
       @Value("${titan.security.jwk-set-uri}") String jwks,
       @Value("${titan.security.audience}") String audience) {
@@ -37,7 +45,7 @@ public class CustomerJwtConfiguration {
     var factory = new JdkClientHttpRequestFactory(client);
     factory.setReadTimeout(Duration.ofSeconds(3));
     var rest = new RestTemplate(factory);
-    rest.getInterceptors().add(new JwksRequestLoggingInterceptor());
+    rest.getInterceptors().add(new JwksRequestLoggingInterceptor(monitor));
     NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwks).restOperations(rest).build();
     decoder.setJwtValidator(validator(issuer, audience));
     return decoder;

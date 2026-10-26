@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.titanexchange.alert.JwksFailureMonitor;
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -28,8 +29,9 @@ class JwksRequestLoggingInterceptorTest {
       var events = new ListAppender<ILoggingEvent>();
       events.start();
       logger.addAppender(events);
+      var monitor = mock(JwksFailureMonitor.class);
       try {
-        assertThat(new JwksRequestLoggingInterceptor().intercept(request, body, execution))
+        assertThat(new JwksRequestLoggingInterceptor(monitor).intercept(request, body, execution))
             .isSameAs(response);
         assertThat(events.list).hasSize(1);
         String message = events.list.getFirst().getFormattedMessage();
@@ -37,6 +39,9 @@ class JwksRequestLoggingInterceptorTest {
         assertThat(message)
             .contains(
                 status.is2xxSuccessful() ? "JWKS_FETCH_HTTP_SUCCEEDED" : "reason=HTTP_STATUS");
+        if (status.is2xxSuccessful()) verify(monitor).succeeded();
+        else verify(monitor).failed();
+        verifyNoMoreInteractions(monitor);
         verifyNoInteractions(request);
         verify(response, never()).getBody();
         verify(response, never()).close();
@@ -58,9 +63,10 @@ class JwksRequestLoggingInterceptorTest {
     var events = new ListAppender<ILoggingEvent>();
     events.start();
     logger.addAppender(events);
+    var monitor = mock(JwksFailureMonitor.class);
     try {
       assertThatThrownBy(
-              () -> new JwksRequestLoggingInterceptor().intercept(request, body, execution))
+              () -> new JwksRequestLoggingInterceptor(monitor).intercept(request, body, execution))
           .isSameAs(failure);
       assertThat(events.list).hasSize(1);
       var event = events.list.getFirst();
@@ -68,6 +74,8 @@ class JwksRequestLoggingInterceptorTest {
           .contains("reason=TRANSPORT_ERROR")
           .doesNotContain("secret");
       assertThat(event.getThrowableProxy()).isNull();
+      verify(monitor).failed();
+      verifyNoMoreInteractions(monitor);
     } finally {
       logger.detachAppender(events);
       events.stop();
