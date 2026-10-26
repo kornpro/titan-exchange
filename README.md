@@ -245,3 +245,5 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 [공개키 캐시의 시간 만료 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-cache-expiry-guide.md): `python3 dev/staging/role_rehearsal.py --jwks-cache-expiry`로 실제 305초 대기 후 조회 장애·동일 토큰 복구·금융 데이터 보존을 확인합니다.
 
 [공개키 조회 장애 로그](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-observability-guide.md): HTTP 오류·통신 오류를 구분하고 같은 요청 UUID 안에서 조회 실패와 401 응답의 순서를 검증합니다.
+
+[공개키 로그의 Filebeat 수집·Kibana 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-kibana-guide.md): `python3 dev/observability/verify_jwks.py dev/runtime/staging/roles-검증ID`로 완료된 검증 로그를 수집하고 UUID·숫자 순서·최종 응답을 대조합니다.

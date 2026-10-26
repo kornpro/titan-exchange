@@ -34,6 +34,7 @@ services:
     volumes:
       - ./filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
       - ../runtime/app.log:/logs/app.log:ro
+      - ../runtime/jwks-logs:/logs/jwks:ro
       - collector-state:/usr/share/filebeat/data
     depends_on:
       elasticsearch: {condition: service_healthy}

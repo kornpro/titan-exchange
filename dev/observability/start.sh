@@ -8,5 +8,6 @@ fi
 # 스키마를 등록하기 전에는 수집기를 처음 시작하지 않습니다.
 ./dev/observability/services.sh up -d --wait elasticsearch kibana
 python3 dev/observability/setup.py
+mkdir -p dev/runtime/jwks-logs
 ./dev/observability/services.sh up -d filebeat
 printf '\n로컬 Kibana: http://localhost:15601/app/discover\n데이터 보기: Titan 로컬 거래 로그\n검증: python3 dev/observability/verify.py\n'

@@ -26,6 +26,8 @@ jobs:
         run: python3 -m unittest discover -s dev/recovery -p 'test_*.py'
       - name: Verify staging settings checker
         run: python3 -m unittest discover -s dev/staging -p 'test_*.py'
+      - name: Verify observability tools
+        run: python3 -m unittest discover -s dev/observability -p 'test_*.py'
       - name: Build and verify
         run: ./gradlew build databaseTest --no-daemon
         env:
