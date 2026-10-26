@@ -40,6 +40,8 @@ final class RoleHttpsClient implements AutoCloseable {
           .build();
   private final JsonMapper json = JsonMapper.builder().build();
   private String base;
+  private final java.util.List<java.util.Map<String, String>> alertReceipts =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
 
   RoleHttpsClient() throws Exception {
     var generator = KeyPairGenerator.getInstance("RSA");
@@ -83,11 +85,102 @@ final class RoleHttpsClient implements AutoCloseable {
             }
           }
         });
+    jwks.createContext(
+        "/alerts",
+        exchange -> {
+          try (exchange) {
+            var body = json.readTree(exchange.getRequestBody().readAllBytes());
+            var headers = exchange.getRequestHeaders();
+            alertReceipts.add(
+                Map.of(
+                    "alertId", body.get("alertId").asText(),
+                    "sourceId", body.get("sourceId").asText(),
+                    "kind", body.get("kind").asText(),
+                    "key", headers.getFirst("Idempotency-Key"),
+                    "root", headers.getFirst("X-Root-UUID"),
+                    "parent", headers.getFirst("X-Parent-UUID"),
+                    "execution", headers.getFirst("X-Header-Token")));
+            exchange.sendResponseHeaders(204, -1);
+          }
+        });
     jwks.start();
   }
 
   String jwksUrl() {
     return "https://localhost:" + jwks.getAddress().getPort() + "/jwks";
+  }
+
+  String alertUrl() {
+    return "https://localhost:" + jwks.getAddress().getPort() + "/alerts";
+  }
+
+  void verifyScheduledAlert(org.springframework.jdbc.core.JdbcTemplate sql, PlaceOrder request)
+      throws Exception {
+    int before =
+        sql.queryForObject(
+            "SELECT count(*) FROM exchange.operational_alerts WHERE kind='JWKS_FETCH_FAILURE'",
+            Integer.class);
+    String unknownId = "alert-probe-key";
+    String bearer =
+        token(
+            1,
+            "orders:read orders:write",
+            ISSUER,
+            AUDIENCE,
+            Instant.now().plusSeconds(300),
+            key,
+            unknownId);
+    unavailable = true;
+    try {
+      for (int attempt = 0; attempt < 3; attempt++)
+        expect(send("POST", "/v1/orders", orderBody(request), bearer), 401);
+      // 스케줄러를 직접 호출하지 않고 실제 10초 주기의 저장·전송을 기다립니다.
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
+      boolean sent = false;
+      while (System.nanoTime() < deadline) {
+        int completed =
+            sql.queryForObject(
+                "SELECT count(*) FROM exchange.operational_alerts WHERE kind='JWKS_FETCH_FAILURE'"
+                    + " AND sent_at IS NOT NULL",
+                Integer.class);
+        if (completed == before + 1 && alertReceipts.size() == 1) {
+          sent = true;
+          break;
+        }
+        Thread.sleep(200);
+      }
+      if (!sent) throw new IllegalStateException("scheduled JWKS alert was not delivered");
+      var receipt = alertReceipts.getFirst();
+      if (!receipt.get("kind").equals("JWKS_FETCH_FAILURE")
+          || !receipt.get("alertId").equals(receipt.get("key"))
+          || !receipt.get("alertId").equals(receipt.get("root"))
+          || !receipt.get("root").equals(receipt.get("parent"))
+          || receipt.get("root").equals(receipt.get("execution")))
+        throw new IllegalStateException("alert identity or trace headers do not match");
+      UUID.fromString(receipt.get("execution"));
+      int matching =
+          sql.queryForObject(
+              "SELECT count(*) FROM exchange.operational_alerts WHERE id=CAST(? AS uuid) AND"
+                  + " source_id=CAST(? AS uuid) AND attempt_count=1 AND sent_at IS NOT NULL",
+              Integer.class,
+              receipt.get("alertId"),
+              receipt.get("sourceId"));
+      if (matching != 1)
+        throw new IllegalStateException("received alert differs from stored alert");
+      for (int attempt = 0; attempt < 3; attempt++)
+        expect(send("POST", "/v1/orders", orderBody(request), bearer), 401);
+      Thread.sleep(12_000);
+      int total =
+          sql.queryForObject(
+              "SELECT count(*) FROM exchange.operational_alerts WHERE kind='JWKS_FETCH_FAILURE'",
+              Integer.class);
+      if (total != before + 1 || alertReceipts.size() != 1)
+        throw new IllegalStateException("cooldown did not suppress duplicate alert");
+    } finally {
+      unavailable = false;
+    }
+    publishKeys(publicKey(key, keyId), publicKey(key, unknownId));
+    expect(send("GET", "/v1/commands/by-request-id/alert-recovery", null, bearer), 404);
   }
 
   void connect(int port) {

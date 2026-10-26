@@ -25,6 +25,9 @@ public class DatabaseRoleTradingProcess {
                 "--server.port=0",
                 "--titan.trading.engine-enabled=true",
                 "--titan.security.enabled=true",
+                "--titan.alerts.enabled=true",
+                "--titan.alerts.url=" + api.alertUrl(),
+                "--titan.alerts.bearer-token=",
                 "--titan.security.issuer=" + RoleHttpsClient.ISSUER,
                 "--titan.security.audience=" + RoleHttpsClient.AUDIENCE,
                 "--titan.security.jwk-set-uri=" + api.jwksUrl())) {
@@ -76,6 +79,10 @@ public class DatabaseRoleTradingProcess {
                 + "financialTablesUnchanged=true\n"
                 + "waitSeconds=305\n");
       }
+      String beforeAlert = snapshot(sql);
+      api.verifyScheduledAlert(
+          sql, new PlaceOrder(id(1), "jwks-alert", id(21), Side.BUY, decimal("100"), decimal("1")));
+      require(snapshot(sql).equals(beforeAlert), "alert failures leave financial tables unchanged");
       var buy = new PlaceOrder(id(1), "role-buy", id(21), Side.BUY, decimal("100"), decimal("1"));
       var sell =
           new PlaceOrder(id(2), "role-sell", id(21), Side.SELL, decimal("90"), decimal("0.4"));
@@ -161,6 +168,9 @@ public class DatabaseRoleTradingProcess {
               + "coldDelayMillis="
               + coldDelayMillis
               + "\n"
+              + "scheduledJwksAlert=true\n"
+              + "jwksAlertCooldown=true\n"
+              + "jwksAlertRecovery=true\n"
               + "keyRotation=true\n"
               + "removedKeyCached=true\n"
               + "removedKeyAfterRefresh=401\n"

@@ -249,3 +249,5 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 [공개키 로그의 Filebeat 수집·Kibana 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-kibana-guide.md): `python3 dev/observability/verify_jwks.py dev/runtime/staging/roles-검증ID`로 완료된 검증 로그를 수집하고 UUID·숫자 순서·최종 응답을 대조합니다.
 
 [공개키 조회 실패 경보](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-alert-guide.md): 60초 내 실패 3회 감지, JVM별 5분 생성 제한, 별도 스케줄러의 기존 경보 큐 저장·재시도와 한계를 설명합니다.
+
+[공개키 장애 경보의 HTTPS 통합 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-alert-integration-guide.md): 실제 스케줄러의 DB 저장·시험 수신·추가 실패 억제·인증 복구를 확인합니다.
