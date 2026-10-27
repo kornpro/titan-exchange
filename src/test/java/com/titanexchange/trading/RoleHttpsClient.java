@@ -261,11 +261,61 @@ final class RoleHttpsClient implements AutoCloseable {
           || alertReceipts.size() != expectedReceipts
           || processedAlerts.size() != 1)
         throw new IllegalStateException("cooldown did not suppress duplicate alert");
+      if (restartAlertReceiver) verifyConflictingAlertBody(sql);
     } finally {
       unavailable = false;
     }
     publishKeys(publicKey(key, keyId), publicKey(key, unknownId));
     expect(send("GET", "/v1/commands/by-request-id/alert-recovery", null, bearer), 404);
+  }
+
+  private void verifyConflictingAlertBody(org.springframework.jdbc.core.JdbcTemplate sql)
+      throws Exception {
+    var receipt = alertReceipts.getLast();
+    var effectsBefore = persistentReceiver.effects();
+    var modifiedBefore = persistentReceiver.effectModifiedTimes();
+    int acceptedBefore = persistentReceiver.receipts().size();
+    String rowSql =
+        "SELECT to_jsonb(a)::text FROM exchange.operational_alerts a WHERE id=CAST(? AS uuid)";
+    String alertBefore = sql.queryForObject(rowSql, String.class, receipt.get("alertId"));
+    String changedBody =
+        json.writeValueAsString(
+            Map.of(
+                "alertId",
+                receipt.get("alertId"),
+                "kind",
+                receipt.get("kind"),
+                "sourceId",
+                UUID.randomUUID().toString()));
+    expect(sendReceiverProbe(receipt, changedBody), 409);
+    if (!persistentReceiver.effects().equals(effectsBefore)
+        || !persistentReceiver.effectModifiedTimes().equals(modifiedBefore)
+        || persistentReceiver.receipts().size() != acceptedBefore)
+      throw new IllegalStateException("conflicting body changed receiver state");
+
+    // 충돌을 거절한 뒤에도 원래 본문의 정상 재전송은 계속 허용해야 합니다.
+    expect(sendReceiverProbe(receipt, receipt.get("body")), 204);
+    if (!persistentReceiver.effects().equals(effectsBefore)
+        || !persistentReceiver.effectModifiedTimes().equals(modifiedBefore)
+        || persistentReceiver.receipts().size() != acceptedBefore + 1)
+      throw new IllegalStateException("valid replay did not preserve original effect");
+    if (!alertBefore.equals(sql.queryForObject(rowSql, String.class, receipt.get("alertId"))))
+      throw new IllegalStateException("receiver probe changed sender alert state");
+  }
+
+  private HttpResponse<String> sendReceiverProbe(Map<String, String> receipt, String body)
+      throws Exception {
+    var request =
+        HttpRequest.newBuilder(URI.create(persistentReceiver.url()))
+            .timeout(Duration.ofSeconds(10))
+            .header("Content-Type", "application/json")
+            .header("Idempotency-Key", receipt.get("key"))
+            .header("X-Root-UUID", receipt.get("root"))
+            .header("X-Parent-UUID", receipt.get("parent"))
+            .header("X-Header-Token", UUID.randomUUID().toString())
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build();
+    return http.send(request, HttpResponse.BodyHandlers.ofString());
   }
 
   private void refreshReceiver() throws Exception {

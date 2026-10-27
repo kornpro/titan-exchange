@@ -257,3 +257,5 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 [경보 처리 후 응답 유실](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-alert-response-loss-guide.md): `python3 dev/staging/role_rehearsal.py --jwks-alert-response-loss`로 결과 불명·동일 ID 재전송·시험 수신처의 단일 처리 기록을 검증합니다.
 
 [수신처 재시작 후 멱등성](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-alert-receiver-restart-guide.md): `python3 dev/staging/role_rehearsal.py --jwks-alert-receiver-restart`로 디스크 기록 직후 별도 JVM 종료·재시작·동일 경보 재수신을 검증합니다.
+
+[같은 멱등 키의 본문 충돌](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-alert-body-conflict-guide.md): 수신처 재시작 검증에서 다른 본문은 409로 거절하고 원래 본문은 204로 재수신하며 기존 처리 기록을 보존하는지 확인합니다.

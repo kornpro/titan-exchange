@@ -178,6 +178,9 @@ public class DatabaseRoleTradingProcess {
               + "jwksAlertReceiverRestart="
               + Boolean.getBoolean("titan.test.jwks-alert-receiver-restart")
               + "\n"
+              + "jwksAlertBodyConflict="
+              + Boolean.getBoolean("titan.test.jwks-alert-receiver-restart")
+              + "\n"
               + "jwksAlertCooldown=true\n"
               + "jwksAlertRecovery=true\n"
               + "keyRotation=true\n"

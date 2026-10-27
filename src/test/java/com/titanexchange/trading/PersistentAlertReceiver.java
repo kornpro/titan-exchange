@@ -117,6 +117,15 @@ public final class PersistentAlertReceiver implements AutoCloseable {
     return result;
   }
 
+  Map<String, java.nio.file.attribute.FileTime> effectModifiedTimes() throws Exception {
+    Map<String, java.nio.file.attribute.FileTime> result = new HashMap<>();
+    try (var files = Files.list(directory.resolve("effects"))) {
+      for (Path file : files.filter(p -> p.toString().endsWith(".json")).toList())
+        result.put(file.getFileName().toString(), Files.getLastModifiedTime(file));
+    }
+    return result;
+  }
+
   @Override
   public void close() {
     if (process == null) return;
