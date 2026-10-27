@@ -8,7 +8,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.security.KeyStore;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import javax.net.ssl.*;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -99,7 +99,8 @@ public final class PersistentAlertReceiver implements AutoCloseable {
               "parent",
               "execution",
               "body",
-              "receivedNanos"
+              "receivedNanos",
+              "created"
             }) row.put(key, node.get(key).asText());
         result.add(row);
       }
@@ -152,6 +153,16 @@ public final class PersistentAlertReceiver implements AutoCloseable {
     Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
   }
 
+  // 시험 수신처 한 JVM 안에서 확인과 저장을 하나의 구간으로 묶습니다.
+  // 201: 최초 저장, 204: 같은 본문 재수신, 409: 다른 본문 충돌.
+  private static synchronized int storeEffect(Path effect, String body) throws Exception {
+    if (Files.exists(effect)) {
+      return Files.readString(effect).equals(body) ? 204 : 409;
+    }
+    persist(effect, body);
+    return 201;
+  }
+
   public static void main(String[] args) throws Exception {
     Path directory = Path.of(args[0]);
     int port = Integer.parseInt(args[1]);
@@ -182,6 +193,8 @@ public final class PersistentAlertReceiver implements AutoCloseable {
     tls.init(managers.getKeyManagers(), null, null);
     var server = HttpsServer.create(new InetSocketAddress("127.0.0.1", port), 0);
     server.setHttpsConfigurator(new HttpsConfigurator(tls));
+    server.setExecutor(Executors.newFixedThreadPool(4));
+    var concurrentBatches = new ConcurrentHashMap<String, CountDownLatch>();
     server.createContext(
         "/alerts",
         exchange -> {
@@ -194,13 +207,21 @@ public final class PersistentAlertReceiver implements AutoCloseable {
             var headers = exchange.getRequestHeaders();
             String key = UUID.fromString(headers.getFirst("Idempotency-Key")).toString();
             Path effect = directory.resolve("effects").resolve(key + ".json");
-            if (Files.exists(effect)) {
-              if (!Files.readString(effect).equals(body)) {
-                exchange.sendResponseHeaders(409, -1);
+            // 시험 전용 장벽: 네 HTTP 처리 스레드가 모두 도착해야 저장을 시작합니다.
+            String batch = headers.getFirst("X-Test-Concurrent-Batch");
+            if (batch != null) {
+              var arrivals =
+                  concurrentBatches.computeIfAbsent(batch, ignored -> new CountDownLatch(4));
+              arrivals.countDown();
+              if (!arrivals.await(10, TimeUnit.SECONDS)) {
+                exchange.sendResponseHeaders(503, -1);
                 return;
               }
-            } else {
-              persist(effect, body);
+            }
+            int stored = storeEffect(effect, body);
+            if (stored == 409) {
+              exchange.sendResponseHeaders(409, -1);
+              return;
             }
             var receipt =
                 Map.of(
@@ -220,6 +241,8 @@ public final class PersistentAlertReceiver implements AutoCloseable {
                     headers.getFirst("X-Header-Token"),
                     "body",
                     body,
+                    "created",
+                    Boolean.toString(stored == 201),
                     "receivedNanos",
                     Long.toString(TimeUnit.MILLISECONDS.toNanos(System.currentTimeMillis())));
             persist(

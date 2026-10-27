@@ -299,23 +299,100 @@ final class RoleHttpsClient implements AutoCloseable {
         || !persistentReceiver.effectModifiedTimes().equals(modifiedBefore)
         || persistentReceiver.receipts().size() != acceptedBefore + 1)
       throw new IllegalStateException("valid replay did not preserve original effect");
+    verifyConcurrentAlertRequests(receipt, false);
+    verifyConcurrentAlertRequests(receipt, true);
     if (!alertBefore.equals(sql.queryForObject(rowSql, String.class, receipt.get("alertId"))))
       throw new IllegalStateException("receiver probe changed sender alert state");
   }
 
+  private void verifyConcurrentAlertRequests(Map<String, String> original, boolean conflicting)
+      throws Exception {
+    var effectsBefore = persistentReceiver.effects();
+    var modifiedBefore = persistentReceiver.effectModifiedTimes();
+    int receiptsBefore = persistentReceiver.receipts().size();
+    String key = UUID.randomUUID().toString();
+    String batch = UUID.randomUUID().toString();
+    var receipt = new HashMap<>(original);
+    receipt.put("key", key);
+    receipt.put("root", key);
+    receipt.put("parent", key);
+    String bodyA =
+        json.writeValueAsString(
+            Map.of(
+                "alertId",
+                key,
+                "kind",
+                original.get("kind"),
+                "sourceId",
+                UUID.randomUUID().toString()));
+    String bodyB =
+        conflicting
+            ? json.writeValueAsString(
+                Map.of(
+                    "alertId",
+                    key,
+                    "kind",
+                    original.get("kind"),
+                    "sourceId",
+                    UUID.randomUUID().toString()))
+            : bodyA;
+    var bodies = List.of(bodyA, bodyB, bodyA, bodyB);
+    var responses = new ArrayList<HttpResponse<String>>();
+    try (var workers = Executors.newFixedThreadPool(4)) {
+      var pending = new ArrayList<java.util.concurrent.Future<HttpResponse<String>>>();
+      for (String body : bodies) {
+        pending.add(workers.submit(() -> sendReceiverProbe(receipt, body, batch)));
+      }
+      for (var response : pending) responses.add(response.get(20, TimeUnit.SECONDS));
+    }
+    var effectsAfter = persistentReceiver.effects();
+    String winner = effectsAfter.get(key);
+    if (!bodyA.equals(winner) && !bodyB.equals(winner))
+      throw new IllegalStateException("concurrent requests did not store an expected body");
+    for (int i = 0; i < bodies.size(); i++) {
+      expect(responses.get(i), bodies.get(i).equals(winner) ? 204 : 409);
+    }
+    int accepted = conflicting ? 2 : 4;
+    var receiptsAfter = persistentReceiver.receipts();
+    long creations =
+        receiptsAfter.stream()
+            .filter(row -> key.equals(row.get("key")) && "true".equals(row.get("created")))
+            .count();
+    long matching =
+        receiptsAfter.stream()
+            .filter(row -> key.equals(row.get("key")) && winner.equals(row.get("body")))
+            .count();
+    if (effectsAfter.size() != effectsBefore.size() + 1
+        || creations != 1
+        || matching != accepted
+        || receiptsAfter.size() != receiptsBefore + accepted)
+      throw new IllegalStateException(
+          "concurrent requests did not produce exactly one stored effect");
+    effectsAfter.remove(key);
+    var modifiedAfter = persistentReceiver.effectModifiedTimes();
+    modifiedAfter.remove(key + ".json");
+    if (!effectsAfter.equals(effectsBefore) || !modifiedAfter.equals(modifiedBefore))
+      throw new IllegalStateException("concurrent requests changed an earlier effect");
+  }
+
   private HttpResponse<String> sendReceiverProbe(Map<String, String> receipt, String body)
       throws Exception {
+    return sendReceiverProbe(receipt, body, null);
+  }
+
+  private HttpResponse<String> sendReceiverProbe(
+      Map<String, String> receipt, String body, String batch) throws Exception {
     var request =
         HttpRequest.newBuilder(URI.create(persistentReceiver.url()))
-            .timeout(Duration.ofSeconds(10))
+            .timeout(Duration.ofSeconds(15))
             .header("Content-Type", "application/json")
             .header("Idempotency-Key", receipt.get("key"))
             .header("X-Root-UUID", receipt.get("root"))
             .header("X-Parent-UUID", receipt.get("parent"))
             .header("X-Header-Token", UUID.randomUUID().toString())
-            .POST(HttpRequest.BodyPublishers.ofString(body))
-            .build();
-    return http.send(request, HttpResponse.BodyHandlers.ofString());
+            .POST(HttpRequest.BodyPublishers.ofString(body));
+    if (batch != null) request.header("X-Test-Concurrent-Batch", batch);
+    return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
 
   private void refreshReceiver() throws Exception {
