@@ -261,3 +261,5 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 [같은 멱등 키의 본문 충돌](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-alert-body-conflict-guide.md): 수신처 재시작 검증에서 다른 본문은 409로 거절하고 원래 본문은 204로 재수신하며 기존 처리 기록을 보존하는지 확인합니다.
 
 [같은 멱등 키의 동시 요청](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-alert-concurrency-guide.md): 네 HTTP 요청을 함께 진행해 같은 본문 재수신과 다른 본문 충돌에서 키별 최초 저장이 한 번인지 확인합니다.
+
+[DB 수신 기록과 업무 변경의 원자성](https://github.com/kornpro/titan-exchange-docs/blob/main/development/alert-inbox-transaction-guide.md): 유일 제약과 트랜잭션으로 동시 연결·중간 실패·롤백 후 재처리를 검증합니다.
