@@ -40,8 +40,11 @@ final class RoleHttpsClient implements AutoCloseable {
           .build();
   private final JsonMapper json = JsonMapper.builder().build();
   private String base;
+  private final boolean restartAlertReceiver =
+      Boolean.getBoolean("titan.test.jwks-alert-receiver-restart");
+  private PersistentAlertReceiver persistentReceiver;
   private final boolean loseAlertResponse =
-      Boolean.getBoolean("titan.test.jwks-alert-response-loss");
+      Boolean.getBoolean("titan.test.jwks-alert-response-loss") || restartAlertReceiver;
   private final boolean retryAlert =
       Boolean.getBoolean("titan.test.jwks-alert-retry") || loseAlertResponse;
   private final java.util.concurrent.ConcurrentMap<String, String> processedAlerts =
@@ -141,7 +144,11 @@ final class RoleHttpsClient implements AutoCloseable {
     return "https://localhost:" + jwks.getAddress().getPort() + "/jwks";
   }
 
-  String alertUrl() {
+  String alertUrl() throws Exception {
+    if (restartAlertReceiver) {
+      if (persistentReceiver == null) persistentReceiver = new PersistentAlertReceiver();
+      return persistentReceiver.url();
+    }
     return "https://localhost:" + jwks.getAddress().getPort() + "/alerts";
   }
 
@@ -172,6 +179,7 @@ final class RoleHttpsClient implements AutoCloseable {
       boolean processedBeforeAckObserved = false;
       boolean sent = false;
       while (System.nanoTime() < deadline) {
+        refreshReceiver();
         int completed =
             sql.queryForObject(
                 "SELECT count(*) FROM exchange.operational_alerts WHERE kind='JWKS_FETCH_FAILURE'"
@@ -196,6 +204,8 @@ final class RoleHttpsClient implements AutoCloseable {
         }
         Thread.sleep(200);
       }
+      if (restartAlertReceiver && !persistentReceiver.restarted())
+        throw new IllegalStateException("receiver did not restart");
       if (!sent) throw new IllegalStateException("scheduled JWKS alert was not delivered");
       if (retryAlert) {
         if (!failedAttemptObserved)
@@ -242,6 +252,7 @@ final class RoleHttpsClient implements AutoCloseable {
       for (int attempt = 0; attempt < 3; attempt++)
         expect(send("POST", "/v1/orders", orderBody(request), bearer), 401);
       Thread.sleep(12_000);
+      refreshReceiver();
       int total =
           sql.queryForObject(
               "SELECT count(*) FROM exchange.operational_alerts WHERE kind='JWKS_FETCH_FAILURE'",
@@ -255,6 +266,15 @@ final class RoleHttpsClient implements AutoCloseable {
     }
     publishKeys(publicKey(key, keyId), publicKey(key, unknownId));
     expect(send("GET", "/v1/commands/by-request-id/alert-recovery", null, bearer), 404);
+  }
+
+  private void refreshReceiver() throws Exception {
+    if (persistentReceiver == null) return;
+    persistentReceiver.restartIfCrashed();
+    alertReceipts.clear();
+    alertReceipts.addAll(persistentReceiver.receipts());
+    processedAlerts.clear();
+    processedAlerts.putAll(persistentReceiver.effects());
   }
 
   void connect(int port) {
@@ -591,6 +611,7 @@ final class RoleHttpsClient implements AutoCloseable {
 
   @Override
   public void close() {
+    if (persistentReceiver != null) persistentReceiver.close();
     jwks.stop(0);
     jwksWorkers.shutdownNow();
     http.close();

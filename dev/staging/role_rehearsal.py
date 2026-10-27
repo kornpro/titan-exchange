@@ -56,6 +56,7 @@ def main():
     alert_mode = parser.add_mutually_exclusive_group()
     alert_mode.add_argument("--jwks-alert-retry", action="store_true", help="경보 첫 503 응답 후 실제 60초 재전송 검증")
     alert_mode.add_argument("--jwks-alert-response-loss", action="store_true", help="수신 처리 후 응답 유실·멱등 재전송 검증")
+    alert_mode.add_argument("--jwks-alert-receiver-restart", action="store_true", help="수신처 처리 기록 저장 후 프로세스 재시작 검증")
     args = parser.parse_args()
     docker = shutil.which("docker")
     openssl = shutil.which("openssl")
@@ -257,6 +258,9 @@ def main():
         client_source = ROOT / "src/test/java/com/titanexchange/trading/RoleHttpsClient.java"
         report["https_client_sha256"] = hashlib.sha256(client_source.read_bytes()).hexdigest()
         shutil.copy2(ROOT / "build/classes/java/test/com/titanexchange/trading/RoleHttpsClient.class", driver)
+        receiver_source = ROOT / "src/test/java/com/titanexchange/trading/PersistentAlertReceiver.java"
+        report["persistent_receiver_sha256"] = hashlib.sha256(receiver_source.read_bytes()).hexdigest()
+        shutil.copy2(ROOT / "build/classes/java/test/com/titanexchange/trading/PersistentAlertReceiver.class", driver)
         # 서버 개인키 저장소와 별개로, 공개 인증서만 가진 명시적 신뢰 저장소를 만듭니다.
         run([str(Path(java_home) / "bin/keytool"), "-importcert", "-noprompt", "-alias", "local-test",
              "-file", str(output / "server.crt"), "-keystore", str(output / "trust.p12"),
@@ -276,10 +280,11 @@ def main():
                                         "-Dspring.config.location=classpath:/application.yml",
                                         "-Dtitan.test.jwks-alert-retry=" + str(args.jwks_alert_retry).lower(),
                                         "-Dtitan.test.jwks-alert-response-loss=" + str(args.jwks_alert_response_loss).lower(),
+                                        "-Dtitan.test.jwks-alert-receiver-restart=" + str(args.jwks_alert_receiver_restart).lower(),
                                         *tls_options, *trust_options, "-cp", classpath,
                                         "com.titanexchange.trading.DatabaseRoleTradingProcess", str(result_file), *expiry_args],
                                        cwd=output, env=env, stdout=log, stderr=subprocess.STDOUT)
-            if process.wait(timeout=600 if expiry_args else (200 if (args.jwks_alert_retry or args.jwks_alert_response_loss) else 90)) != 0:
+            if process.wait(timeout=600 if expiry_args else (200 if (args.jwks_alert_retry or args.jwks_alert_response_loss or args.jwks_alert_receiver_restart) else 90)) != 0:
                 raise RuntimeError("분리 계정 거래 검증 실패: " + stage)
             log.close()
             record("jwks-logs-" + stage, verify_jwks_logs(output / (stage + ".log")))
