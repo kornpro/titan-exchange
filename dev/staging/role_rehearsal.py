@@ -57,7 +57,10 @@ def main():
     alert_mode.add_argument("--jwks-alert-retry", action="store_true", help="경보 첫 503 응답 후 실제 60초 재전송 검증")
     alert_mode.add_argument("--jwks-alert-response-loss", action="store_true", help="수신 처리 후 응답 유실·멱등 재전송 검증")
     alert_mode.add_argument("--jwks-alert-receiver-restart", action="store_true", help="수신처 처리 기록 저장 후 프로세스 재시작 검증")
+    alert_mode.add_argument("--jwks-alert-db-receiver", action="store_true", help="DB 커밋 후 수신처 종료·재시작·멱등 재전송 검증")
     args = parser.parse_args()
+    if args.jwks_alert_db_receiver:
+        args.jwks_alert_receiver_restart = True
     docker = shutil.which("docker")
     openssl = shutil.which("openssl")
     java_home = os.environ.get("JAVA_HOME")
@@ -261,6 +264,14 @@ def main():
         receiver_source = ROOT / "src/test/java/com/titanexchange/trading/PersistentAlertReceiver.java"
         report["persistent_receiver_sha256"] = hashlib.sha256(receiver_source.read_bytes()).hexdigest()
         shutil.copy2(ROOT / "build/classes/java/test/com/titanexchange/trading/PersistentAlertReceiver.class", driver)
+        inbox_source = ROOT / "src/test/java/com/titanexchange/trading/DatabaseAlertInbox.java"
+        report["database_inbox_sha256"] = hashlib.sha256(inbox_source.read_bytes()).hexdigest()
+        for name in ("DatabaseAlertInbox.class", "DatabaseAlertInbox$Result.class"):
+            shutil.copy2(ROOT / "build/classes/java/test/com/titanexchange/trading" / name, driver)
+        if args.jwks_alert_db_receiver:
+            sql("CREATE ROLE titan_receiver LOGIN PASSWORD 'isolated-receiver-only'; "
+                "GRANT CONNECT ON DATABASE titan_test TO titan_receiver;")
+            env.update(RECEIVER_DB_USER="titan_receiver", RECEIVER_DB_PASSWORD="isolated-receiver-only")
         # 서버 개인키 저장소와 별개로, 공개 인증서만 가진 명시적 신뢰 저장소를 만듭니다.
         run([str(Path(java_home) / "bin/keytool"), "-importcert", "-noprompt", "-alias", "local-test",
              "-file", str(output / "server.crt"), "-keystore", str(output / "trust.p12"),
@@ -272,6 +283,16 @@ def main():
                                     str(runtime / "BOOT-INF/lib/*")])
         previous = None
         for stage in ("trade", "restart-replay"):
+            if args.jwks_alert_db_receiver:
+                schema = "receiver_test_" + uuid.uuid4().hex
+                sql(f"CREATE SCHEMA {schema}; "
+                    f"CREATE TABLE {schema}.inbox(request_id uuid PRIMARY KEY, body text NOT NULL); "
+                    f"CREATE TABLE {schema}.effects(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
+                    f"request_id uuid NOT NULL REFERENCES {schema}.inbox(request_id), body text NOT NULL); "
+                    f"GRANT USAGE ON SCHEMA {schema} TO titan_receiver; "
+                    f"GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA {schema} TO titan_receiver; "
+                    f"GRANT USAGE ON ALL SEQUENCES IN SCHEMA {schema} TO titan_receiver;")
+                env["RECEIVER_DB_SCHEMA"] = schema
             result_file = output / (stage + ".properties")
             log = (output / (stage + ".log")).open("w")
             expiry_file = output / "jwks-cache-expiry.properties"
@@ -300,6 +321,17 @@ def main():
                     raise RuntimeError("재시작 재요청의 결과가 달라졌습니다.")
             previous = values
             record("app-role-" + stage, values)
+            if args.jwks_alert_db_receiver:
+                evidence = sql(f"SELECT json_build_object('inbox', (SELECT count(*) FROM {schema}.inbox), "
+                               f"'effects', (SELECT count(*) FROM {schema}.effects), "
+                               f"'distinct_keys', (SELECT count(DISTINCT request_id) FROM {schema}.effects), "
+                               f"'matching', (SELECT count(*) FROM {schema}.effects e JOIN {schema}.inbox i "
+                               f"ON i.request_id=e.request_id AND i.body=e.body));")
+                counts = json.loads(evidence)
+                if counts != {"inbox": 3, "effects": 3, "distinct_keys": 3, "matching": 3}:
+                    raise RuntimeError("DB 수신처 처리 결과 불일치")
+                record("database-receiver-" + stage, counts)
+
         report["status"] = "PASS"
     except BaseException as error:
         report["failure_type"] = type(error).__name__

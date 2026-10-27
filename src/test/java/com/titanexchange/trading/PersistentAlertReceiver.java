@@ -15,6 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 시험 전용 별도 JVM. 처리 기록은 디스크에 두고 첫 처리 직후 응답 없이 종료합니다. */
 public final class PersistentAlertReceiver implements AutoCloseable {
   private static final JsonMapper JSON = JsonMapper.builder().build();
+  private final DatabaseAlertInbox database = DatabaseAlertInbox.fromEnvironment();
   private final Path directory;
   private final int port;
   private Process process;
@@ -110,6 +111,7 @@ public final class PersistentAlertReceiver implements AutoCloseable {
   }
 
   Map<String, String> effects() throws Exception {
+    if (database != null) return database.effects();
     Map<String, String> result = new HashMap<>();
     try (var files = Files.list(directory.resolve("effects"))) {
       for (Path file : files.filter(p -> p.toString().endsWith(".json")).toList())
@@ -118,11 +120,14 @@ public final class PersistentAlertReceiver implements AutoCloseable {
     return result;
   }
 
-  Map<String, java.nio.file.attribute.FileTime> effectModifiedTimes() throws Exception {
-    Map<String, java.nio.file.attribute.FileTime> result = new HashMap<>();
+  Map<String, String> effectVersions() throws Exception {
+    if (database != null) return database.effectVersions();
+    Map<String, String> result = new HashMap<>();
     try (var files = Files.list(directory.resolve("effects"))) {
       for (Path file : files.filter(p -> p.toString().endsWith(".json")).toList())
-        result.put(file.getFileName().toString(), Files.getLastModifiedTime(file));
+        result.put(
+            file.getFileName().toString().replace(".json", ""),
+            Files.getLastModifiedTime(file).toString());
     }
     return result;
   }
@@ -164,6 +169,7 @@ public final class PersistentAlertReceiver implements AutoCloseable {
   }
 
   public static void main(String[] args) throws Exception {
+    DatabaseAlertInbox database = DatabaseAlertInbox.fromEnvironment();
     Path directory = Path.of(args[0]);
     int port = Integer.parseInt(args[1]);
     boolean crash = Boolean.parseBoolean(args[2]);
@@ -218,7 +224,16 @@ public final class PersistentAlertReceiver implements AutoCloseable {
                 return;
               }
             }
-            int stored = storeEffect(effect, body);
+            int stored;
+            if (database == null) {
+              stored = storeEffect(effect, body);
+            } else {
+              // receive가 반환될 때 DB 커밋이 끝납니다. 응답은 아직 보내지 않았습니다.
+              var outcome = database.receive(UUID.fromString(key), body);
+              if (outcome == DatabaseAlertInbox.Result.CREATED) stored = 201;
+              else if (outcome == DatabaseAlertInbox.Result.DUPLICATE) stored = 204;
+              else stored = 409;
+            }
             if (stored == 409) {
               exchange.sendResponseHeaders(409, -1);
               return;

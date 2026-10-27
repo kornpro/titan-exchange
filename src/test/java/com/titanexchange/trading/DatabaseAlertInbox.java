@@ -1,8 +1,9 @@
 package com.titanexchange.trading;
 
-import java.util.UUID;
+import java.util.*;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,6 +29,40 @@ final class DatabaseAlertInbox {
     transaction = new TransactionTemplate(new JdbcTransactionManager(dataSource));
     transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     transaction.setTimeout(15);
+  }
+
+  static DatabaseAlertInbox fromEnvironment() {
+    String schema = System.getenv("RECEIVER_DB_SCHEMA");
+    if (schema == null) return null;
+    String url = System.getenv("DB_URL");
+    if (url == null || !java.net.URI.create(url.substring(5)).getPath().equals("/titan_test"))
+      throw new IllegalStateException("dedicated receiver test database required");
+    var source =
+        new DriverManagerDataSource(
+            url, System.getenv("RECEIVER_DB_USER"), System.getenv("RECEIVER_DB_PASSWORD"));
+    return new DatabaseAlertInbox(source, schema);
+  }
+
+  Map<String, String> effects() {
+    Map<String, String> result = new HashMap<>();
+    sql.query(
+        "SELECT request_id, body FROM " + schema + ".effects",
+        row -> {
+          String key = row.getString("request_id");
+          if (result.put(key, row.getString("body")) != null)
+            throw new IllegalStateException("duplicate business effect");
+        });
+    return result;
+  }
+
+  Map<String, String> effectVersions() {
+    Map<String, String> result = new HashMap<>();
+    sql.query(
+        "SELECT request_id, to_jsonb(e)::text AS version FROM " + schema + ".effects e",
+        row -> {
+          result.put(row.getString("request_id"), row.getString("version"));
+        });
+    return result;
   }
 
   Result receive(UUID key, String body) {

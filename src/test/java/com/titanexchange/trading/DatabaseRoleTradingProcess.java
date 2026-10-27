@@ -178,6 +178,9 @@ public class DatabaseRoleTradingProcess {
               + "jwksAlertReceiverRestart="
               + Boolean.getBoolean("titan.test.jwks-alert-receiver-restart")
               + "\n"
+              + "jwksAlertDatabaseReceiver="
+              + (System.getenv("RECEIVER_DB_SCHEMA") != null)
+              + "\n"
               + "jwksAlertConcurrentRequests="
               + Boolean.getBoolean("titan.test.jwks-alert-receiver-restart")
               + "\n"

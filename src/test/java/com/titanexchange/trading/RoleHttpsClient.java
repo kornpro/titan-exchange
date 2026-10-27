@@ -273,7 +273,7 @@ final class RoleHttpsClient implements AutoCloseable {
       throws Exception {
     var receipt = alertReceipts.getLast();
     var effectsBefore = persistentReceiver.effects();
-    var modifiedBefore = persistentReceiver.effectModifiedTimes();
+    var modifiedBefore = persistentReceiver.effectVersions();
     int acceptedBefore = persistentReceiver.receipts().size();
     String rowSql =
         "SELECT to_jsonb(a)::text FROM exchange.operational_alerts a WHERE id=CAST(? AS uuid)";
@@ -289,14 +289,14 @@ final class RoleHttpsClient implements AutoCloseable {
                 UUID.randomUUID().toString()));
     expect(sendReceiverProbe(receipt, changedBody), 409);
     if (!persistentReceiver.effects().equals(effectsBefore)
-        || !persistentReceiver.effectModifiedTimes().equals(modifiedBefore)
+        || !persistentReceiver.effectVersions().equals(modifiedBefore)
         || persistentReceiver.receipts().size() != acceptedBefore)
       throw new IllegalStateException("conflicting body changed receiver state");
 
     // 충돌을 거절한 뒤에도 원래 본문의 정상 재전송은 계속 허용해야 합니다.
     expect(sendReceiverProbe(receipt, receipt.get("body")), 204);
     if (!persistentReceiver.effects().equals(effectsBefore)
-        || !persistentReceiver.effectModifiedTimes().equals(modifiedBefore)
+        || !persistentReceiver.effectVersions().equals(modifiedBefore)
         || persistentReceiver.receipts().size() != acceptedBefore + 1)
       throw new IllegalStateException("valid replay did not preserve original effect");
     verifyConcurrentAlertRequests(receipt, false);
@@ -308,7 +308,7 @@ final class RoleHttpsClient implements AutoCloseable {
   private void verifyConcurrentAlertRequests(Map<String, String> original, boolean conflicting)
       throws Exception {
     var effectsBefore = persistentReceiver.effects();
-    var modifiedBefore = persistentReceiver.effectModifiedTimes();
+    var modifiedBefore = persistentReceiver.effectVersions();
     int receiptsBefore = persistentReceiver.receipts().size();
     String key = UUID.randomUUID().toString();
     String batch = UUID.randomUUID().toString();
@@ -369,8 +369,8 @@ final class RoleHttpsClient implements AutoCloseable {
       throw new IllegalStateException(
           "concurrent requests did not produce exactly one stored effect");
     effectsAfter.remove(key);
-    var modifiedAfter = persistentReceiver.effectModifiedTimes();
-    modifiedAfter.remove(key + ".json");
+    var modifiedAfter = persistentReceiver.effectVersions();
+    modifiedAfter.remove(key);
     if (!effectsAfter.equals(effectsBefore) || !modifiedAfter.equals(modifiedBefore))
       throw new IllegalStateException("concurrent requests changed an earlier effect");
   }
