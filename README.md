@@ -253,3 +253,5 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 [공개키 장애 경보의 HTTPS 통합 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-alert-integration-guide.md): 실제 스케줄러의 DB 저장·시험 수신·추가 실패 억제·인증 복구를 확인합니다.
 
 [경보 수신 실패 후 실제 재전송](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-alert-retry-guide.md): `python3 dev/staging/role_rehearsal.py --jwks-alert-retry`로 첫 503 뒤 같은 본문·멱등 키와 새 실행 UUID를 확인합니다.
+
+[경보 처리 후 응답 유실](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-alert-response-loss-guide.md): `python3 dev/staging/role_rehearsal.py --jwks-alert-response-loss`로 결과 불명·동일 ID 재전송·시험 수신처의 단일 처리 기록을 검증합니다.

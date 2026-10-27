@@ -40,7 +40,12 @@ final class RoleHttpsClient implements AutoCloseable {
           .build();
   private final JsonMapper json = JsonMapper.builder().build();
   private String base;
-  private final boolean retryAlert = Boolean.getBoolean("titan.test.jwks-alert-retry");
+  private final boolean loseAlertResponse =
+      Boolean.getBoolean("titan.test.jwks-alert-response-loss");
+  private final boolean retryAlert =
+      Boolean.getBoolean("titan.test.jwks-alert-retry") || loseAlertResponse;
+  private final java.util.concurrent.ConcurrentMap<String, String> processedAlerts =
+      new java.util.concurrent.ConcurrentHashMap<>();
   private final java.util.List<java.util.Map<String, String>> alertReceipts =
       new java.util.concurrent.CopyOnWriteArrayList<>();
 
@@ -107,7 +112,26 @@ final class RoleHttpsClient implements AutoCloseable {
                     "execution", headers.getFirst("X-Header-Token"),
                     "body", rawBody,
                     "receivedNanos", Long.toString(System.nanoTime())));
-            exchange.sendResponseHeaders(retryAlert && alertReceipts.size() == 1 ? 503 : 204, -1);
+            boolean firstAttempt = alertReceipts.size() == 1;
+            if (loseAlertResponse || !retryAlert || !firstAttempt) {
+              String previous =
+                  processedAlerts.putIfAbsent(headers.getFirst("Idempotency-Key"), rawBody);
+              if (previous != null && !previous.equals(rawBody)) {
+                exchange.sendResponseHeaders(409, -1);
+                return;
+              }
+            }
+            if (loseAlertResponse && firstAttempt) {
+              // 처리 결과를 남긴 뒤 5초 클라이언트 제한보다 오래 응답을 보류합니다.
+              // 성공/실패 응답 헤더를 보내지 않고 연결을 닫습니다.
+              try {
+                Thread.sleep(8_000);
+              } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+              }
+              return;
+            }
+            exchange.sendResponseHeaders(retryAlert && firstAttempt ? 503 : 204, -1);
           }
         });
     jwks.start();
@@ -145,6 +169,7 @@ final class RoleHttpsClient implements AutoCloseable {
       long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(retryAlert ? 120 : 40);
       int expectedReceipts = retryAlert ? 2 : 1;
       boolean failedAttemptObserved = false;
+      boolean processedBeforeAckObserved = false;
       boolean sent = false;
       while (System.nanoTime() < deadline) {
         int completed =
@@ -160,7 +185,10 @@ final class RoleHttpsClient implements AutoCloseable {
                       + " attempt_count=1 AND sent_at IS NULL",
                   Integer.class,
                   alertId);
-          if (pending == 1) failedAttemptObserved = true;
+          if (pending == 1) {
+            failedAttemptObserved = true;
+            if (processedAlerts.containsKey(alertId)) processedBeforeAckObserved = true;
+          }
         }
         if (completed == before + 1 && alertReceipts.size() == expectedReceipts) {
           sent = true;
@@ -188,6 +216,11 @@ final class RoleHttpsClient implements AutoCloseable {
         if (gap < TimeUnit.SECONDS.toNanos(55))
           throw new IllegalStateException("retry did not wait for the real retry interval");
       }
+      if (loseAlertResponse && !processedBeforeAckObserved)
+        throw new IllegalStateException(
+            "receiver processing before acknowledgement was not observed");
+      if (processedAlerts.size() != 1)
+        throw new IllegalStateException("receiver did not apply exactly one logical effect");
       var receipt = alertReceipts.getLast();
       if (!receipt.get("kind").equals("JWKS_FETCH_FAILURE")
           || !receipt.get("alertId").equals(receipt.get("key"))
@@ -213,7 +246,9 @@ final class RoleHttpsClient implements AutoCloseable {
           sql.queryForObject(
               "SELECT count(*) FROM exchange.operational_alerts WHERE kind='JWKS_FETCH_FAILURE'",
               Integer.class);
-      if (total != before + 1 || alertReceipts.size() != expectedReceipts)
+      if (total != before + 1
+          || alertReceipts.size() != expectedReceipts
+          || processedAlerts.size() != 1)
         throw new IllegalStateException("cooldown did not suppress duplicate alert");
     } finally {
       unavailable = false;

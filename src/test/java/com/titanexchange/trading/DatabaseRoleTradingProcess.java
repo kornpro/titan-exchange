@@ -172,6 +172,9 @@ public class DatabaseRoleTradingProcess {
               + "jwksAlertRetry="
               + Boolean.getBoolean("titan.test.jwks-alert-retry")
               + "\n"
+              + "jwksAlertResponseLoss="
+              + Boolean.getBoolean("titan.test.jwks-alert-response-loss")
+              + "\n"
               + "jwksAlertCooldown=true\n"
               + "jwksAlertRecovery=true\n"
               + "keyRotation=true\n"
