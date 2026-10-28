@@ -8,12 +8,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class MarketController {
   private final MarketQueryService service;
 
-  public MarketController(MarketQueryService service, MarketSnapshotService snapshots) {
+  public MarketController(MarketQueryService service, MarketSnapshotCache snapshots) {
     this.service = service;
     this.snapshots = snapshots;
   }
 
-  private final MarketSnapshotService snapshots;
+  private final MarketSnapshotCache snapshots;
 
   @GetMapping("/v1/markets/{symbol}/snapshot")
   public MarketSnapshotService.Snapshot snapshot(

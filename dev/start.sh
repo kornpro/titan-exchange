@@ -58,6 +58,9 @@ fi
 if [ "${DEPOSIT_SIMULATOR_ENABLED:-false}" = true ]; then
   ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo <dev/deposit-rules.sql
 fi
+if [ "${BITCOIN_REGTEST_ENABLED:-false}" = true ]; then
+  ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 <dev/bitcoin-regtest.sql
+fi
 kill "$app_pid"
 wait "$app_pid" || true
 app_pid=''

@@ -15,7 +15,13 @@ public class MarketSnapshotService {
       List<MarketSnapshotMapper.Level> bids,
       List<MarketSnapshotMapper.Level> asks,
       List<MarketSnapshotMapper.Tick> trades,
-      Instant observedAt) {}
+      Instant observedAt) {
+    public Snapshot {
+      bids = List.copyOf(bids);
+      asks = List.copyOf(asks);
+      trades = List.copyOf(trades);
+    }
+  }
 
   private final MarketSnapshotMapper mapper;
 

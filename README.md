@@ -267,3 +267,7 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 [DB 커밋 뒤 수신처 종료·재전송](https://github.com/kornpro/titan-exchange-docs/blob/main/development/alert-db-receiver-restart-guide.md): `--jwks-alert-db-receiver`로 실제 HTTPS·별도 JVM·DB 멱등 처리를 연결해 검증합니다.
 
 [고객 거래 화면](https://github.com/kornpro/titan-exchange-docs/blob/main/development/customer-trading-screen-guide.md): `/trade`에서 고객 로그인·호가/체결 자동 갱신·지정가 주문·취소·잔고·주문 내역을 사용합니다.
+
+## Bitcoin Core regtest
+
+실제 로컬 노드·지갑 RPC와 고객별 입금 주소 발급을 지원합니다. 자산 RBTC / 네트워크 BITCOIN_REGTEST를 사용하며 기본 비활성입니다. 실행 방법과 구현 경계는 [regtest 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/bitcoin-regtest-guide.md)를 참고하세요. 고객 페이지는 `/trade/bitcoin`입니다. 자동 입금 원장 반영과 실제 출금 전송은 후속입니다.

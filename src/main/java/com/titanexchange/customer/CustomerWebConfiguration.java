@@ -28,7 +28,15 @@ public class CustomerWebConfiguration {
             .registrationId("customer")
             .clientId(clientId)
             .clientSecret(secret)
-            .scope("openid", "orders:read", "orders:write", "balances:read")
+            .scope(
+                "openid",
+                "orders:read",
+                "orders:write",
+                "balances:read",
+                "deposits:read",
+                "deposits:write",
+                "withdrawals:read",
+                "withdrawals:write")
             .redirectUri("{baseUrl}/login/oauth2/code/customer")
             .build();
     var clients = new InMemoryClientRegistrationRepository(client);

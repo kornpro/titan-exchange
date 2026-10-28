@@ -59,3 +59,17 @@ python3 dev/smoke.py
 고객 화면은 https://localhost:18443/trade 입니다. 기존 개발 Keycloak에는 `python3 dev/customer_web_setup.py`를 한 번 실행해 고객용 클라이언트를 추가한 뒤 `./dev/start.sh`로 시작합니다. 설정 도구는 로컬 인증 서버를 잠시 재시작하고 임시 관리자를 제거합니다. 새 환경에는 prepare.py가 클라이언트를 포함합니다. 계정은 buyer/seller이며 비밀번호는 Git 제외 파일 dev/runtime/access.json에 있습니다.
 
 시세는 2초 자동 조회입니다. 로그인하면 지정가 주문·취소·잔고·최근 30일 주문 내역을 사용할 수 있습니다. 토큰 만료 시 다시 로그인합니다. `python3 dev/customer_web_smoke.py`는 합성 계정으로 주문·부분 체결·취소를 남기는 기능 확인 명령입니다. `node dev/test_customer_trade.mjs`는 요청 번호 보존과 금액 문자열 처리를 확인합니다.
+
+## 실제 Bitcoin Core regtest 연결
+
+고객 입출금의 Bitcoin 주소 화면은 `https://localhost:18443/trade/bitcoin`입니다.
+[설치·실행·검증 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/bitcoin-regtest-guide.md)에 따라 공식 노드를 시작한 뒤
+`BITCOIN_REGTEST_ENABLED=true`, `BITCOIN_RPC_COOKIE_FILE`을 지정해 `./dev/start.sh`를 실행합니다.
+기존 개발 realm에는 `python3 dev/customer_web_setup.py`로 deposits:write 권한을 추가하고 다시 로그인합니다.
+
+- `python3 dev/bitcoin_regtest.py start|status|stop`: 전용 로컬 노드 관리.
+- `python3 dev/bitcoin_smoke.py`: 격리 DB와 실제 노드의 주소 발급·롤백 복구·온체인 수신.
+- `python3 dev/customer_bitcoin_smoke.py`: 실행 중인 개발 앱의 로그인·CSRF·주소 화면 연결.
+
+개인키·인증 쿠키·체인 데이터는 Git에서 제외한 dev/runtime 안에만 보관합니다.
+regtest 입금의 거래소 원장 자동 반영과 실제 출금 전송은 아직 포함하지 않습니다.

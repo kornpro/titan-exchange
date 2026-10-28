@@ -15,6 +15,7 @@
     <header>
       <a class="brand" href="/trade">TITAN <span>EXCHANGE</span></a>
       <nav>
+        <a th:if="${customerLoggedIn}" href="/trade/transfers">입출금</a>
         <a href="/oauth2/authorization/customer">고객 로그인</a>
         <form
           th:if="${customerLoggedIn}"
@@ -65,7 +66,7 @@
               </table>
             </div>
           </div>
-          <p class="hint">커밋된 주문 기준 · 2초 자동 갱신</p>
+          <p class="hint">커밋된 주문 기준 · 서버에서 1초 공유 · 2초 자동 갱신</p>
         </section>
         <section class="panel order">
           <h2>지정가 주문</h2>
@@ -129,7 +130,7 @@
           <button id="refresh-account" class="quiet">새로고침</button>
         </div>
         <p id="account-status" role="status">
-          로그인 후 내 잔고와 주문을 확인할 수 있습니다.
+          로그인 후 내 잔고·주문·체결을 확인할 수 있습니다.
         </p>
         <h3>잔고</h3>
         <div class="scroll">
@@ -168,6 +169,21 @@
           </table>
         </div>
         <button id="more-orders" hidden>주문 더 보기</button>
+        <h3>내 체결 내역 <small>선택 시장 · 최근 30일</small></h3>
+        <p class="hint">실제로 거래된 내역입니다. 한 주문이 여러 번 나뉘어 체결될 수 있습니다.
+          거래 금액과 수수료는 선택 시장의 결제 자산 기준입니다.</p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>시간</th><th>시장</th><th>방향</th><th>체결 가격</th>
+                <th>체결 수량</th><th>거래 금액</th><th>내 수수료</th><th>내 주문 번호</th>
+              </tr>
+            </thead>
+            <tbody id="my-trades"></tbody>
+          </table>
+        </div>
+        <button id="more-trades" hidden>체결 더 보기</button>
       </section>
       <footer>
         가격·수량은 원래 정밀도로 표시합니다. 자동 갱신은 체결 이벤트의 실시간

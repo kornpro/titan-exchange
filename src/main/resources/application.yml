@@ -59,6 +59,10 @@ logging:
       console: ecs
 
 titan:
+  bitcoin:
+    enabled: ${BITCOIN_REGTEST_ENABLED:false}
+    rpc-url: ${BITCOIN_RPC_URL:http://127.0.0.1:18453/wallet/titan-regtest}
+    cookie-file: ${BITCOIN_RPC_COOKIE_FILE:}
   deposit:
     simulator-enabled: ${DEPOSIT_SIMULATOR_ENABLED:false}
     system-actor-id: ${DEPOSIT_SYSTEM_ACTOR_ID:}

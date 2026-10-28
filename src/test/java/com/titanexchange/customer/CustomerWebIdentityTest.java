@@ -21,7 +21,19 @@ class CustomerWebIdentityTest {
     var user = mock(OAuth2AuthenticationToken.class);
     when(user.getAuthorizedClientRegistrationId()).thenReturn("customer");
     when(user.getName()).thenReturn("buyer");
+    var registration =
+        org.springframework.security.oauth2.client.registration.ClientRegistration
+            .withRegistrationId("customer")
+            .clientId("customer")
+            .authorizationGrantType(
+                org.springframework.security.oauth2.core.AuthorizationGrantType.AUTHORIZATION_CODE)
+            .redirectUri("https://localhost/callback")
+            .authorizationUri("https://localhost/authorize")
+            .tokenUri("https://localhost/token")
+            .build();
     var client = mock(OAuth2AuthorizedClient.class);
+    when(client.getClientRegistration()).thenReturn(registration);
+    when(client.getPrincipalName()).thenReturn("buyer");
     when(client.getAccessToken())
         .thenReturn(
             new OAuth2AccessToken(

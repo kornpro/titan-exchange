@@ -15,6 +15,8 @@ let accountBusy = false;
 let commandBusy = false;
 let orderCursor = null;
 let balanceCursor = null;
+let tradeCursor = null;
+let tradeRange;
 let historyRange;
 let generation = 0;
 
@@ -179,6 +181,43 @@ async function loadOrders(append = false) {
   $("more-orders").hidden = !result.body.hasNext;
   controls();
 }
+async function loadTrades(append = false) {
+  const current = generation;
+  if (!append) {
+    // 더 보기에서도 같은 기간을 유지해야 커서의 조회 조건이 바뀌지 않습니다.
+    tradeRange = {
+      from: new Date(Date.now() - 30 * 86400000).toISOString(),
+      to: new Date().toISOString(),
+    };
+    tradeCursor = null;
+    $("more-trades").hidden = true;
+  }
+  const query = new URLSearchParams({ ...tradeRange, market });
+  if (append && tradeCursor) query.set("cursor", tradeCursor);
+  const result = await request("/trade/api/trades?" + query);
+  if (current !== generation) return;
+  if (result.status !== 200)
+    throw new Error(result.status === 401
+      ? "로그인이 만료됐습니다. 다시 로그인해 주세요."
+      : "체결 조회 권한·연결을 확인해 주세요.");
+  if (!append) $("my-trades").replaceChildren();
+  for (const trade of result.body.items) {
+    row("my-trades", [
+      new Date(trade.recordedAt).toLocaleString("ko-KR"),
+      trade.market,
+      trade.side === "BUY" ? "매수" : "매도",
+      amount(trade.price),
+      amount(trade.quantity),
+      amount(trade.quoteAmount),
+      amount(trade.fee),
+      trade.orderId,
+    ]);
+  }
+  if (!$("my-trades").children.length)
+    empty("my-trades", 8, "선택 기간의 체결이 없습니다");
+  tradeCursor = result.body.nextCursor;
+  $("more-trades").hidden = !result.body.hasNext;
+}
 async function loadBalances(append = false) {
   const result = await request(
     "/trade/api/balances" +
@@ -205,7 +244,10 @@ async function refreshAccount() {
   accountBusy = true;
   const selected = market;
   try {
-    await Promise.all([loadOrders(), loadBalances()]);
+    const results = await Promise.allSettled([loadOrders(), loadBalances(), loadTrades()]);
+    if (selected !== market) return;
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure) throw failure.reason;
     text(
       "account-status",
       "내 계정 조회 완료 · " + new Date().toLocaleTimeString("ko-KR"),
@@ -311,6 +353,9 @@ $("market").onchange = async () => {
   generation++;
   $("orders").replaceChildren();
   $("more-orders").hidden = true;
+  $("my-trades").replaceChildren();
+  $("more-trades").hidden = true;
+  tradeCursor = null;
   marketOpen = false;
   controls();
   await refreshMarket();
@@ -327,6 +372,21 @@ $("more-orders").onclick = async () => {
     text("account-status", e.message);
   } finally {
     accountBusy = false;
+  }
+};
+$("more-trades").onclick = async () => {
+  if (accountBusy || !tradeCursor) return;
+  accountBusy = true;
+  const selected = market;
+  $("more-trades").disabled = true;
+  try {
+    await loadTrades(true);
+  } catch (error) {
+    if (selected === market) text("account-status", error.message);
+  } finally {
+    accountBusy = false;
+    $("more-trades").disabled = false;
+    if (selected !== market) refreshAccount();
   }
 };
 $("more-balances").onclick = async () => {

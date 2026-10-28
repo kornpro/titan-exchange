@@ -54,6 +54,17 @@ public class CustomerTradeController {
         identity.jwt(user, "orders:read"), from, to, market, null, null, 30, cursor);
   }
 
+  @GetMapping("/trade/api/trades")
+  @ResponseBody
+  HistoryPage<TradeDetail> trades(
+      Authentication user,
+      @RequestParam Instant from,
+      @RequestParam Instant to,
+      @RequestParam String market,
+      @RequestParam(required = false) String cursor) {
+    return orders.trades(identity.jwt(user, "orders:read"), from, to, market, null, 30, cursor);
+  }
+
   @PostMapping("/trade/api/orders")
   @ResponseBody
   ResponseEntity<?> place(Authentication user, @RequestBody OrderController.PlaceBody body) {

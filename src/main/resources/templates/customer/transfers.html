@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="csrf-token" th:content="${_csrf.token}"><meta name="csrf-header" th:content="${_csrf.headerName}">
+  <title>Titan · 입출금</title>
+  <link rel="stylesheet" href="/trade/assets/trade.css">
+  <script src="/trade/assets/transfers.js" defer></script>
+</head>
+<body th:attr="data-customer=${customerName}">
+<header><a class="brand" href="/trade">TITAN EXCHANGE</a><nav><a href="/trade">거래·잔고</a><a href="/oauth2/authorization/customer">다시 로그인</a></nav></header>
+<main>
+  <h1>내 입출금</h1>
+  <p><a href="/trade/bitcoin">Bitcoin regtest 입금 주소 발급·연결 확인</a></p>
+  <p>현재는 모의 입출금 환경입니다. 실제 코인을 전송하지 않습니다. Bitcoin regtest 주소 발급은 별도 화면에서 제공합니다.</p>
+  <section class="panel order">
+    <h2>출금 신청</h2>
+    <p class="hint">현재 SIM 네트워크만 지원합니다. 주소는 sim-으로 시작하는 모의 주소를 사용하세요. 신청 시 수령 수량과 수수료가 함께 예약됩니다. 신청 결과의 내역에서 네트워크·수수료를 확인하세요. 승인 전 신청 상태에서만 취소할 수 있습니다.</p>
+    <form id="withdrawal-form">
+      <label for="asset">자산 코드</label><input id="asset" required maxlength="20" pattern="[A-Z0-9]{2,20}" placeholder="예: BTC">
+      <label for="address">수령 주소</label><input id="address" required maxlength="104" pattern="sim-[a-z0-9-]{1,100}" placeholder="예: sim-my-wallet" autocomplete="off">
+      <label for="memo">메모·태그 (선택)</label><input id="memo" maxlength="128" autocomplete="off">
+      <label for="amount">수령 수량</label><input id="amount" required maxlength="80" inputmode="decimal" pattern="[0-9]+(\.[0-9]+)?" autocomplete="off">
+      <button id="submit-withdrawal" class="primary">모의 출금 신청</button>
+    </form>
+    <p id="transfer-status" role="status" aria-live="polite">신청 후 관리자 승인과 전송·확정 단계를 거칩니다.</p>
+    <button id="retry-transfer" hidden>같은 요청 재전송</button>
+  </section>
+  <section class="panel account">
+    <div class="section-title"><h2>출금 내역</h2><a href="/trade/transfers">최신 내역 새로고침</a></div>
+    <p class="hint">최근 30일 · 최신순 50건씩. 다음 페이지도 같은 조회 기간을 유지합니다.</p>
+    <div class="scroll"><table><thead><tr><th>신청 시각</th><th>자산·네트워크</th><th>수령 주소·메모</th><th>수령 수량</th><th>수수료</th><th>예약 수량</th><th>상태</th><th>관리</th></tr></thead>
+    <tbody><tr th:each="w : ${withdrawals.items}">
+      <td th:text="${w.createdAt}"></td><td th:text="${w.asset + ' / ' + w.network}"></td>
+      <td><span th:text="${w.address}"></span><br><small th:text="${w.memo}"></small></td>
+      <td th:text="${w.amount}"></td><td th:text="${w.fee}"></td><td th:text="${w.reservedAmount}"></td>
+      <td th:attr="data-transfer-state=${w.status}" th:text="${w.status}"></td>
+      <td><button th:if="${w.status == 'REQUESTED'}" th:attr="data-cancel-withdrawal=${w.id}">취소</button></td>
+    </tr><tr th:if="${withdrawals.items.isEmpty()}"><td colspan="8">조회 기간의 출금이 없습니다.</td></tr></tbody></table></div>
+    <a th:if="${withdrawals.hasNext}" th:href="@{/trade/transfers(from=${from},to=${to},depositCursor=${depositCursor},withdrawalCursor=${withdrawals.nextCursor})}">다음 출금 50건</a>
+  </section>
+  <section class="panel account">
+    <h2>입금 내역</h2><p class="hint">관찰된 입금이 필요한 확인 횟수를 충족하면 잔고에 반영됩니다. 시각은 UTC입니다.</p>
+    <div class="scroll"><table><thead><tr><th>관찰 시각</th><th>자산·네트워크</th><th>수량</th><th>확인 횟수 / 필요 횟수</th><th>상태</th><th>거래 해시</th></tr></thead>
+    <tbody><tr th:each="d : ${deposits.items}">
+      <td th:text="${d.createdAt}"></td><td th:text="${d.asset + ' / ' + d.network}"></td><td th:text="${d.amount}"></td>
+      <td th:text="${d.confirmations + ' / ' + (d.requiredConfirmations == null ? '미정' : d.requiredConfirmations)}"></td>
+      <td th:attr="data-transfer-state=${d.status}" th:text="${d.status}"></td><td th:text="${d.transactionHash}"></td>
+    </tr><tr th:if="${deposits.items.isEmpty()}"><td colspan="6">조회 기간의 입금이 없습니다.</td></tr></tbody></table></div>
+    <a th:if="${deposits.hasNext}" th:href="@{/trade/transfers(from=${from},to=${to},depositCursor=${deposits.nextCursor},withdrawalCursor=${withdrawalCursor})}">다음 입금 50건</a>
+  </section>
+</main></body></html>

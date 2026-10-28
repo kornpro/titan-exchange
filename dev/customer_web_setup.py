@@ -58,10 +58,21 @@ def main():
     token=api('/realms/master/protocol/openid-connect/token','POST',
               {'client_id':'admin-cli','grant_type':'password','username':username,'password':password}, form=True)['access_token']
     try:
+        scope_path='/admin/realms/titan-demo/client-scopes'
+        existing_scopes={s['name'] for s in api(scope_path,token=token)}
+        for scope in realm['clientScopes']:
+            if scope['name'] not in existing_scopes:
+                api(scope_path,'POST',scope,token)
         base='/admin/realms/titan-demo/clients'
         clients=api(base+'?clientId=titan-customer',token=token)
         if clients: api(base+'/'+clients[0]['id'],'PUT',customer,token)
         else: api(base,'POST',customer,token)
+        # 기존 클라이언트 수정의 defaultClientScopes 필드는 연결을 갱신하지 않습니다.
+        # 전용 scope 연결 API로 새 권한을 명시적으로 추가합니다.
+        client=api(base+'?clientId=titan-customer',token=token)[0]
+        available={scope['name']:scope['id'] for scope in api(scope_path,token=token)}
+        for scope_name in customer['defaultClientScopes']:
+            api(base+'/'+client['id']+'/default-client-scopes/'+available[scope_name], 'PUT', token=token)
         print('고객 로그인 클라이언트 설정 완료. 기존 realm과 계정은 유지했습니다.')
     finally:
         for cleanup_user in cleanup_users:
