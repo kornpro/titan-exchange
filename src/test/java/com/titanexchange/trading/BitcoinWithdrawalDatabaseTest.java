@@ -16,10 +16,16 @@ import org.springframework.test.context.TestPropertySource;
 
 @EnabledIfEnvironmentVariable(named = "TEST_BITCOIN_DEPOSIT_DIR", matches = ".+")
 @TestPropertySource(
-    properties = "titan.transfers.clearing-account-id=00000000-0000-0000-0000-000000000050")
+    properties = {
+      "titan.transfers.clearing-account-id=00000000-0000-0000-0000-000000000050",
+      "titan.bitcoin.expense-account-id=00000000-0000-0000-0000-00000000005d"
+    })
 class BitcoinWithdrawalDatabaseTest extends TradingDatabaseSupport {
   @Autowired BitcoinWithdrawalMapper signed;
   @Autowired WithdrawalTransferMapper transfers;
+  @Autowired com.titanexchange.reconciliation.TransferCheckService checks;
+  @Autowired com.titanexchange.admin.AdminWithdrawalHistoryMapper history;
+  private static final UUID EXPENSE = uuid(93);
   private static final UUID SYSTEM = uuid(90),
       CLEARING = uuid(80),
       ADMIN_ACTOR = uuid(91),
@@ -52,6 +58,9 @@ class BitcoinWithdrawalDatabaseTest extends TradingDatabaseSupport {
         "INSERT INTO exchange.balances(account_id,account_kind,asset_code,available) VALUES"
             + " (?,'CUSTOMER','RBTC',1)",
         BUYER);
+    sql.update(
+        "INSERT INTO exchange.accounts(id,kind,status) VALUES (?,'NETWORK_FEE_EXPENSE','ACTIVE')",
+        EXPENSE);
     String miner = cli("-rpcwallet=titan-test", "getnewaddress", "withdrawal-miner", "bech32");
     cli("generatetoaddress", "101", miner);
     cli("createwallet", "recipient");
@@ -133,10 +142,53 @@ class BitcoinWithdrawalDatabaseTest extends TradingDatabaseSupport {
       sql.update("UPDATE exchange.withdrawals SET next_check_at=clock_timestamp() WHERE id=?", id);
       var worker = new WithdrawalWorker(engine, transfers, wallet, SYSTEM);
       worker.enableNetworks(false, true);
+      // 비용 연결 저장 단계에서 실패하면 앞서 쓴 출금 정산과 비용 원장도 모두 롤백합니다.
+      sql.execute(
+          "CREATE FUNCTION exchange.reject_mining_fee() RETURNS trigger LANGUAGE plpgsql AS $$"
+              + " BEGIN RAISE EXCEPTION 'test fee rollback'; END $$");
+      sql.execute(
+          "CREATE TRIGGER reject_mining_fee BEFORE UPDATE OF fee_command_id ON"
+              + " exchange.bitcoin_signed_withdrawals FOR EACH ROW EXECUTE FUNCTION"
+              + " exchange.reject_mining_fee()");
+      assertThat(worker.runOnce()).isTrue();
+      assertThat(transfers.find(id).status()).isEqualTo("BROADCAST");
+      assertThat(signed.miningFee(id).commandId()).isNull();
+      balance(BUYER, "RBTC", "0.87499", "0.12501");
+      assertThat(
+              sql.queryForObject(
+                  "SELECT count(*) FROM exchange.ledger_transactions WHERE type IN"
+                      + " ('WITHDRAWAL_SETTLE','BITCOIN_MINING_FEE')",
+                  Integer.class))
+          .isZero();
+      sql.execute("DROP TRIGGER reject_mining_fee ON exchange.bitcoin_signed_withdrawals");
+      sql.execute("DROP FUNCTION exchange.reject_mining_fee()");
+      engine.stop();
+      engine = new TradingEngine(service, dataSource, 100, false);
+      engine.start();
+      sql.update(
+          "UPDATE exchange.withdrawals SET lease_until=clock_timestamp()-interval '1"
+              + " second',next_check_at=clock_timestamp() WHERE id=?",
+          id);
+      worker = new WithdrawalWorker(engine, transfers, wallet, SYSTEM);
+      worker.enableNetworks(false, true);
       assertThat(worker.runOnce()).isTrue();
       assertThat(transfers.find(id).status()).isEqualTo("CONFIRMED");
       balance(BUYER, "RBTC", "0.87499", "0");
-      balance(CLEARING, "RBTC", "0.125", "0");
+      balance(
+          CLEARING, "RBTC", new BigDecimal("0.125").add(saved.miningFee()).toPlainString(), "0");
+      balance(EXPENSE, "RBTC", saved.miningFee().negate().toPlainString(), "0");
+      assertThat(saved.miningFee()).isPositive();
+      assertThat(signed.miningFee(id).commandId()).isNotNull();
+      assertThat(history.miningFee(id).amount()).isEqualByComparingTo(saved.miningFee());
+      assertThat(history.miningFee(id).commandId())
+          .isEqualTo(signed.miningFee(id).commandId().toString());
+      assertThat(checks.check("WITHDRAWAL", id).passed()).isTrue();
+      assertThat(
+              sql.queryForObject(
+                  "SELECT count(*) FROM exchange.ledger_transactions WHERE"
+                      + " type='BITCOIN_MINING_FEE'",
+                  Integer.class))
+          .isEqualTo(1);
       balance(FEE, "RBTC", "0.00001", "0");
       assertThat(worker.runOnce()).isFalse();
       assertThat(
@@ -149,7 +201,26 @@ class BitcoinWithdrawalDatabaseTest extends TradingDatabaseSupport {
               sql.queryForObject(
                   "SELECT count(*) FROM exchange.bitcoin_signed_withdrawals", Integer.class))
           .isEqualTo(1);
+      // 이전 버전의 비용 미연결과 원장 항목 누락은 정상으로 통과시키지 않습니다.
+      var feeCommand = signed.miningFee(id).commandId();
+      sql.update(
+          "UPDATE exchange.bitcoin_signed_withdrawals SET"
+              + " fee_command_id=NULL,expense_account_id=NULL WHERE withdrawal_id=?",
+          id);
+      assertThat(checks.check("WITHDRAWAL", id).passed()).isFalse();
+      sql.update(
+          "UPDATE exchange.bitcoin_signed_withdrawals SET fee_command_id=?,expense_account_id=?"
+              + " WHERE withdrawal_id=?",
+          feeCommand,
+          EXPENSE,
+          id);
+      assertThat(checks.check("WITHDRAWAL", id).passed()).isTrue();
+      sql.update("DELETE FROM exchange.ledger_entries WHERE account_id=?", EXPENSE);
+      assertThat(checks.check("WITHDRAWAL", id).passed()).isFalse();
     } finally {
+      sql.execute(
+          "DROP TRIGGER IF EXISTS reject_mining_fee ON exchange.bitcoin_signed_withdrawals");
+      sql.execute("DROP FUNCTION IF EXISTS exchange.reject_mining_fee()");
       engine.stop();
     }
   }

@@ -20,12 +20,12 @@
   <sql id="targetRow">
     <choose>
       <when test="kind == 'DEPOSIT'">
-        SELECT id,status,account_id,asset_code,amount,0::numeric AS fee,0::numeric AS reserved_amount,
+        SELECT id,status,account_id,asset_code,network_code,amount,0::numeric AS fee,0::numeric AS reserved_amount,
           root_uuid,credit_command_id,NULL::uuid AS request_command_id,NULL::uuid AS last_command_id
         FROM exchange.deposits WHERE id=#{id}
       </when>
       <otherwise>
-        SELECT id,status,account_id,asset_code,amount,fee,reserved_amount,
+        SELECT id,status,account_id,asset_code,network_code,amount,fee,reserved_amount,
           root_uuid,NULL::uuid AS credit_command_id,request_command_id,last_command_id
         FROM exchange.withdrawals WHERE id=#{id}
       </otherwise>
@@ -38,6 +38,10 @@
   </select>
   <select id="differences" resultMap="differences">
     WITH target AS MATERIALIZED (<include refid="targetRow"/>),
+    bitcoin_fee AS (
+      SELECT s.* FROM exchange.bitcoin_signed_withdrawals s JOIN target t ON t.id=s.withdrawal_id
+      WHERE #{kind}='WITHDRAWAL' AND t.network_code='BITCOIN_REGTEST'
+    ),
     expected_operations AS (
       SELECT credit_command_id AS command_id,'DEPOSIT_CREDIT'::text AS type FROM target
         WHERE #{kind}='DEPOSIT' AND status IN ('CREDITED','REVIEW_REQUIRED')
@@ -49,6 +53,9 @@
       UNION ALL
       SELECT last_command_id,'WITHDRAWAL_SETTLE' FROM target
         WHERE #{kind}='WITHDRAWAL' AND status='CONFIRMED'
+      UNION ALL
+      SELECT last_command_id,'BITCOIN_MINING_FEE' FROM target
+        WHERE #{kind}='WITHDRAWAL' AND network_code='BITCOIN_REGTEST' AND status='CONFIRMED'
     ),
     -- 상태 변경 이력의 모든 명령도 조사합니다. 중간 단계에 잘못 쓰인 원장을 놓치지 않습니다.
     related_commands AS (
@@ -83,6 +90,14 @@
         ('WITHDRAWAL_SETTLE',CAST(#{feeAccount,jdbcType=VARCHAR} AS uuid),'AVAILABLE',t.fee)
       ) AS m(type,account_id,bucket,amount)
       WHERE m.type=o.type AND m.amount &lt;&gt; 0
+      UNION ALL
+      SELECT t.last_command_id,'BITCOIN_MINING_FEE',m.account_id,t.asset_code,'AVAILABLE',m.amount
+      FROM target t CROSS JOIN bitcoin_fee s
+      CROSS JOIN LATERAL (VALUES
+        (s.expense_account_id,-s.mining_fee),
+        (CAST(#{clearingAccount,jdbcType=VARCHAR} AS uuid),s.mining_fee)
+      ) AS m(account_id,amount)
+      WHERE t.status='CONFIRMED' AND m.amount &lt;&gt; 0
     ),
     actual_entries AS (
       SELECT o.command_id,o.type,e.account_id,e.asset_code,e.bucket,e.amount
@@ -103,7 +118,11 @@
     extra_entries AS (
       SELECT * FROM actual_entries EXCEPT ALL SELECT * FROM expected_entries
     )
-    SELECT (SELECT COUNT(*) FROM missing_operations)+(SELECT COUNT(*) FROM extra_operations) AS operation_differences,
+    SELECT (SELECT COUNT(*) FROM target t LEFT JOIN bitcoin_fee s ON TRUE
+      LEFT JOIN exchange.accounts a ON a.id=s.expense_account_id
+      WHERE #{kind}='WITHDRAWAL' AND t.network_code='BITCOIN_REGTEST' AND t.status='CONFIRMED'
+        AND (s.fee_command_id IS DISTINCT FROM t.last_command_id OR a.kind IS DISTINCT FROM 'NETWORK_FEE_EXPENSE'))
+      +(SELECT COUNT(*) FROM missing_operations)+(SELECT COUNT(*) FROM extra_operations) AS operation_differences,
       (SELECT COUNT(*) FROM missing_entries)+(SELECT COUNT(*) FROM extra_entries) AS entry_differences
   </select>
 </mapper>

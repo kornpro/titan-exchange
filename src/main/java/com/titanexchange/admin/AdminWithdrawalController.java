@@ -86,6 +86,7 @@ public class AdminWithdrawalController {
     }
     model.addAttribute("withdrawal", row);
     model.addAttribute("transfer", historyMapper.transfer(id));
+    model.addAttribute("miningFee", historyMapper.miningFee(id));
     model.addAttribute("attempts", history.page(id, before));
     model.addAttribute("before", before);
     model.addAttribute("requestId", UUID.randomUUID().toString());

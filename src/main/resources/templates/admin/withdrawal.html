@@ -1,7 +1,17 @@
 <!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{admin/layout :: head('출금 상세')}"></head><body>
 <header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav><main class="container-fluid p-4"><h1>출금 상세</h1>
-<p>승인은 예약금을 유지합니다. 거절은 예약금을 반환합니다. 모의 작업자를 켜면 승인 후 자동 처리합니다. 실제 코인을 전송하지 않습니다.</p>
+<p>승인은 예약금을 유지합니다. 거절은 예약금을 반환합니다. 해당 네트워크의 작업자를 켜면 승인 후 자동 처리합니다. SIM은 모의 전송이며 RBTC는 실제 regtest 노드로 전파됩니다.</p>
 <dl><dt>출금 ID</dt><dd th:text="${withdrawal.id}"></dd><dt>계정</dt><dd th:text="${withdrawal.accountId}"></dd><dt>상태</dt><dd th:text="${withdrawal.status}"></dd><dt>자산 / 네트워크</dt><dd th:text="${withdrawal.asset + ' / ' + withdrawal.network}"></dd><dt>수령 주소</dt><dd class="text-break" th:text="${withdrawal.address}"></dd><dt>메모</dt><dd class="text-break" th:text="${withdrawal.memo}"></dd><dt>수령량 / 수수료 / 예약금</dt><dd th:text="${withdrawal.amount + ' / ' + withdrawal.fee + ' / ' + withdrawal.reservedAmount}"></dd></dl>
+<section th:if="${miningFee != null}" class="mb-4">
+  <h2>Bitcoin 채굴 비용</h2>
+  <p>고객 출금 수수료와 별개의 네트워크 비용입니다. 고객 잔고에서 추가 차감하지 않습니다.</p>
+  <dl>
+    <dt>채굴 수수료 (RBTC)</dt><dd th:text="${miningFee.amount}"></dd>
+    <dt>비용 원장 반영</dt><dd th:text="${miningFee.commandId == null ? '미반영 — 확정 전이거나 비용 누락 점검 필요' : '반영 완료'}"></dd>
+    <dt>비용 계정</dt><dd th:text="${miningFee.expenseAccount ?: '아직 없음'}"></dd>
+    <dt>정산 명령 ID</dt><dd th:text="${miningFee.commandId ?: '아직 없음'}"></dd>
+  </dl>
+</section>
 <div th:if="${withdrawal.status == 'REQUESTED'}">
 <form th:if="${adminAccess.can('WITHDRAWAL_APPROVE')}" th:action="@{/admin/withdrawals/{id}/approve(id=${withdrawal.id})}" method="post" class="mb-4">
 <input type="hidden" name="requestId" th:value="${requestId + '-approve'}"><label class="form-label" for="approveReason">승인 사유</label><textarea id="approveReason" class="form-control mb-2" name="reason" required maxlength="1000"></textarea><button type="submit" class="btn btn-primary">예약 유지하고 승인</button></form>

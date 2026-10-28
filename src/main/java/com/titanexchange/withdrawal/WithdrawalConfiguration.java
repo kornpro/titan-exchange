@@ -28,6 +28,7 @@ public class WithdrawalConfiguration {
       SimulatedWallet simulator,
       ObjectProvider<BitcoinRpc> bitcoinRpc,
       BitcoinWithdrawalMapper bitcoinMapper,
+      com.titanexchange.trading.BitcoinMiningFeeWriter miningFees,
       PlatformTransactionManager manager,
       @Value("${titan.withdrawal.simulator-enabled:false}") boolean simulatorEnabled,
       @Value("${titan.bitcoin.withdrawal-enabled:false}") boolean bitcoinEnabled,
@@ -42,6 +43,7 @@ public class WithdrawalConfiguration {
         || !identities.clearingAccount(clearing)
         || !trading.isFeeAccount(fee))
       throw new IllegalArgumentException("활성 SYSTEM 주체·청산·수수료 계정이 필요합니다.");
+    if (bitcoinEnabled) miningFees.validateConfiguration();
     BitcoinWallet bitcoin =
         bitcoinEnabled
             ? new BitcoinWallet(bitcoinRpc.getObject(), bitcoinMapper, mapper, manager)

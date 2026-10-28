@@ -34,6 +34,27 @@ public interface BitcoinWithdrawalMapper {
           + " VALUES(#{signed.withdrawalId},#{signed.transferKey},#{signed.payload},#{signed.transactionId},#{signed.rawTransaction},#{signed.miningFee})")
   void insert(@Param("signed") Signed signed);
 
+  // 원장 처리에서는 전파 가능한 서명 전문을 읽지 않습니다.
+  @Select(
+      "SELECT mining_fee AS amount,transaction_id AS transactionId,transfer_key AS"
+          + " transferKey,fee_command_id AS commandId FROM exchange.bitcoin_signed_withdrawals"
+          + " WHERE withdrawal_id=#{id}")
+  MiningFee miningFee(@Param("id") UUID id);
+
+  @Select(
+      "SELECT EXISTS(SELECT 1 FROM exchange.accounts WHERE id=#{id} AND kind='NETWORK_FEE_EXPENSE'"
+          + " AND status='ACTIVE')")
+  boolean expenseAccount(@Param("id") UUID id);
+
+  @Update(
+      "UPDATE exchange.bitcoin_signed_withdrawals SET"
+          + " fee_command_id=#{command},expense_account_id=#{account} WHERE withdrawal_id=#{id} AND"
+          + " fee_command_id IS NULL")
+  int recordFee(
+      @Param("id") UUID id, @Param("command") UUID command, @Param("account") UUID account);
+
+  record MiningFee(BigDecimal amount, String transactionId, UUID transferKey, UUID commandId) {}
+
   record Signed(
       UUID withdrawalId,
       UUID transferKey,

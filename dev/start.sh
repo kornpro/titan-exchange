@@ -60,6 +60,7 @@ if [ "${DEPOSIT_SIMULATOR_ENABLED:-false}" = true ]; then
 fi
 if [ "${BITCOIN_REGTEST_ENABLED:-false}" = true ]; then
   ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 <dev/bitcoin-regtest.sql
+  export BITCOIN_EXPENSE_ACCOUNT_ID=00000000-0000-0000-0000-00000000005c
   export BITCOIN_DEPOSIT_SYSTEM_ACTOR_ID=00000000-0000-0000-0000-00000000005b
   export TRANSFER_CLEARING_ACCOUNT_ID=00000000-0000-0000-0000-000000000050
 fi

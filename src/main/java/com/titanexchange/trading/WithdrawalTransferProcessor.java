@@ -13,6 +13,7 @@ public class WithdrawalTransferProcessor {
   private final DepositMapper identities;
   private final TradingMapper trading;
   private final LedgerWriter ledger;
+  private final BitcoinMiningFeeWriter miningFees;
   private final String clearing;
   private final String fee;
 
@@ -22,6 +23,7 @@ public class WithdrawalTransferProcessor {
       DepositMapper identities,
       TradingMapper trading,
       LedgerWriter ledger,
+      BitcoinMiningFeeWriter miningFees,
       @Value("${titan.transfers.clearing-account-id:}") String clearing,
       @Value("${titan.trading.fee-account-id:}") String fee) {
     this.transfers = transfers;
@@ -29,6 +31,7 @@ public class WithdrawalTransferProcessor {
     this.identities = identities;
     this.trading = trading;
     this.ledger = ledger;
+    this.miningFees = miningFees;
     this.clearing = clearing;
     this.fee = fee;
   }
@@ -80,7 +83,10 @@ public class WithdrawalTransferProcessor {
           case UNKNOWN -> "UNKNOWN";
         };
     String provider = result.transactionId() == null ? row.providerId() : result.transactionId();
-    if (target.equals("CONFIRMED")) settle(row, command);
+    if (target.equals("CONFIRMED")) {
+      settle(row, command);
+      miningFees.post(row, provider, command, UUID.fromString(clearing));
+    }
     if (target.equals("FAILED")) release(row, command);
     boolean terminal = target.equals("CONFIRMED") || target.equals("FAILED");
     if (transfers.finish(row.id(), request.attemptId(), target, provider, terminal, command.id())

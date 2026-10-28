@@ -177,7 +177,7 @@
     UPDATE exchange.balances SET available = available + #{available}, reserved = reserved + #{reserved},
       updated_at = #{command.recordedAt}
     WHERE account_id = #{accountId} AND asset_code = #{asset}
-      AND (account_kind IN ('TEST_FUNDING','EXTERNAL_CLEARING') OR available + #{available} &gt;= 0)
+      AND (account_kind IN ('TEST_FUNDING','EXTERNAL_CLEARING','NETWORK_FEE_EXPENSE') OR available + #{available} &gt;= 0)
       AND reserved + #{reserved} &gt;= 0
   </update>
   <insert id="insertLedgerTransaction">
