@@ -7,6 +7,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+  @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+  ProblemDetail responseStatus(org.springframework.web.server.ResponseStatusException error) {
+    return ProblemDetail.forStatusAndDetail(
+        error.getStatusCode(), error.getReason() == null ? "요청 상태를 확인하세요." : error.getReason());
+  }
+
   @ExceptionHandler(OrderApiException.class)
   ProblemDetail orderError(OrderApiException error) {
     ProblemDetail problem = ProblemDetail.forStatusAndDetail(error.status, error.code);

@@ -53,3 +53,9 @@ python3 dev/smoke.py
 기존 앱 종료 후 `DEPOSIT_SIMULATOR_ENABLED=true ./dev/start.sh`로 시작합니다. 모의 규칙·SYSTEM·청산 계정과 구매자 TQUOTE/SIM 주소 `sim-demo-buyer`를 준비하며 자동 입금은 만들지 않습니다. 기본값은 false입니다. 고객 조회에는 `deposits:read` scope가 필요하며 기존 Keycloak realm은 별도 설정 후 새 토큰을 받아야 합니다. 문서 저장소 `development/deposit-collection-guide.md`에 관찰값 등록·확인 횟수 변경·무효화 실습을 설명했습니다.
 
 입출금 일괄 점검은 관리자 메뉴에서 별도로 요청합니다. `TRANSFER_RECONCILIATION_ENABLED=true ./dev/start.sh`로 작업자를 켭니다. 기본 비활성이므로 요청만 저장하면 대기 상태로 남을 수 있습니다. 기존 서버를 정상 종료한 뒤 시작하세요. 상태·원장 수취 계정 설정은 기존 모의 입출금 실행 안내를 따릅니다.
+
+## 고객 거래 화면
+
+고객 화면은 https://localhost:18443/trade 입니다. 기존 개발 Keycloak에는 `python3 dev/customer_web_setup.py`를 한 번 실행해 고객용 클라이언트를 추가한 뒤 `./dev/start.sh`로 시작합니다. 설정 도구는 로컬 인증 서버를 잠시 재시작하고 임시 관리자를 제거합니다. 새 환경에는 prepare.py가 클라이언트를 포함합니다. 계정은 buyer/seller이며 비밀번호는 Git 제외 파일 dev/runtime/access.json에 있습니다.
+
+시세는 2초 자동 조회입니다. 로그인하면 지정가 주문·취소·잔고·최근 30일 주문 내역을 사용할 수 있습니다. 토큰 만료 시 다시 로그인합니다. `python3 dev/customer_web_smoke.py`는 합성 계정으로 주문·부분 체결·취소를 남기는 기능 확인 명령입니다. `node dev/test_customer_trade.mjs`는 요청 번호 보존과 금액 문자열 처리를 확인합니다.

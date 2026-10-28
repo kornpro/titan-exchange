@@ -97,3 +97,8 @@ titan:
     queue-capacity: ${TRADING_QUEUE_CAPACITY:1000}
     fee-account-id: ${TITAN_TRADING_FEE_ACCOUNT_ID:}
     response-wait-millis: ${TRADING_RESPONSE_WAIT_MILLIS:2000}
+  customer-web:
+    enabled: ${CUSTOMER_WEB_ENABLED:false}
+    issuer: ${CUSTOMER_WEB_ISSUER:}
+    client-id: ${CUSTOMER_WEB_CLIENT_ID:}
+    client-secret: ${CUSTOMER_WEB_CLIENT_SECRET:}

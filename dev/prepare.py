@@ -16,6 +16,10 @@ else:
               ["database", "admin_client", "receiver", "buyer", "seller", "operator"]}
     access_path.write_text(json.dumps(access, indent=2) + "\n")
 
+if "customer_client" not in access:
+    access["customer_client"] = secrets.token_hex(24)
+    access_path.write_text(json.dumps(access, indent=2) + "\n")
+
 issuer = "https://localhost:18444/realms/titan-demo"
 users = []
 for name, subject in [("buyer", 1), ("seller", 2), ("operator", 3)]:
@@ -35,6 +39,17 @@ realm = {
          "directAccessGrantsEnabled": False,
          "redirectUris": ["https://localhost:18443/login/oauth2/code/admin"],
          "webOrigins": ["https://localhost:18443"]},
+        {"clientId": "titan-customer", "secret": access["customer_client"], "enabled": True,
+         "protocol": "openid-connect", "publicClient": False, "standardFlowEnabled": True,
+         "directAccessGrantsEnabled": False,
+         "redirectUris": ["https://localhost:18443/login/oauth2/code/customer"],
+         "webOrigins": ["https://localhost:18443"],
+         "defaultClientScopes": [s["name"] for s in scopes],
+         "protocolMappers": [{"name": "subject", "protocol": "openid-connect",
+             "protocolMapper": "oidc-sub-mapper", "config": {"access.token.claim": "true"}},
+             {"name": "titan-audience", "protocol": "openid-connect",
+              "protocolMapper": "oidc-audience-mapper", "config": {"included.custom.audience": "titan-api",
+              "access.token.claim": "true", "id.token.claim": "false"}}]},
         # Password grant는 개발 스크립트 전용입니다. 운영 고객 로그인 설계와 분리합니다.
         {"clientId": "titan-demo-cli", "enabled": True, "protocol": "openid-connect",
          "publicClient": True, "standardFlowEnabled": False, "directAccessGrantsEnabled": True,
@@ -56,6 +71,8 @@ settings = {
     "SERVER_SSL_BUNDLE": "demo", "SERVER_SSL_ENABLED": "true",
     "ADMIN_ENABLED": "true", "ADMIN_OIDC_ISSUER": issuer,
     "ADMIN_OIDC_CLIENT_ID": "titan-admin", "ADMIN_OIDC_CLIENT_SECRET": access["admin_client"],
+    "CUSTOMER_WEB_ENABLED": "true", "CUSTOMER_WEB_ISSUER": issuer,
+    "CUSTOMER_WEB_CLIENT_ID": "titan-customer", "CUSTOMER_WEB_CLIENT_SECRET": access["customer_client"],
     "CUSTOMER_API_ENABLED": "true", "JWT_ISSUER": issuer,
     "JWT_JWK_SET_URI": issuer + "/protocol/openid-connect/certs", "JWT_AUDIENCE": "titan-api",
     "TRADING_ENGINE_ENABLED": "true", "TITAN_TRADING_FEE_ACCOUNT_ID": "00000000-0000-0000-0000-00000000000d",

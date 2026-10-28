@@ -35,6 +35,7 @@ public class SecurityConfiguration {
               .requestMatchers(
                   HttpMethod.GET,
                   "/v1/markets",
+                  "/v1/markets/*/snapshot",
                   "/actuator/health",
                   "/actuator/health/readiness",
                   "/actuator/health/liveness")

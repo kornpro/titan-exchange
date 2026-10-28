@@ -8,8 +8,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class MarketController {
   private final MarketQueryService service;
 
-  public MarketController(MarketQueryService service) {
+  public MarketController(MarketQueryService service, MarketSnapshotService snapshots) {
     this.service = service;
+    this.snapshots = snapshots;
+  }
+
+  private final MarketSnapshotService snapshots;
+
+  @GetMapping("/v1/markets/{symbol}/snapshot")
+  public MarketSnapshotService.Snapshot snapshot(
+      @org.springframework.web.bind.annotation.PathVariable String symbol,
+      jakarta.servlet.http.HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    return snapshots.read(symbol);
   }
 
   @GetMapping("/v1/markets")

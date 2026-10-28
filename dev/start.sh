@@ -39,7 +39,7 @@ wait_app() {
   echo 'Application did not become ready.'; exit 1
 }
 # Flyway가 먼저 실행된 뒤, 엔진을 시작하기 전에 개발 데이터를 등록합니다.
-TRANSFER_RECONCILIATION_ENABLED=false DEPOSIT_SIMULATOR_ENABLED=false WITHDRAWAL_SIMULATOR_ENABLED=false RECONCILIATION_ENABLED=false ADMIN_ENABLED=false CUSTOMER_API_ENABLED=false TRADING_ENGINE_ENABLED=false OUTBOX_ENABLED=false \
+TRANSFER_RECONCILIATION_ENABLED=false DEPOSIT_SIMULATOR_ENABLED=false WITHDRAWAL_SIMULATOR_ENABLED=false RECONCILIATION_ENABLED=false ADMIN_ENABLED=false CUSTOMER_WEB_ENABLED=false CUSTOMER_API_ENABLED=false TRADING_ENGINE_ENABLED=false OUTBOX_ENABLED=false \
   "${java_demo[@]}" >>dev/runtime/app.log 2>&1 &
 app_pid=$!
 wait_app liveness
@@ -67,5 +67,5 @@ RECONCILIATION_ENABLED=${RECONCILIATION_ENABLED:-true} "${java_demo[@]}" >>dev/r
 app_pid=$!
 wait_app
 kill -0 "$receiver_pid"
-printf '\n개발 환경 준비 완료: https://localhost:18443/admin\n실습: python3 dev/smoke.py\n종료: Ctrl+C (DB·인증 서버 종료는 dev/services.sh stop)\n'
+printf '\n개발 환경 준비 완료: https://localhost:18443/trade (고객 거래)\n관리자: https://localhost:18443/admin\n실습: python3 dev/smoke.py\n종료: Ctrl+C (DB·인증 서버 종료는 dev/services.sh stop)\n'
 wait "$app_pid"

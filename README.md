@@ -265,3 +265,5 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 [DB 수신 기록과 업무 변경의 원자성](https://github.com/kornpro/titan-exchange-docs/blob/main/development/alert-inbox-transaction-guide.md): 유일 제약과 트랜잭션으로 동시 연결·중간 실패·롤백 후 재처리를 검증합니다.
 
 [DB 커밋 뒤 수신처 종료·재전송](https://github.com/kornpro/titan-exchange-docs/blob/main/development/alert-db-receiver-restart-guide.md): `--jwks-alert-db-receiver`로 실제 HTTPS·별도 JVM·DB 멱등 처리를 연결해 검증합니다.
+
+[고객 거래 화면](https://github.com/kornpro/titan-exchange-docs/blob/main/development/customer-trading-screen-guide.md): `/trade`에서 고객 로그인·호가/체결 자동 갱신·지정가 주문·취소·잔고·주문 내역을 사용합니다.
