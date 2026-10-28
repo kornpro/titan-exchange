@@ -15,7 +15,15 @@ public class WithdrawalWorker implements SmartLifecycle {
   private final WithdrawalTransferMapper mapper;
   private final WalletGateway wallet;
   private final UUID actor;
+  private boolean simulatorEnabled = true;
+  private boolean bitcoinEnabled;
   private volatile boolean running;
+
+  public void enableNetworks(boolean simulator, boolean bitcoin) {
+    this.simulatorEnabled = simulator;
+    this.bitcoinEnabled = bitcoin;
+  }
+
   private Thread thread;
 
   public WithdrawalWorker(
@@ -27,7 +35,7 @@ public class WithdrawalWorker implements SmartLifecycle {
   }
 
   public boolean runOnce() {
-    var candidate = mapper.next();
+    var candidate = mapper.nextEnabled(simulatorEnabled, bitcoinEnabled);
     if (candidate == null) return false;
     var trace = TraceContext.childOf(candidate.rootUuid(), candidate.parentUuid());
     try (MdcScope ignored = MdcScope.open(trace)) {
@@ -83,7 +91,7 @@ public class WithdrawalWorker implements SmartLifecycle {
     running = true;
     thread =
         Thread.ofPlatform()
-            .name("withdrawal-simulator")
+            .name("withdrawal-worker")
             .start(
                 () -> {
                   while (running) {

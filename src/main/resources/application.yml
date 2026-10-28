@@ -61,6 +61,7 @@ logging:
 titan:
   bitcoin:
     collector-enabled: ${BITCOIN_DEPOSIT_COLLECTOR_ENABLED:false}
+    withdrawal-enabled: ${BITCOIN_WITHDRAWAL_ENABLED:false}
     system-actor-id: ${BITCOIN_DEPOSIT_SYSTEM_ACTOR_ID:}
     enabled: ${BITCOIN_REGTEST_ENABLED:false}
     rpc-url: ${BITCOIN_RPC_URL:http://127.0.0.1:18453/wallet/titan-regtest}

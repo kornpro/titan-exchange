@@ -9,7 +9,7 @@ import java.util.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** regtest 전용 RPC. 개인키를 읽거나 출금 트랜잭션을 만드는 메서드는 제공하지 않습니다. */
+/** regtest 전용 RPC. 서명은 노드 지갑이 수행하며 개인키는 애플리케이션으로 가져오지 않습니다. */
 public class BitcoinRpc {
   private final URI endpoint;
   private final Path cookie;
@@ -150,6 +150,66 @@ public class BitcoinRpc {
         valid);
   }
 
+  public record SignedPayment(
+      String transactionId, String rawTransaction, java.math.BigDecimal miningFee) {}
+
+  /** 전파하지 않습니다. 반환값을 DB에 커밋한 뒤 broadcast를 호출해야 합니다. */
+  public SignedPayment signPayment(String address, java.math.BigDecimal amount) {
+    status();
+    JsonNode info = call("validateaddress", List.of(address));
+    if (!address.startsWith("bcrt1") || !info.path("isvalid").asBoolean())
+      throw new InvalidAddress();
+    String unsigned =
+        call("createrawtransaction", List.of(List.of(), Map.of(address, amount), 0, false))
+            .asString();
+    JsonNode funded =
+        call(
+            "fundrawtransaction",
+            List.of(unsigned, Map.of("fee_rate", 2, "replaceable", false, "minconf", 3)));
+    var fee = new java.math.BigDecimal(funded.path("fee").asString());
+    if (fee.signum() < 0 || fee.compareTo(new java.math.BigDecimal("0.001")) > 0)
+      throw new IllegalStateException("BITCOIN_MINING_FEE_LIMIT");
+    JsonNode signed = call("signrawtransactionwithwallet", List.of(funded.path("hex").asString()));
+    if (!signed.path("complete").asBoolean())
+      throw new IllegalStateException("BITCOIN_SIGNATURE_INCOMPLETE");
+    String raw = signed.path("hex").asString();
+    JsonNode decoded = call("decoderawtransaction", List.of(raw));
+    int recipients = 0;
+    for (JsonNode output : decoded.path("vout")) {
+      String destination = output.path("scriptPubKey").path("address").asString();
+      if (address.equals(destination)) {
+        if (new java.math.BigDecimal(output.path("value").asString()).compareTo(amount) != 0)
+          throw new IllegalStateException("BITCOIN_OUTPUT_AMOUNT_MISMATCH");
+        recipients++;
+      } else {
+        JsonNode change = call("getaddressinfo", List.of(destination));
+        if (!change.path("ismine").asBoolean() || !change.path("ischange").asBoolean())
+          throw new IllegalStateException("BITCOIN_CHANGE_ADDRESS_MISMATCH");
+      }
+    }
+    if (recipients != 1) throw new IllegalStateException("BITCOIN_RECIPIENT_MISMATCH");
+    return new SignedPayment(decoded.path("txid").asString(), raw, fee);
+  }
+
+  /** null은 해당 지갑에서 거래를 찾지 못한 경우이며, 실패 확정을 뜻하지 않습니다. */
+  public Integer withdrawalConfirmations(String transactionId) {
+    status();
+    try {
+      JsonNode result = call("gettransaction", List.of(transactionId));
+      if (result.path("abandoned").asBoolean()) return -1;
+      return result.path("confirmations").asInt();
+    } catch (RpcFailure error) {
+      if (error.code == -5) return null;
+      throw error;
+    }
+  }
+
+  public void broadcast(String raw, String expectedId) {
+    status();
+    String actual = call("sendrawtransaction", List.of(raw)).asString();
+    if (!expectedId.equals(actual)) throw new IllegalStateException("BITCOIN_TXID_MISMATCH");
+  }
+
   private JsonNode call(String method, List<?> params) {
     try {
       String credential = Files.readString(cookie).trim();
@@ -189,6 +249,12 @@ public class BitcoinRpc {
     } catch (java.io.IOException error) {
       // 쿠키·응답 본문·URL을 예외에 포함하지 않습니다.
       throw new IllegalStateException("BITCOIN_RPC_UNAVAILABLE");
+    }
+  }
+
+  public static class InvalidAddress extends RuntimeException {
+    InvalidAddress() {
+      super("BITCOIN_REGTEST_ADDRESS_REQUIRED");
     }
   }
 

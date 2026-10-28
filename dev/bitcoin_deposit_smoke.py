@@ -18,7 +18,8 @@ def run(args):
     return subprocess.run(args, check=True, text=True, capture_output=True, timeout=90).stdout.strip()
 
 
-def main():
+def main(test_names=None):
+    test_names = test_names or ["BitcoinDepositDatabaseTest", "DepositDatabaseTest"]
     token = uuid.uuid4().hex
     name = 'titan-bitcoin-deposit-' + token
     output = ROOT / 'dev/runtime' / name
@@ -60,17 +61,16 @@ def main():
             TEST_BITCOIN_DEPOSIT_DIR=str(data), TEST_BITCOIN_DEPOSIT_PORT=str(port),
             TEST_BITCOIN_DEPOSIT_URL=f'http://127.0.0.1:{port}/wallet/titan-test')
         with (output / 'gradle.log').open('w') as log:
-            subprocess.run([str(ROOT / 'gradlew'), 'databaseTest', '--tests', '*BitcoinDepositDatabaseTest',
-                '--tests', '*DepositDatabaseTest', '--offline'], cwd=ROOT, env=env,
+            subprocess.run([str(ROOT / 'gradlew'), 'databaseTest'] +
+                [arg for test in test_names for arg in ['--tests', '*' + test]] + ['--offline'], cwd=ROOT, env=env,
                 stdout=log, stderr=subprocess.STDOUT, check=True, timeout=180)
         reports = [ET.parse(ROOT / ('build/test-results/databaseTest/TEST-com.titanexchange.trading.' + test + '.xml')).getroot()
-                   for test in ['BitcoinDepositDatabaseTest','DepositDatabaseTest']]
+                   for test in test_names]
         if any(int(r.get(k, '0')) for r in reports for k in ['failures','errors','skipped']):
             raise RuntimeError('test failure or skipped test')
         (output / 'result.json').write_text(json.dumps({'status':'PASS', 'tests':sum(int(r.get('tests')) for r in reports),
-            'checks':['real regtest 0/2/3 confirmations','single ledger credit','engine restart and rescan',
-                'network separation','reorg review without automatic debit','SIM regression']}, indent=2)+'\n')
-        print('실제 regtest 입금·3회 확인·원장·재처리·체인 재구성: PASS')
+            'test_classes':test_names}, indent=2)+'\n')
+        print('실제 regtest 검증: PASS (' + ', '.join(test_names) + ')')
         print('검증 기록: ' + str(output / 'result.json'))
     finally:
         if node is not None:

@@ -6,7 +6,7 @@
       r.maximum_withdrawal AS maximum,r.withdrawal_fee AS fee
     FROM exchange.asset_transfer_rules r JOIN exchange.assets a ON a.code=r.asset_code
     JOIN exchange.transfer_networks n ON n.code=r.network_code
-    WHERE r.asset_code=#{asset} AND r.network_code='SIM' AND a.enabled AND n.enabled
+    WHERE r.asset_code=#{asset} AND r.network_code=CASE WHEN #{asset}='RBTC' THEN 'BITCOIN_REGTEST' ELSE 'SIM' END AND a.enabled AND n.enabled
     ORDER BY r.version DESC LIMIT 1
   </select>
   <select id="canDecide" resultType="boolean">
@@ -26,7 +26,7 @@
   <insert id="insert">
     INSERT INTO exchange.withdrawals(id,account_id,asset_code,network_code,rule_version,address,memo,
       amount,fee,reserved_amount,status,request_command_id,last_command_id,transfer_key,root_uuid,parent_uuid)
-    VALUES(#{id},#{account},#{request.asset},'SIM',#{rule.version},#{request.address},#{request.memo},
+    VALUES(#{id},#{account},#{request.asset},CASE WHEN #{request.asset}='RBTC' THEN 'BITCOIN_REGTEST' ELSE 'SIM' END,#{rule.version},#{request.address},#{request.memo},
       #{request.amount},#{rule.fee},#{reserved},'REQUESTED',#{command.id},#{command.id},gen_random_uuid(),#{command.rootUuid},#{command.executionUuid})
   </insert>
   <update id="change">

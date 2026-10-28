@@ -51,7 +51,7 @@ class CustomerTransferControllerTest {
                 .principal(user)
                 .requestAttr("_csrf", new DefaultCsrfToken("X-CSRF-TOKEN", "_csrf", "test-csrf")))
         .andExpect(status().isOk())
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("모의 출금 신청")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("출금 신청")))
         .andExpect(content().string(org.hamcrest.Matchers.containsString("조회 기간의 입금이 없습니다.")));
   }
 

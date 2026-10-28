@@ -6,7 +6,11 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface WithdrawalTransferMapper {
-  Row next();
+  default Row next() {
+    return nextEnabled(true, false);
+  }
+
+  Row nextEnabled(@Param("simulator") boolean simulator, @Param("bitcoin") boolean bitcoin);
 
   Row find(@Param("id") UUID id);
 

@@ -2,10 +2,11 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.titanexchange.withdrawal.WithdrawalTransferMapper">
   <sql id="columns">id,account_id AS accountId,asset_code AS asset,address,memo,amount,fee,status,transfer_key AS transferKey,provider_transaction_id AS providerId,attempt_count AS attemptCount,lease_owner AS leaseOwner,root_uuid AS rootUuid,parent_uuid AS parentUuid</sql>
-  <sql id="ready">network_code='SIM' AND status IN ('APPROVED','SENDING','UNKNOWN','BROADCAST') AND next_check_at &lt;= clock_timestamp() AND (lease_until IS NULL OR lease_until &lt;= clock_timestamp())</sql>
-  <select id="next" resultType="com.titanexchange.withdrawal.WithdrawalTransferMapper$Row">
+  <sql id="ready">network_code IN ('SIM','BITCOIN_REGTEST') AND status IN ('APPROVED','SENDING','UNKNOWN','BROADCAST') AND next_check_at &lt;= clock_timestamp() AND (lease_until IS NULL OR lease_until &lt;= clock_timestamp())</sql>
+  <select id="nextEnabled" resultType="com.titanexchange.withdrawal.WithdrawalTransferMapper$Row">
     SELECT <include refid="columns"/> FROM exchange.withdrawals WHERE <include refid="ready"/>
-    AND (status&lt;&gt;'APPROVED' OR EXISTS(SELECT 1 FROM exchange.assets a JOIN exchange.transfer_networks n ON n.code='SIM' WHERE a.code=asset_code AND a.enabled AND n.enabled))
+    AND ((network_code='SIM' AND #{simulator}) OR (network_code='BITCOIN_REGTEST' AND #{bitcoin}))
+    AND (status&lt;&gt;'APPROVED' OR EXISTS(SELECT 1 FROM exchange.assets a JOIN exchange.transfer_networks n ON n.code=network_code WHERE a.code=asset_code AND a.enabled AND n.enabled))
     ORDER BY next_check_at,id LIMIT 1
   </select>
   <select id="find" resultType="com.titanexchange.withdrawal.WithdrawalTransferMapper$Row">SELECT <include refid="columns"/> FROM exchange.withdrawals WHERE id=#{id}</select>

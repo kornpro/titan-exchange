@@ -75,3 +75,9 @@ python3 dev/smoke.py
 regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭니다. 기본 3회 블록 확인 후 RBTC 잔고·원장에 반영합니다. 실제 출금 전송은 후속입니다.
 입금 검증은 `python3 dev/bitcoin_deposit_smoke.py`, 실행 중인 앱의 고객 잔고 연결 확인은 `python3 dev/customer_bitcoin_deposit_smoke.py`입니다.
 [입금 수집 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/bitcoin-deposit-collection-guide.md)를 참고하세요.
+
+### 실제 Bitcoin regtest 출금
+
+`BITCOIN_REGTEST_ENABLED=true`, `BITCOIN_WITHDRAWAL_ENABLED=true`, `BITCOIN_RPC_COOKIE_FILE`을 지정하고 `./dev/start.sh`로 실행합니다. 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`입니다. `/trade/transfers`에서 RBTC와 bcrt1 주소(메모 없음)를 입력하고 기존 관리자 출금 승인 후 3블록을 생성하면 확정됩니다. 기존 실행 앱은 정상 종료 후 재시작하세요.
+
+`python3 dev/bitcoin_withdrawal_smoke.py`는 별도 노드·수취 지갑·DB에서 저장 실패 시 미전파, 재시작·응답 유실 후 동일 거래 전파, 정확한 수취 금액과 단일 정산, 기존 SIM 출금을 검증합니다. 서명본은 전파 가능한 데이터이므로 로그로 출력하지 않습니다. 한 노드 지갑은 한 Titan DB에서만 사용하고 별도 수동 출금을 병행하지 않습니다. 채굴 비용 원장·운영 지갑 보안·확정 후 체인 재구성 감시는 후속입니다.
