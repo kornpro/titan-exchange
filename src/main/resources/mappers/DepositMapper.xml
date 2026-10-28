@@ -22,7 +22,7 @@
     JOIN exchange.transfer_networks n ON n.code=a.network_code
     JOIN LATERAL (SELECT version FROM exchange.asset_transfer_rules
       WHERE asset_code=a.asset_code AND network_code=a.network_code ORDER BY version DESC LIMIT 1) r ON TRUE
-    WHERE a.network_code='SIM' AND a.asset_code=#{request.asset} AND a.address=#{request.address} AND a.memo=#{request.memo}
+    WHERE a.network_code=#{network} AND a.asset_code=#{request.asset} AND a.address=#{request.address} AND a.memo=#{request.memo}
   </select>
   <sql id="row">
     SELECT d.id,d.asset_code AS asset,d.transaction_hash AS transactionHash,d.event_index AS eventIndex,
@@ -32,10 +32,10 @@
       ON r.asset_code=d.asset_code AND r.network_code=d.network_code AND r.version=d.rule_version
   </sql>
   <select id="findEvent" resultType="com.titanexchange.trading.DepositMapper$Row">
-    <include refid="row"/> WHERE d.network_code='SIM' AND d.transaction_hash=#{hash} AND d.event_index=#{index} FOR UPDATE OF d
+    <include refid="row"/> WHERE d.network_code=#{network} AND d.transaction_hash=#{hash} AND d.event_index=#{index} FOR UPDATE OF d
   </select>
   <select id="find" resultType="com.titanexchange.trading.DepositMapper$Row">
-    <include refid="row"/> WHERE d.id=#{id} AND d.network_code='SIM' FOR UPDATE OF d
+    <include refid="row"/> WHERE d.id=#{id} FOR UPDATE OF d
   </select>
   <select id="creditEnabled" resultType="boolean">
     SELECT EXISTS(SELECT 1 FROM exchange.deposits d
@@ -50,7 +50,7 @@
   <insert id="insert">
     INSERT INTO exchange.deposits(id,network_code,asset_code,transaction_hash,event_index,address,memo,
       deposit_address_id,account_id,rule_version,amount,confirmations,status,reason_code,root_uuid,parent_uuid)
-    VALUES(#{id},'SIM',#{request.asset},#{request.transactionHash},#{request.eventIndex},#{request.address},#{request.memo},
+    VALUES(#{id},#{network},#{request.asset},#{request.transactionHash},#{request.eventIndex},#{request.address},#{request.memo},
       #{address.id,jdbcType=OTHER},#{address.accountId,jdbcType=OTHER},#{address.version,jdbcType=INTEGER},
       #{request.amount},#{request.confirmations},#{status},#{reason,jdbcType=VARCHAR},#{command.rootUuid},#{command.executionUuid})
   </insert>

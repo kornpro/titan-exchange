@@ -72,4 +72,6 @@ python3 dev/smoke.py
 - `python3 dev/customer_bitcoin_smoke.py`: 실행 중인 개발 앱의 로그인·CSRF·주소 화면 연결.
 
 개인키·인증 쿠키·체인 데이터는 Git에서 제외한 dev/runtime 안에만 보관합니다.
-regtest 입금의 거래소 원장 자동 반영과 실제 출금 전송은 아직 포함하지 않습니다.
+regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭니다. 기본 3회 블록 확인 후 RBTC 잔고·원장에 반영합니다. 실제 출금 전송은 후속입니다.
+입금 검증은 `python3 dev/bitcoin_deposit_smoke.py`, 실행 중인 앱의 고객 잔고 연결 확인은 `python3 dev/customer_bitcoin_deposit_smoke.py`입니다.
+[입금 수집 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/bitcoin-deposit-collection-guide.md)를 참고하세요.

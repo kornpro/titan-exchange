@@ -16,9 +16,10 @@ public interface DepositMapper {
 
   Integer assetScale(@Param("asset") String asset);
 
-  Address address(@Param("request") ObserveDeposit request);
+  Address address(@Param("request") ObserveDeposit request, @Param("network") String network);
 
-  Row findEvent(@Param("hash") String hash, @Param("index") long index);
+  Row findEvent(
+      @Param("hash") String hash, @Param("index") long index, @Param("network") String network);
 
   Row find(@Param("id") UUID id);
 
@@ -27,6 +28,7 @@ public interface DepositMapper {
   void insert(
       @Param("id") UUID id,
       @Param("request") ObserveDeposit request,
+      @Param("network") String network,
       @Param("address") Address address,
       @Param("status") String status,
       @Param("reason") String reason,

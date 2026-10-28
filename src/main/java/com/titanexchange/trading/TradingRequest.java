@@ -15,7 +15,8 @@ public sealed interface TradingRequest
         AdminWithdrawalDecision,
         ClaimWithdrawal,
         ReportWithdrawal,
-        CollectSimulatedDeposit {
+        CollectSimulatedDeposit,
+        CollectBitcoinDeposit {
   UUID actorId();
 
   String requestId();

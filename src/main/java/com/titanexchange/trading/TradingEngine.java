@@ -151,7 +151,8 @@ public class TradingEngine implements SmartLifecycle {
                       place, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
             } else if (pending.request() instanceof ObserveDeposit
                 || pending.request() instanceof CreditDeposit
-                || pending.request() instanceof CollectSimulatedDeposit) {
+                || pending.request() instanceof CollectSimulatedDeposit
+                || pending.request() instanceof CollectBitcoinDeposit) {
               committed =
                   service.depositOnEngine(
                       pending.request(),

@@ -75,6 +75,81 @@ public class BitcoinRpc {
     }
   }
 
+  public record Payment(
+      String transactionHash,
+      long outputIndex,
+      String address,
+      java.math.BigDecimal amount,
+      int confirmations,
+      boolean valid) {
+    public String key() {
+      return transactionHash + ":" + outputIndex;
+    }
+  }
+
+  public record Scan(String tip, String nextBlock, List<Payment> payments) {}
+
+  public String currentTip() {
+    JsonNode info = call("getblockchaininfo", List.of());
+    if (!"regtest".equals(info.path("chain").asString()))
+      throw new IllegalStateException("BITCOIN_REGTEST_CHAIN_REQUIRED");
+    return info.path("bestblockhash").asString();
+  }
+
+  public Scan scan(String block) {
+    String tip = currentTip();
+    JsonNode result = call("listsinceblock", List.of(block, 1, false, true));
+    // 운영 대량 백필은 별도 배치가 필요합니다. 초과 시 위치를 전진시키지 않습니다.
+    if (result.path("transactions").size() + result.path("removed").size() > 1000)
+      throw new IllegalStateException("BITCOIN_BACKFILL_LIMIT_EXCEEDED");
+    Map<String, Payment> payments = new LinkedHashMap<>();
+    for (JsonNode item : result.path("removed")) {
+      if ("receive".equals(item.path("category").asString())) {
+        var payment = payment(item, item.path("txid").asString(), 0, false);
+        payments.put(payment.key(), payment);
+      }
+    }
+    for (JsonNode item : result.path("transactions")) {
+      if ("receive".equals(item.path("category").asString())) {
+        int confirmations = item.path("confirmations").asInt();
+        var payment =
+            payment(
+                item,
+                item.path("txid").asString(),
+                confirmations,
+                confirmations >= 0 && !item.path("abandoned").asBoolean());
+        payments.put(payment.key(), payment);
+      }
+    }
+    return new Scan(tip, result.path("lastblock").asString(), List.copyOf(payments.values()));
+  }
+
+  public Payment payment(String transactionHash, long outputIndex) {
+    JsonNode result = call("gettransaction", List.of(transactionHash));
+    int confirmations = result.path("confirmations").asInt();
+    for (JsonNode detail : result.path("details")) {
+      if ("receive".equals(detail.path("category").asString())
+          && detail.path("vout").asLong() == outputIndex) {
+        return payment(
+            detail,
+            transactionHash,
+            confirmations,
+            confirmations >= 0 && !detail.path("abandoned").asBoolean());
+      }
+    }
+    throw new IllegalStateException("BITCOIN_RECEIVE_OUTPUT_MISSING");
+  }
+
+  private Payment payment(JsonNode item, String hash, int confirmations, boolean valid) {
+    return new Payment(
+        hash,
+        item.path("vout").asLong(),
+        item.path("address").asString(),
+        new java.math.BigDecimal(item.path("amount").asString()),
+        Math.max(0, confirmations),
+        valid);
+  }
+
   private JsonNode call(String method, List<?> params) {
     try {
       String credential = Files.readString(cookie).trim();

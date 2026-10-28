@@ -39,7 +39,7 @@ wait_app() {
   echo 'Application did not become ready.'; exit 1
 }
 # Flyway가 먼저 실행된 뒤, 엔진을 시작하기 전에 개발 데이터를 등록합니다.
-TRANSFER_RECONCILIATION_ENABLED=false DEPOSIT_SIMULATOR_ENABLED=false WITHDRAWAL_SIMULATOR_ENABLED=false RECONCILIATION_ENABLED=false ADMIN_ENABLED=false CUSTOMER_WEB_ENABLED=false CUSTOMER_API_ENABLED=false TRADING_ENGINE_ENABLED=false OUTBOX_ENABLED=false \
+BITCOIN_DEPOSIT_COLLECTOR_ENABLED=false TRANSFER_RECONCILIATION_ENABLED=false DEPOSIT_SIMULATOR_ENABLED=false WITHDRAWAL_SIMULATOR_ENABLED=false RECONCILIATION_ENABLED=false ADMIN_ENABLED=false CUSTOMER_WEB_ENABLED=false CUSTOMER_API_ENABLED=false TRADING_ENGINE_ENABLED=false OUTBOX_ENABLED=false \
   "${java_demo[@]}" >>dev/runtime/app.log 2>&1 &
 app_pid=$!
 wait_app liveness
@@ -60,6 +60,8 @@ if [ "${DEPOSIT_SIMULATOR_ENABLED:-false}" = true ]; then
 fi
 if [ "${BITCOIN_REGTEST_ENABLED:-false}" = true ]; then
   ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 <dev/bitcoin-regtest.sql
+  export BITCOIN_DEPOSIT_SYSTEM_ACTOR_ID=00000000-0000-0000-0000-00000000005b
+  export TRANSFER_CLEARING_ACCOUNT_ID=00000000-0000-0000-0000-000000000050
 fi
 kill "$app_pid"
 wait "$app_pid" || true

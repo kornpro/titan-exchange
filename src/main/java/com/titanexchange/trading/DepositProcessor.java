@@ -37,12 +37,27 @@ public class DepositProcessor {
 
   CommittedOrder execute(
       TradingRequest request, TraceContext trace, Instant receivedAt, long sequence) {
+    return execute(request, trace, receivedAt, sequence, "SIM");
+  }
+
+  private CommittedOrder execute(
+      TradingRequest request,
+      TraceContext trace,
+      Instant receivedAt,
+      long sequence,
+      String network) {
     if (!deposits.systemActor(request.actorId()))
       throw new OrderRequestException("SYSTEM_ACTOR_REQUIRED");
+    if (request instanceof CollectBitcoinDeposit bitcoin)
+      return collectBitcoin(bitcoin, trace, receivedAt, sequence);
     if (request instanceof CollectSimulatedDeposit collection)
       return collect(collection, trace, receivedAt, sequence);
     String hash =
-        digest(request.getClass().getSimpleName() + ":" + json.writeValueAsString(request));
+        digest(
+            ("SIM".equals(network) ? "" : network + ":")
+                + request.getClass().getSimpleName()
+                + ":"
+                + json.writeValueAsString(request));
     var saved = trading.findCommand(request.actorId(), request.requestId());
     if (saved != null) {
       if (!saved.payloadHash().equals(hash))
@@ -70,7 +85,7 @@ public class DepositProcessor {
     trading.insertCommand(command, "DEPOSIT_PROCESSING", true);
     Result result =
         request instanceof ObserveDeposit observation
-            ? observe(observation, command)
+            ? observe(observation, command, network)
             : credit((CreditDeposit) request, command);
     if (deposits.finishCommand(command.id(), result.code(), result.succeeded()) != 1) {
       throw new IllegalStateException("입금 명령 결과 저장 실패");
@@ -96,8 +111,8 @@ public class DepositProcessor {
     return new CommittedOrder(outcome, null, null, command.sequence());
   }
 
-  private Result observe(ObserveDeposit request, TradingRows.Command command) {
-    var row = deposits.findEvent(request.transactionHash(), request.eventIndex());
+  private Result observe(ObserveDeposit request, TradingRows.Command command, String network) {
+    var row = deposits.findEvent(request.transactionHash(), request.eventIndex(), network);
     if (row != null) {
       boolean conflict =
           !row.asset().equals(request.asset())
@@ -127,7 +142,7 @@ public class DepositProcessor {
     Integer scale = deposits.assetScale(request.asset());
     if (scale == null || Math.max(0, request.amount().scale()) > scale)
       return new Result(null, null, "INVALID_DEPOSIT_ASSET_OR_AMOUNT", false);
-    var address = deposits.address(request);
+    var address = deposits.address(request, network);
     String reason = null;
     if (!request.valid()) {
       reason = "EVENT_INVALIDATED";
@@ -138,7 +153,7 @@ public class DepositProcessor {
     }
     String status = reason == null ? "DETECTED" : "HELD";
     UUID id = UUID.randomUUID();
-    deposits.insert(id, request, address, status, reason, command);
+    deposits.insert(id, request, network, address, status, reason, command);
     deposits.event(id, command, null, status, reason == null ? "EVENT_DETECTED" : reason);
     return new Result(id, status, "DEPOSIT_OBSERVED", true);
   }
@@ -212,6 +227,35 @@ public class DepositProcessor {
     // 확인 횟수 부족은 다음 관찰값 변경을 기다립니다.
     source.finish(row.id(), !"DEPOSIT_DISABLED".equals(result.outcome().code()));
     return result;
+  }
+
+  private CommittedOrder collectBitcoin(
+      CollectBitcoinDeposit request, TraceContext trace, Instant receivedAt, long sequence) {
+    var observed =
+        execute(
+            new ObserveDeposit(
+                request.actorId(),
+                request.requestId() + "-observe",
+                "RBTC",
+                request.transactionHash(),
+                request.outputIndex(),
+                request.address(),
+                "",
+                request.amount(),
+                request.confirmations(),
+                request.valid()),
+            trace,
+            receivedAt,
+            sequence,
+            "BITCOIN_REGTEST");
+    if (!"DETECTED".equals(observed.outcome().status())) return observed;
+    return execute(
+        new CreditDeposit(
+            request.actorId(), request.requestId() + "-credit", observed.outcome().depositId()),
+        trace,
+        receivedAt,
+        observed.sequence(),
+        "BITCOIN_REGTEST");
   }
 
   private String digest(String text) {
