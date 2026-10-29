@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('Bitcoin 지갑 점검 이력')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container-fluid p-4">
+<h1>Bitcoin 지갑 정기 점검 이력</h1>
+<p>최근 저장 순서로 50건씩 표시합니다. 경보 대기열 등록은 외부 전달 완료를 뜻하지 않습니다.</p>
+<p>MISMATCH·REVIEW_REQUIRED는 새 문제 상태에서, UNAVAILABLE은 연속 3회 관측 후 경보를 등록합니다. IN_PROGRESS·BASELINE_REQUIRED는 경보를 만들지 않습니다.</p>
+<div class="table-responsive"><table class="table table-bordered">
+<thead><tr><th>순번 / 관측 시각</th><th>상태 / 설명</th><th>차액 (RBTC)</th><th>경보 등록</th><th>실행 UUID</th></tr></thead>
+<tbody><tr th:each="row : ${rows}">
+<td><span th:text="${row.sequence}"></span><br><span th:text="${row.checkedAt}"></span></td>
+<td><strong th:text="${row.status}"></strong><br><span th:text="${row.message}"></span></td>
+<td th:text="${row.difference ?: '판정 전'}"></td>
+<td th:text="${row.alertEnqueued ? '등록됨' : '없음'}"></td>
+<td class="text-break" th:text="${row.rootUuid}"></td>
+</tr><tr th:if="${rows.isEmpty()}"><td colspan="5">저장된 정기 점검 결과가 없습니다.</td></tr></tbody>
+</table></div>
+<a th:if="${nextBefore != null}" th:href="@{/admin/reconciliation/bitcoin-wallet/history(before=${nextBefore})}" class="btn btn-outline-primary">이전 50건</a>
+<a th:href="@{/admin/reconciliation/bitcoin-wallet/history}" class="btn btn-outline-secondary">최신 이력</a>
+<a th:href="@{/admin/reconciliation/bitcoin-wallet}" class="btn btn-outline-secondary">현재 지갑 조회</a>
+</main></body></html>

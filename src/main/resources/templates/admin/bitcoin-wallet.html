@@ -6,6 +6,7 @@
 <nav th:replace="~{admin/layout :: menu}"></nav>
 <main class="container-fluid p-4">
   <h1>Bitcoin regtest 지갑 대사</h1>
+  <p><a th:href="@{/admin/reconciliation/bitcoin-wallet/history}">정기 점검 이력 보기</a></p>
   <p>지갑 총액 = 원장 밖 초기 자금·채굴 보상 기준액 − RBTC 청산 잔고</p>
   <p>입출금 처리 중에는 판정을 보류합니다. 초기 자금 기준액은 증빙으로 확인한 값이며 차액을 없애려고 자동 조정하지 않습니다.</p>
   <p th:if="${result == null}">Bitcoin regtest 연결이 비활성입니다.</p>

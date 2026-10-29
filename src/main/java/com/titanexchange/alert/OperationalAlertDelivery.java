@@ -29,7 +29,15 @@ public class OperationalAlertDelivery {
     if (TransactionSynchronizationManager.isActualTransactionActive()) {
       throw new IllegalStateException("경보 HTTP 호출은 DB 트랜잭션 밖에서 실행합니다.");
     }
-    UUID root = UUID.fromString(alert.id());
+    UUID root =
+        UUID.fromString(
+            switch (alert.kind()) {
+              case "BITCOIN_WALLET_MISMATCH",
+                  "BITCOIN_WALLET_REVIEW",
+                  "BITCOIN_WALLET_UNAVAILABLE" ->
+                  alert.sourceId();
+              default -> alert.id();
+            });
     TraceContext trace = TraceContext.childOf(root, root);
     try (MdcScope ignored = MdcScope.open(trace)) {
       log.warn(

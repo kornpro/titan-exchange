@@ -88,6 +88,14 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 
 관리자 `/admin/reconciliation/bitcoin-wallet`에서 실제 노드 총액과 내부 청산 잔고를 비교합니다. `RECONCILIATION_READ` 권한과 regtest 연결이 필요합니다. 원장 밖 초기 자금·채굴 보상은 증빙 확인 후 `BITCOIN_OPENING_WALLET_BALANCE`로 지정합니다. 기본값은 미설정이며 기존 차액을 자동 채택하지 않습니다. 미확정 업무나 수집 지연이 있으면 판정을 보류합니다.
 
-`python3 dev/bitcoin_wallet_check_smoke.py`는 기존 데모와 분리된 노드·채굴 지갑·DB에서 1 RBTC 입금 후 일치와 DB 차액 탐지를 검증합니다. 전체 지갑 총액에는 미성숙 보상도 포함되므로 출금 가능액과 구분하세요. 정기 이력·경보는 후속입니다.
+`python3 dev/bitcoin_wallet_check_smoke.py`는 기존 데모와 분리된 노드·채굴 지갑·DB에서 1 RBTC 입금 후 일치와 DB 차액 탐지를 검증합니다. 전체 지갑 총액에는 미성숙 보상도 포함되므로 출금 가능액과 구분하세요. 정기 이력·경보는 아래 설정으로 활성화합니다.
 
 `python3 dev/bitcoin_wallet_check_web_smoke.py`는 로컬 합성 관리자의 실제 OIDC 로그인·HTML 표시와 고객 토큰의 관리자 접근 차단을 읽기 전용으로 확인합니다. 초기 자금 미설정은 정상적인 BASELINE_REQUIRED 표시이며 앱 오류가 아닙니다.
+
+### 지갑 정기 점검과 이력
+
+`BITCOIN_WALLET_CHECK_ENABLED=true`로 켭니다. 기본 간격은 300초이며 `BITCOIN_WALLET_CHECK_INTERVAL_SECONDS`로 30~86400초를 지정합니다. 노드 연결 설정을 함께 유지해야 합니다. `/admin/reconciliation/bitcoin-wallet/history`에서 50건씩 조회합니다. 경보 큐 저장과 외부 발송은 별개이며 실제 발송에는 기존 alerts 설정이 필요합니다.
+
+불일치·검토 필요는 새 문제 상태일 때, 조회 실패는 연속 3회일 때 경보를 등록합니다. 처리 중·기준액 미설정은 이력만 남깁니다. 같은 문제는 정상 MATCH를 확인하기 전까지 중복 등록하지 않되 문제 종류가 바뀌면 새 경보가 됩니다. 점검 ID가 경보 sourceId와 루트 UUID로 이어지고 전송 시도는 각각 새 UUID를 사용합니다.
+
+`bitcoin_wallet_check_smoke.py`는 정기 저장·롤백·재시작 중복 방지·커서 조회·시험 HTTP 경보 추적도 검증합니다. `bitcoin_wallet_check_web_smoke.py`는 정기 작업이 활성화되어 첫 이력이 저장될 때까지 최대 20초 기다린 뒤 관리자 이력 화면을 확인합니다.

@@ -67,6 +67,7 @@ public class AdminSecurityConfiguration {
                     "/admin/reconciliation",
                     "/admin/reconciliation/transfer",
                     "/admin/reconciliation/bitcoin-wallet",
+                    "/admin/reconciliation/bitcoin-wallet/history",
                     "/admin/reconciliation/transfer-batches",
                     "/admin/reconciliation/transfer-batch",
                     "/admin/reconciliation/transfer-result",

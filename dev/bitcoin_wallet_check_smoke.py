@@ -3,4 +3,4 @@
 from bitcoin_deposit_smoke import main
 
 if __name__ == '__main__':
-    main(['BitcoinWalletCheckDatabaseTest'])
+    main(['BitcoinWalletCheckDatabaseTest', 'BitcoinWalletScheduleDatabaseTest', 'OperationalAlertDatabaseTest'])
