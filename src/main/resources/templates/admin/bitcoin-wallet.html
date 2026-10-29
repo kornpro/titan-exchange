@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('Bitcoin 지갑 대사')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header}"></header>
+<nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container-fluid p-4">
+  <h1>Bitcoin regtest 지갑 대사</h1>
+  <p>지갑 총액 = 원장 밖 초기 자금·채굴 보상 기준액 − RBTC 청산 잔고</p>
+  <p>입출금 처리 중에는 판정을 보류합니다. 초기 자금 기준액은 증빙으로 확인한 값이며 차액을 없애려고 자동 조정하지 않습니다.</p>
+  <p th:if="${result == null}">Bitcoin regtest 연결이 비활성입니다.</p>
+  <section th:if="${result != null}">
+    <h2 th:text="${result.status}"></h2>
+    <p role="status" th:text="${result.message}"></p>
+    <p>조회 시각: <span th:text="${result.checkedAt}"></span></p>
+    <dl>
+      <dt>초기 자금·채굴 보상 기준액 (RBTC)</dt><dd th:text="${result.opening ?: '미설정'}"></dd>
+      <dt>내부 청산 잔고 (RBTC)</dt><dd th:text="${result.clearing ?: '조회 불가'}"></dd>
+      <dt>기대 지갑 총액 (RBTC)</dt><dd th:text="${result.expected ?: '판정 전'}"></dd>
+      <dt>차액 = 실제 − 기대 (RBTC)</dt><dd th:text="${result.difference ?: '판정 전'}"></dd>
+    </dl>
+    <dl th:if="${result.wallet != null}">
+      <dt>노드 신뢰 잔고 (자체 미확정 거래 포함 가능)</dt><dd th:text="${result.wallet.trusted}"></dd>
+      <dt>외부 미확정 잔고</dt><dd th:text="${result.wallet.pending}"></dd>
+      <dt>미성숙 채굴 보상</dt><dd th:text="${result.wallet.immature}"></dd>
+      <dt>지갑 총액 (위 세 항목의 합)</dt><dd th:text="${result.wallet.total()}"></dd>
+      <dt>지갑 처리 블록</dt><dd class="text-break" th:text="${result.wallet.block}"></dd>
+    </dl>
+  </section>
+  <p>총액은 즉시 출금 가능한 금액과 다릅니다. 이 화면은 조회만 수행하며 잔고·원장을 보정하지 않습니다.</p>
+  <a th:href="@{/admin/reconciliation/bitcoin-wallet}" class="btn btn-primary">다시 조회</a>
+</main>
+</body></html>

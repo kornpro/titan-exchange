@@ -36,6 +36,38 @@ public class BitcoinRpc {
     this.cookie = cookie;
   }
 
+  public record WalletBalance(
+      String block,
+      java.math.BigDecimal trusted,
+      java.math.BigDecimal pending,
+      java.math.BigDecimal immature) {
+    public java.math.BigDecimal total() {
+      return trusted.add(pending).add(immature);
+    }
+  }
+
+  public WalletBalance walletBalance() {
+    status();
+    JsonNode result = call("getbalances", List.of());
+    String block = result.path("lastprocessedblock").path("hash").asString();
+    if (!block.matches("[0-9a-f]{64}"))
+      throw new IllegalStateException("BITCOIN_WALLET_BLOCK_MISSING");
+    JsonNode mine = result.path("mine");
+    return new WalletBalance(
+        block,
+        balanceAmount(mine, "trusted"),
+        balanceAmount(mine, "untrusted_pending"),
+        balanceAmount(mine, "immature"));
+  }
+
+  private java.math.BigDecimal balanceAmount(JsonNode mine, String field) {
+    if (!mine.hasNonNull(field)) throw new IllegalStateException("BITCOIN_BALANCE_MISSING");
+    var amount = new java.math.BigDecimal(mine.path(field).asString());
+    if (amount.signum() < 0 || amount.stripTrailingZeros().scale() > 8)
+      throw new IllegalStateException("BITCOIN_BALANCE_INVALID");
+    return amount;
+  }
+
   public record NodeStatus(String chain, long blocks) {}
 
   public NodeStatus status() {

@@ -80,6 +80,14 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 
 `BITCOIN_REGTEST_ENABLED=true`, `BITCOIN_WITHDRAWAL_ENABLED=true`, `BITCOIN_RPC_COOKIE_FILE`을 지정하고 `./dev/start.sh`로 실행합니다. 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`입니다. `/trade/transfers`에서 RBTC와 bcrt1 주소(메모 없음)를 입력하고 기존 관리자 출금 승인 후 3블록을 생성하면 확정됩니다. 기존 실행 앱은 정상 종료 후 재시작하세요.
 
-`python3 dev/bitcoin_withdrawal_smoke.py`는 별도 노드·수취 지갑·DB에서 저장 실패 시 미전파, 재시작·응답 유실 후 동일 거래 전파, 정확한 수취 금액과 단일 정산, 기존 SIM 출금을 검증합니다. 서명본은 전파 가능한 데이터이므로 로그로 출력하지 않습니다. 한 노드 지갑은 한 Titan DB에서만 사용하고 별도 수동 출금을 병행하지 않습니다. 채굴 비용은 확정 시 별도 비용 원장에 기록됩니다. 운영 지갑 보안·지갑 전체 잔고 대사·확정 후 체인 재구성 감시는 후속입니다.
+`python3 dev/bitcoin_withdrawal_smoke.py`는 별도 노드·수취 지갑·DB에서 저장 실패 시 미전파, 재시작·응답 유실 후 동일 거래 전파, 정확한 수취 금액과 단일 정산, 기존 SIM 출금을 검증합니다. 서명본은 전파 가능한 데이터이므로 로그로 출력하지 않습니다. 한 노드 지갑은 한 Titan DB에서만 사용하고 별도 수동 출금을 병행하지 않습니다. 채굴 비용은 확정 시 별도 비용 원장에 기록됩니다. 운영 지갑 보안·정기 지갑 대사·확정 후 체인 재구성 감시는 후속입니다.
 
 출금 작업자에는 활성 `NETWORK_FEE_EXPENSE` 계정인 `BITCOIN_EXPENSE_ACCOUNT_ID`도 필요합니다. `dev/start.sh`가 로컬 전용 비용 계정을 준비하고 설정합니다. 관리자 출금 상세에서 비용과 기록 여부를 확인할 수 있으며 기존 입출금 대사에 비용 원장 검사도 포함됩니다.
+
+### Bitcoin 지갑 잔고 대사
+
+관리자 `/admin/reconciliation/bitcoin-wallet`에서 실제 노드 총액과 내부 청산 잔고를 비교합니다. `RECONCILIATION_READ` 권한과 regtest 연결이 필요합니다. 원장 밖 초기 자금·채굴 보상은 증빙 확인 후 `BITCOIN_OPENING_WALLET_BALANCE`로 지정합니다. 기본값은 미설정이며 기존 차액을 자동 채택하지 않습니다. 미확정 업무나 수집 지연이 있으면 판정을 보류합니다.
+
+`python3 dev/bitcoin_wallet_check_smoke.py`는 기존 데모와 분리된 노드·채굴 지갑·DB에서 1 RBTC 입금 후 일치와 DB 차액 탐지를 검증합니다. 전체 지갑 총액에는 미성숙 보상도 포함되므로 출금 가능액과 구분하세요. 정기 이력·경보는 후속입니다.
+
+`python3 dev/bitcoin_wallet_check_web_smoke.py`는 로컬 합성 관리자의 실제 OIDC 로그인·HTML 표시와 고객 토큰의 관리자 접근 차단을 읽기 전용으로 확인합니다. 초기 자금 미설정은 정상적인 BASELINE_REQUIRED 표시이며 앱 오류가 아닙니다.

@@ -17,6 +17,15 @@ public class BitcoinConfiguration {
   }
 
   @Bean
+  BitcoinWalletCheckService bitcoinWalletCheck(
+      BitcoinRpc rpc,
+      BitcoinWalletCheckMapper mapper,
+      @Value("${titan.transfers.clearing-account-id:}") String clearing,
+      @Value("${titan.bitcoin.opening-wallet-balance:}") String opening) {
+    return new BitcoinWalletCheckService(rpc, mapper, clearing, opening);
+  }
+
+  @Bean
   BitcoinAddressService bitcoinAddresses(BitcoinAddressMapper mapper, BitcoinRpc rpc) {
     return new BitcoinAddressService(mapper, rpc);
   }

@@ -66,6 +66,7 @@ public class AdminSecurityConfiguration {
                     HttpMethod.GET,
                     "/admin/reconciliation",
                     "/admin/reconciliation/transfer",
+                    "/admin/reconciliation/bitcoin-wallet",
                     "/admin/reconciliation/transfer-batches",
                     "/admin/reconciliation/transfer-batch",
                     "/admin/reconciliation/transfer-result",
