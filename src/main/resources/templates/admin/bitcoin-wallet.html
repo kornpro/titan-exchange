@@ -5,13 +5,23 @@
 <header th:replace="~{admin/layout :: header}"></header>
 <nav th:replace="~{admin/layout :: menu}"></nav>
 <main class="container-fluid p-4">
-  <h1>Bitcoin regtest 지갑 대사</h1>
+  <h1>실습용 지갑의 돈이 기록과 맞는지 확인하기</h1>
+  <p>실제 지갑은 돈이 들어 있는 상자이고, 원장은 돈이 들어오고 나간 기록장입니다. 두 쪽의 금액을 비교하는 일을 ‘대사’라고 합니다.</p>
+  <p><a class="btn btn-outline-primary" th:href="@{/admin/reconciliation/bitcoin-wallet/opening}">처음 넣어 둔 돈 기록하기 · 시작 자금 설정</a></p>
   <p><a th:href="@{/admin/reconciliation/bitcoin-wallet/history}">정기 점검 이력 보기</a></p>
   <p>지갑 총액 = 원장 밖 초기 자금·채굴 보상 기준액 − RBTC 청산 잔고</p>
   <p>입출금 처리 중에는 판정을 보류합니다. 초기 자금 기준액은 증빙으로 확인한 값이며 차액을 없애려고 자동 조정하지 않습니다.</p>
   <p th:if="${result == null}">Bitcoin regtest 연결이 비활성입니다.</p>
   <section th:if="${result != null}">
-    <h2 th:text="${result.status}"></h2>
+    <h2 th:switch="${result.status.name()}">
+      <span th:case="'BASELINE_REQUIRED'">처음 넣어 둔 돈의 기록이 필요합니다</span>
+      <span th:case="'MATCH'">이번에 확인한 금액이 맞습니다</span>
+      <span th:case="'MISMATCH'">금액이 다릅니다. 이유를 확인해 주세요</span>
+      <span th:case="'IN_PROGRESS'">처리 중입니다. 잠시 뒤 다시 확인해 주세요</span>
+      <span th:case="'REVIEW_REQUIRED'">확인이 필요한 입출금 기록이 있습니다</span>
+      <span th:case="*">지금은 확인할 수 없습니다</span>
+    </h2>
+    <p>상태 코드: <span th:text="${result.status}"></span></p>
     <p role="status" th:text="${result.message}"></p>
     <p>조회 시각: <span th:text="${result.checkedAt}"></span></p>
     <dl>
@@ -28,7 +38,7 @@
       <dt>지갑 처리 블록</dt><dd class="text-break" th:text="${result.wallet.block}"></dd>
     </dl>
   </section>
-  <p>총액은 즉시 출금 가능한 금액과 다릅니다. 이 화면은 조회만 수행하며 잔고·원장을 보정하지 않습니다.</p>
+  <p>총액은 즉시 출금 가능한 금액과 다릅니다. 이 화면은 조회만 수행하며 잔고·원장을 보정하지 않습니다. 시작 자금 설정 화면에서도 비교 기준만 기록하며 돈을 움직이지 않습니다.</p>
   <a th:href="@{/admin/reconciliation/bitcoin-wallet}" class="btn btn-primary">다시 조회</a>
 </main>
 </body></html>

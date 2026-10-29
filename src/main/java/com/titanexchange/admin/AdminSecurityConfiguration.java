@@ -68,6 +68,7 @@ public class AdminSecurityConfiguration {
                     "/admin/reconciliation/transfer",
                     "/admin/reconciliation/bitcoin-wallet",
                     "/admin/reconciliation/bitcoin-wallet/history",
+                    "/admin/reconciliation/bitcoin-wallet/opening",
                     "/admin/reconciliation/transfer-batches",
                     "/admin/reconciliation/transfer-batch",
                     "/admin/reconciliation/transfer-result",
@@ -78,6 +79,8 @@ public class AdminSecurityConfiguration {
                     "/admin/reconciliation/batch",
                     "/admin/reconciliation/issue")
                 .access(access.require("RECONCILIATION_READ"))
+                .requestMatchers(HttpMethod.POST, "/admin/reconciliation/bitcoin-wallet/opening")
+                .access(access.require("BITCOIN_OPENING_WRITE"))
                 .requestMatchers(
                     HttpMethod.POST,
                     "/admin/reconciliation/issue/notes",

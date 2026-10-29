@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('지갑 시작 자금 설정')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header}"></header>
+<nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container-fluid p-4">
+  <h1>처음 넣어 둔 실습용 코인 기록하기</h1>
+  <p>이 화면은 돈을 넣거나 고객 잔고를 바꾸는 화면이 아닙니다. 지갑 잔액을 확인할 때 쓸 <strong>출발 금액</strong>을 기록합니다.</p>
+  <p>예: 처음 100개를 넣고, 고객이 10개를 입금하고 3개를 출금했다면 107개가 있어야 합니다. 여기에는 처음 넣은 <strong>100개</strong>를 기록합니다. 수수료가 있다면 별도로 빼서 비교합니다.</p>
+  <p>RBTC는 이 컴퓨터의 Bitcoin 실습용 코인 이름입니다. 현재 지갑 잔액 전체나 고객 입금액을 그대로 적지 마세요.</p>
+  <ol>
+    <li>실습을 준비할 때 넣은 코인과 별도로 받은 채굴 보상을 기록에서 확인합니다.</li>
+    <li>고객 입금처럼 이미 돈 기록장(원장)에 반영된 금액은 제외합니다.</li>
+    <li>확인한 총액과 근거, 이번에 저장하는 이유를 적습니다. 추가 금액만 적는 것이 아닙니다.</li>
+  </ol>
+  <p>근거는 준비 작업 기록·송금 거래 번호·계산 내역 등입니다. 개인키나 비밀번호는 입력하지 마세요. 근거가 없다면 추측해서 저장하지 않아도 됩니다.</p>
+  <p th:if="${!available}">먼저 Bitcoin regtest 연결과 내부 비교 계정 설정을 준비해야 합니다.</p>
+  <section th:if="${available}">
+    <p th:if="${param.saved != null}" role="status">기록을 저장했습니다. 다음 지갑 점검부터 사용합니다. 아래 ‘지갑 잔액 확인’으로 결과를 확인하세요.</p>
+    <h2>현재 사용하는 기준</h2>
+    <p th:if="${current != null}">화면에서 저장한 금액: <strong th:text="${current.amount}"></strong> RBTC · 기록 번호 <span th:text="${current.id}"></span></p>
+    <p th:if="${current == null and configuredAmount != null}">서버 시작 설정에 있는 금액: <strong th:text="${configuredAmount}"></strong> RBTC. 이 화면에서 저장하면 새 기록이 우선합니다.</p>
+    <p th:if="${current == null and configuredAmount == null}">아직 없습니다. 그래서 지갑 점검에 ‘시작 자금 기록 필요’가 표시됩니다.</p>
+    <p th:if="${current != null and configuredAmount != null}">서버 시작 설정에도 값이 있지만, 화면에서 저장한 최신 기록을 사용합니다.</p>
+    <form th:if="${adminAccess.can('BITCOIN_OPENING_WRITE')}" th:action="@{/admin/reconciliation/bitcoin-wallet/opening}" method="post">
+      <input type="hidden" name="requestId" th:value="${requestId}">
+      <input type="hidden" name="previousId" th:value="${previousId}">
+      <div class="mb-3"><label for="amount">확인한 시작 자금 총액 (RBTC)</label>
+        <input class="form-control" id="amount" name="amount" type="text" inputmode="decimal" pattern="[0-9]{1,20}(\.[0-9]{1,8})?" maxlength="29" required aria-describedby="amount-help">
+        <small id="amount-help">예: 100 또는 100.25. 처음 넣은 돈이 없다는 근거가 있을 때만 0을 입력합니다.</small></div>
+      <div class="mb-3"><label for="evidence">어디에서 확인했나요?</label>
+        <textarea class="form-control" id="evidence" name="evidence" maxlength="2000" required placeholder="예시 형식: 준비 작업 기록의 거래 번호, 금액, 합계 계산. 실제로 확인한 내용을 적으세요."></textarea></div>
+      <div class="mb-3"><label for="reason">왜 지금 기록하나요?</label>
+        <textarea class="form-control" id="reason" name="reason" maxlength="1000" required placeholder="예: 최초 등록 / 이전 금액의 입력 실수 정정과 그 이유"></textarea></div>
+      <p><label><input type="checkbox" name="confirmed" value="true" required> 실제 기록을 확인했습니다. 차액을 없애려고 숫자를 맞춘 것이 아닙니다.</label></p>
+      <button class="btn btn-primary" type="submit">시작 자금 기록 저장</button>
+    </form>
+    <p th:unless="${adminAccess.can('BITCOIN_OPENING_WRITE')}">현재 계정은 조회만 가능합니다. 저장에는 별도 권한이 필요합니다.</p>
+    <h2>이전에 저장한 기록</h2>
+    <p>잘못 적었다면 새 기록으로 정정합니다. 예전 기록은 남습니다. 이미 저장한 점검 결과도 바뀌지 않습니다.</p>
+    <table class="table"><thead><tr><th>번호 / 이전 번호</th><th>시각 / 작성자</th><th>총액 (RBTC)</th><th>근거 / 이유</th><th>로그 검색 UUID</th></tr></thead>
+      <tbody><tr th:each="row : ${rows}"><td><span th:text="${row.id}"></span> / <span th:text="${row.previousId}"></span></td><td><span th:text="${row.createdAt}"></span><br><span th:text="${row.adminId}"></span></td><td th:text="${row.amount}"></td><td><p class="text-break" th:text="${row.evidence}"></p><p class="text-break" th:text="${row.reason}"></p></td><td class="text-break" th:text="${row.uuid}"></td></tr></tbody>
+    </table>
+    <p th:if="${rows.isEmpty()}">화면에서 저장한 기록이 없습니다.</p>
+    <a th:if="${nextBefore != null}" th:href="@{/admin/reconciliation/bitcoin-wallet/opening(before=${nextBefore})}">이전 기록 50개 더 보기</a>
+  </section>
+  <p><a th:href="@{/admin/reconciliation/bitcoin-wallet}">지갑 잔액 확인으로 돌아가기</a></p>
+</main>
+</body></html>

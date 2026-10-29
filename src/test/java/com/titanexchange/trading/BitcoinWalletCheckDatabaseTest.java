@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class BitcoinWalletCheckDatabaseTest extends TradingDatabaseSupport {
   @Autowired BitcoinWalletCheckMapper mapper;
   @Autowired BitcoinDepositMapper scanner;
+  @Autowired BitcoinWalletOpeningMapper openings;
 
   @Test
   void actualWalletFundingAndLedgerDifferenceAreVisible() throws Exception {
@@ -42,6 +43,38 @@ class BitcoinWalletCheckDatabaseTest extends TradingDatabaseSupport {
     assertThat(checker.check().status()).isEqualTo(MATCH);
     assertThat(new BitcoinWalletCheckService(rpc, mapper, clearing.toString(), "").check().status())
         .isEqualTo(BASELINE_REQUIRED);
+    // 실제 1 RBTC 준비 송금 기록을 근거로 화면 저장과 같은 서비스를 사용합니다.
+    sql.update(
+        "INSERT INTO exchange.principals(id,kind,issuer,subject) VALUES"
+            + " (?,'ADMIN','test','opening')",
+        uuid(91));
+    sql.update(
+        "INSERT INTO exchange.admins(id,principal_id,display_name) VALUES (?,?,'opening-admin')",
+        uuid(92),
+        uuid(91));
+    sql.update(
+        "INSERT INTO exchange.admin_role_members SELECT ?,id FROM exchange.admin_roles WHERE"
+            + " code='OPERATOR'",
+        uuid(92));
+    var settings =
+        new BitcoinWalletOpeningService(
+            openings,
+            transactionManager,
+            System.getenv("TEST_BITCOIN_DEPOSIT_URL"),
+            clearing.toString(),
+            "");
+    var live =
+        new BitcoinWalletCheckService(rpc, mapper, clearing.toString(), settings::effectiveAmount);
+    assertThat(live.check().status()).isEqualTo(BASELINE_REQUIRED);
+    settings.save(
+        uuid(92),
+        UUID.randomUUID(),
+        0,
+        "1",
+        "이 테스트에서 check-miner가 준비 송금한 1 RBTC",
+        "준비 자금 최초 등록",
+        true);
+    assertThat(live.check().status()).isEqualTo(MATCH);
     // DB-only fault injection: the node has not received the extra amount reflected in clearing.
     sql.update(
         "INSERT INTO exchange.balances(account_id,account_kind,asset_code,available) VALUES"

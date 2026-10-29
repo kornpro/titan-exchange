@@ -84,4 +84,22 @@ class BitcoinWalletCheckServiceTest {
     assertThatThrownBy(() -> new BitcoinWalletCheckService(rpc, mapper, account.toString(), "-1"))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  void newBaselineIsReadWithoutRestartAndChangeDuringObservationDefersDecision() {
+    service("0.75"); // 노드·DB의 고정 관측값 준비
+    var amount = new java.util.concurrent.atomic.AtomicReference<BigDecimal>();
+    var checker = new BitcoinWalletCheckService(rpc, mapper, account.toString(), amount::get);
+    assertThat(checker.check().status()).isEqualTo(BASELINE_REQUIRED);
+    amount.set(new BigDecimal("0.75"));
+    assertThat(checker.check().status()).isEqualTo(MATCH);
+    var changed = new java.util.concurrent.atomic.AtomicInteger();
+    var changing =
+        new BitcoinWalletCheckService(
+            rpc,
+            mapper,
+            account.toString(),
+            () -> changed.getAndIncrement() == 0 ? new BigDecimal("0.75") : new BigDecimal("0.5"));
+    assertThat(changing.check().status()).isEqualTo(IN_PROGRESS);
+  }
 }

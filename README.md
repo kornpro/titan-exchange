@@ -4,10 +4,12 @@
 
 학습·로컬 실습용 v1의 완료 범위와 실행 순서는 [v1 기준 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/v1-overview.md)를 기준으로 확인합니다. v1은 범위 확정 명칭이며 배포 버전은 `0.1.0-SNAPSHOT`입니다.
 
+처음 읽는 분은 [아주 쉬운 전체 설명](https://github.com/kornpro/titan-exchange-docs/blob/main/learning/start-here.txt)부터 보세요. 지갑·주문·원장·출금·로그를 작은 숫자 예시로 설명합니다.
+
 ## 현재 구현 상태
 
 - Java 25, Gradle Wrapper 9.1.0, Spring Boot 4.1.1, MyBatis 4.1.0.
-- PostgreSQL 18.1, 초기 스키마와 V26까지의 Flyway 마이그레이션.
+- PostgreSQL 18.1, 초기 스키마와 V27까지의 Flyway 마이그레이션.
 - `GET /v1/markets`: 명시적인 Mapper XML과 커서 페이징.
 - 순수 Java 지정가 체결 계산: 가격·접수 우선, 부분 체결, 자기 체결 방지, 수수료.
 - 내부 주문 트랜잭션: 잔고 예약·체결 정산·원장·결과·Outbox를 함께 저장.
@@ -26,6 +28,7 @@
 - 고객 Thymeleaf 거래·입출금 화면, 모의 입출금과 관리자 승인·대사.
 - 실제 Bitcoin Core regtest 주소 발급·입금 수집·출금 서명 보관·전파·확정 정산.
 - 채굴 비용 원장, 지갑 대사와 정기 점검 이력·경보 등록.
+- 관리자 시작 자금 설정: 근거·이유·작성자 이력, 중복·동시 수정 방지, 재시작 없이 점검 반영.
 - 운영 자산 연동은 범위 밖입니다. 개시 자금 근거가 없으면 지갑 점검은 BASELINE_REQUIRED를 표시합니다.
 
 ## 로컬 화면까지 실행
@@ -80,7 +83,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 ## 초기 스키마만 별도로 확인
 
-아래는 V1 구조의 독립 실습입니다. 현재 앱의 DB 준비는 Flyway 기반 실행을 사용해야 V2~V26도 적용됩니다.
+아래는 V1 구조의 독립 실습입니다. 현재 앱의 DB 준비는 Flyway 기반 실행을 사용해야 V2~V27도 적용됩니다.
 
 빈 전용 개발 DB에서 PGHOST/PGPORT/PGUSER/PGDATABASE를 환경에 맞게 설정한 뒤 실행합니다. 운영 DB에 테스트를 실행하지 않습니다.
 

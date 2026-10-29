@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.titanexchange.bitcoin.BitcoinWalletOpeningMapper">
+  <sql id="columns">id,wallet_key,clearing_account_id::text,previous_id,amount,evidence,reason,admin_id::text,request_id::text,created_at,root_uuid::text,uuid::text</sql>
+  <select id="lock" resultType="string">SELECT pg_advisory_xact_lock(193765,27)::text</select>
+  <select id="canWrite" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM exchange.admins a JOIN exchange.principals p ON p.id=a.principal_id
+      JOIN exchange.admin_role_members rm ON rm.admin_id=a.id
+      JOIN exchange.admin_role_permissions rp ON rp.role_id=rm.role_id
+      WHERE a.id=CAST(#{adminId} AS uuid) AND a.enabled AND p.enabled AND p.kind='ADMIN'
+        AND rp.permission_code='BITCOIN_OPENING_WRITE')
+  </select>
+  <select id="validAccount" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM exchange.accounts WHERE id=CAST(#{account} AS uuid)
+      AND kind='EXTERNAL_CLEARING' AND status='ACTIVE')
+  </select>
+  <select id="current" resultType="com.titanexchange.bitcoin.BitcoinWalletOpening">
+    SELECT <include refid="columns"/> FROM exchange.bitcoin_wallet_openings
+    WHERE wallet_key=#{wallet} AND clearing_account_id=CAST(#{account} AS uuid)
+    ORDER BY id DESC LIMIT 1
+  </select>
+  <select id="request" resultType="com.titanexchange.bitcoin.BitcoinWalletOpening">
+    SELECT <include refid="columns"/> FROM exchange.bitcoin_wallet_openings
+    WHERE admin_id=CAST(#{adminId} AS uuid) AND request_id=CAST(#{requestId} AS uuid)
+  </select>
+  <insert id="insert">
+    INSERT INTO exchange.bitcoin_wallet_openings(wallet_key,clearing_account_id,previous_id,amount,evidence,reason,admin_id,request_id,root_uuid,uuid)
+    VALUES(#{walletKey},CAST(#{clearingAccountId} AS uuid),#{previousId},#{amount},#{evidence},#{reason},
+      CAST(#{adminId} AS uuid),CAST(#{requestId} AS uuid),CAST(#{rootUuid} AS uuid),CAST(#{uuid} AS uuid))
+  </insert>
+  <select id="history" resultType="com.titanexchange.bitcoin.BitcoinWalletOpening">
+    SELECT <include refid="columns"/> FROM exchange.bitcoin_wallet_openings
+    WHERE wallet_key=#{wallet} AND clearing_account_id=CAST(#{account} AS uuid)
+    <if test="before != null">AND id &lt; #{before}</if>
+    ORDER BY id DESC LIMIT 51
+  </select>
+</mapper>
