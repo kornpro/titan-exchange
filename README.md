@@ -2,10 +2,12 @@
 
 읽기 쉬운 Java 기반 현물 거래 시스템의 소스 저장소입니다. 상세 업무·설계 문서는 별도의 [titan-exchange-docs](https://github.com/kornpro/titan-exchange-docs) 저장소에서 관리합니다.
 
+학습·로컬 실습용 v1의 완료 범위와 실행 순서는 [v1 기준 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/v1-overview.md)를 기준으로 확인합니다. v1은 범위 확정 명칭이며 배포 버전은 `0.1.0-SNAPSHOT`입니다.
+
 ## 현재 구현 상태
 
 - Java 25, Gradle Wrapper 9.1.0, Spring Boot 4.1.1, MyBatis 4.1.0.
-- PostgreSQL 31개 테이블 스키마와 Flyway 자동 마이그레이션.
+- PostgreSQL 18.1, 초기 스키마와 V26까지의 Flyway 마이그레이션.
 - `GET /v1/markets`: 명시적인 Mapper XML과 커서 페이징.
 - 순수 Java 지정가 체결 계산: 가격·접수 우선, 부분 체결, 자기 체결 방지, 수수료.
 - 내부 주문 트랜잭션: 잔고 예약·체결 정산·원장·결과·Outbox를 함께 저장.
@@ -21,9 +23,22 @@
 - 관리자 실패 알림 조회·수동 1회 재시도 예약과 중복 방지·감사 기록.
 - 로컬 Keycloak 로그인·서명 JWT·HTTPS 수신 서버를 연결한 전체 업무 실습.
 - 로컬 Elasticsearch·Kibana·Filebeat 로그 수집과 UUID·숫자 순번 검색.
-- 운영 인증·파트너 서버 연결과 운영 로그 보관 정책은 다음 단계입니다.
+- 고객 Thymeleaf 거래·입출금 화면, 모의 입출금과 관리자 승인·대사.
+- 실제 Bitcoin Core regtest 주소 발급·입금 수집·출금 서명 보관·전파·확정 정산.
+- 채굴 비용 원장, 지갑 대사와 정기 점검 이력·경보 등록.
+- 운영 자산 연동은 범위 밖입니다. 개시 자금 근거가 없으면 지갑 점검은 BASELINE_REQUIRED를 표시합니다.
 
-## 빠른 실행
+## 로컬 화면까지 실행
+
+JDK 25, Docker Compose, Python 3, OpenSSL을 준비하고 JAVA_HOME을 JDK 25로 설정합니다.
+
+```sh
+./dev/start.sh
+```
+
+고객 화면은 https://localhost:18443/trade, 관리자는 https://localhost:18443/admin 입니다. 생성된 로컬 계정은 `dev/runtime/access.json`에서 확인합니다. 이미 실행 중이면 중복 시작하지 않습니다. 자체 서명 인증서 안내와 regtest·Kibana 연결은 v1 기준 안내를 따릅니다.
+
+## 최소 API만 실행
 
 JDK 25와 Docker가 필요합니다. JAVA_HOME이 JDK 25를 가리키도록 설정합니다.
 
@@ -50,7 +65,7 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 
 일반 build는 DB 없는 테스트를 수행합니다. databaseTest는 명시적으로 실행하며, Flyway가 스키마를 생성합니다. 테스트는 titan_test가 포함된 전용 DB URL만 받습니다. 운영 DB를 지정하면 안 됩니다.
 
-로컬 PostgreSQL 16.14와 GitHub Actions PostgreSQL 18.1에서 Flyway·MyBatis·HTTP 통합 검증을 통과했습니다. 현재 단위 테스트 45개와 DB·HTTP·화면 통합 테스트 144개를 제공합니다. 성능·운영 준비 검증은 별도입니다.
+단위 테스트와 DB·HTTP·실제 regtest 검증은 실행 범위가 다릅니다. 최근 결과와 과거 장애·성능 검증의 근거는 v1 기준 안내 및 개별 문서에서 확인합니다.
 
 자세한 읽기 순서는 [개발 시작 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/getting-started.md)를 참고합니다.
 
@@ -63,7 +78,9 @@ export TEST_DB_PASSWORD="$DB_PASSWORD"
 | `db/operations/read_queries.sql` | MyBatis용 검색·작업 확보 SQL 예시 |
 | `db/tests/schema_checks.sql` | 독립 테스트 DB의 제약 검증 |
 
-## 스키마 실행
+## 초기 스키마만 별도로 확인
+
+아래는 V1 구조의 독립 실습입니다. 현재 앱의 DB 준비는 Flyway 기반 실행을 사용해야 V2~V26도 적용됩니다.
 
 빈 전용 개발 DB에서 PGHOST/PGPORT/PGUSER/PGDATABASE를 환경에 맞게 설정한 뒤 실행합니다. 운영 DB에 테스트를 실행하지 않습니다.
 
