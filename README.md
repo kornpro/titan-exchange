@@ -1,5 +1,7 @@
 # Titan Exchange
 
+새 교육자료: [Rust·거래소·지갑·고성능·복구·VASP를 쉽게 설명한 8개 장](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/handbook/README.md)과 [전체 텍스트본](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/handbook/handbook.txt).
+
 현재 작업 브랜치는 **`codex/low-latency-ha`**입니다. Redis·Kafka·엔진 최적화·고가용성은 별도 개발 계획이며 아직 도입 전입니다. [전체 계획과 현재 진행](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/performance-ha/README.md), [아주 쉬운 교육 텍스트](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/low-latency-ha.txt)를 먼저 확인하세요. 아래는 기존 v1의 기능과 실행 안내입니다.
 
 
