@@ -1,6 +1,8 @@
 # 로컬 통합 실습
 
-처음 사용한다면 [단계별 실행·로그인·오류 해결 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/local-integration-guide.md)를 먼저 읽으세요.
+새 컴퓨터 설치부터는 [IntelliJ 기준 전체 안내](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/environment/README.md)를 따릅니다. Java·Docker·보조 도구 설치, SDK·Gradle JVM, 각 서비스, 디버깅·종료를 설명합니다.
+
+처음 사용한다면 [단계별 실행·로그인·오류 해결 안내](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/local-integration-guide.md)를 먼저 읽으세요.
 
 **접속 주소는 https://localhost:18443/admin 입니다.** `http://`는 이 포트에서 동작하지 않습니다. `requires TLS`는 주소 문제이고, `ERR_CERT_AUTHORITY_INVALID`는 개발 인증서 신뢰 문제입니다. 내장 브라우저에서 인증서 오류로 멈추면 Chrome에서 정확한 HTTPS 주소를 직접 열어 경고를 확인하세요. 인증서 경고 확인과 진행은 사용자가 직접 해야 합니다.
 
@@ -29,7 +31,7 @@ python3 dev/smoke.py
 
 다시 `./dev/start.sh`를 실행하면 기존 가상 잔고·거래·수신 이력을 보존합니다. 자동 초기화·볼륨 삭제는 하지 않습니다. 두 실행을 동시에 시작하지 마세요. 일반 개발 DB(titan), 테스트 DB(titan_test)와 별도의 titan_demo DB·Compose 프로젝트를 사용합니다.
 
-자세한 흐름·파일 설명·제약은 [개발 환경 통합 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/local-integration-guide.md)에 있습니다.
+자세한 흐름·파일 설명·제약은 [개발 환경 통합 안내](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/local-integration-guide.md)에 있습니다.
 
 개발 시작 자금은 `opening-ledger.sql`로 출처를 기록합니다. 기존 고객 잔고는 바꾸지 않으며, 알려진 초기 금액과 기존 원장으로 현재 잔고를 설명할 수 없으면 시작을 중단합니다. 관리자 **잔고 대사**에서 계정·자산별 누적 원장과 현재 잔고를 비교할 수 있습니다.
 
@@ -42,7 +44,7 @@ python3 dev/smoke.py
 ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo <dev/withdrawal-rules.sql
 ```
 
-새 개발 인증 서버에는 `withdrawals:read`, `withdrawals:write` scope가 포함됩니다. 이미 생성한 Keycloak realm은 재시작만으로 import 설정이 갱신되지 않습니다. 기존 realm에는 두 OpenID Connect client scope를 추가하고 `Include in token scope`를 켠 뒤 `titan-demo-cli`의 default client scopes에 연결해야 합니다. 새 토큰의 scope를 확인하세요. 이 작업 때문에 기존 DB나 인증 서버 볼륨을 삭제하지 않습니다. 자세한 요청·응답은 [출금 API·화면 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/withdrawal-web-guide.md)에 정리했습니다.
+새 개발 인증 서버에는 `withdrawals:read`, `withdrawals:write` scope가 포함됩니다. 이미 생성한 Keycloak realm은 재시작만으로 import 설정이 갱신되지 않습니다. 기존 realm에는 두 OpenID Connect client scope를 추가하고 `Include in token scope`를 켠 뒤 `titan-demo-cli`의 default client scopes에 연결해야 합니다. 새 토큰의 scope를 확인하세요. 이 작업 때문에 기존 DB나 인증 서버 볼륨을 삭제하지 않습니다. 자세한 요청·응답은 [출금 API·화면 안내](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/withdrawal-web-guide.md)에 정리했습니다.
 
 ### 모의 출금 자동 전송
 
@@ -63,7 +65,7 @@ python3 dev/smoke.py
 ## 실제 Bitcoin Core regtest 연결
 
 고객 입출금의 Bitcoin 주소 화면은 `https://localhost:18443/trade/bitcoin`입니다.
-[설치·실행·검증 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/bitcoin-regtest-guide.md)에 따라 공식 노드를 시작한 뒤
+[설치·실행·검증 안내](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/bitcoin-regtest-guide.md)에 따라 공식 노드를 시작한 뒤
 `BITCOIN_REGTEST_ENABLED=true`, `BITCOIN_RPC_COOKIE_FILE`을 지정해 `./dev/start.sh`를 실행합니다.
 기존 개발 realm에는 `python3 dev/customer_web_setup.py`로 deposits:write 권한을 추가하고 다시 로그인합니다.
 
@@ -72,21 +74,21 @@ python3 dev/smoke.py
 - `python3 dev/customer_bitcoin_smoke.py`: 실행 중인 개발 앱의 로그인·CSRF·주소 화면 연결.
 
 개인키·인증 쿠키·체인 데이터는 Git에서 제외한 dev/runtime 안에만 보관합니다.
-regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭니다. 기본 3회 블록 확인 후 RBTC 잔고·원장에 반영합니다. 실제 출금 전송은 후속입니다.
+regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭니다. 기본 3회 블록 확인 후 RBTC 잔고·원장에 반영합니다. 실제 regtest 출금은 아래 옵션으로 사용할 수 있습니다.
 입금 검증은 `python3 dev/bitcoin_deposit_smoke.py`, 실행 중인 앱의 고객 잔고 연결 확인은 `python3 dev/customer_bitcoin_deposit_smoke.py`입니다.
-[입금 수집 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/bitcoin-deposit-collection-guide.md)를 참고하세요.
+[입금 수집 안내](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/bitcoin-deposit-collection-guide.md)를 참고하세요.
 
 ### 실제 Bitcoin regtest 출금
 
 `BITCOIN_REGTEST_ENABLED=true`, `BITCOIN_WITHDRAWAL_ENABLED=true`, `BITCOIN_RPC_COOKIE_FILE`을 지정하고 `./dev/start.sh`로 실행합니다. 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`입니다. `/trade/transfers`에서 RBTC와 bcrt1 주소(메모 없음)를 입력하고 기존 관리자 출금 승인 후 3블록을 생성하면 확정됩니다. 기존 실행 앱은 정상 종료 후 재시작하세요.
 
-`python3 dev/bitcoin_withdrawal_smoke.py`는 별도 노드·수취 지갑·DB에서 저장 실패 시 미전파, 재시작·응답 유실 후 동일 거래 전파, 정확한 수취 금액과 단일 정산, 기존 SIM 출금을 검증합니다. 서명본은 전파 가능한 데이터이므로 로그로 출력하지 않습니다. 한 노드 지갑은 한 Titan DB에서만 사용하고 별도 수동 출금을 병행하지 않습니다. 채굴 비용은 확정 시 별도 비용 원장에 기록됩니다. 운영 지갑 보안·정기 지갑 대사·확정 후 체인 재구성 감시는 후속입니다.
+`python3 dev/bitcoin_withdrawal_smoke.py`는 별도 노드·수취 지갑·DB에서 저장 실패 시 미전파, 재시작·응답 유실 후 동일 거래 전파, 정확한 수취 금액과 단일 정산, 기존 SIM 출금을 검증합니다. 서명본은 전파 가능한 데이터이므로 로그로 출력하지 않습니다. 한 노드 지갑은 한 Titan DB에서만 사용하고 별도 수동 출금을 병행하지 않습니다. 채굴 비용은 확정 시 별도 비용 원장에 기록됩니다. 정기 지갑 대사·이력·경보는 아래 설정으로 제공합니다. 운영 지갑 보안과 확정 후 체인 재구성 감시는 남아 있습니다.
 
 출금 작업자에는 활성 `NETWORK_FEE_EXPENSE` 계정인 `BITCOIN_EXPENSE_ACCOUNT_ID`도 필요합니다. `dev/start.sh`가 로컬 전용 비용 계정을 준비하고 설정합니다. 관리자 출금 상세에서 비용과 기록 여부를 확인할 수 있으며 기존 입출금 대사에 비용 원장 검사도 포함됩니다.
 
 ### Bitcoin 지갑 잔고 대사
 
-관리자 `/admin/reconciliation/bitcoin-wallet`에서 실제 노드 총액과 내부 청산 잔고를 비교합니다. `RECONCILIATION_READ` 권한과 regtest 연결이 필요합니다. 원장 밖 초기 자금·채굴 보상은 증빙 확인 후 `BITCOIN_OPENING_WALLET_BALANCE`로 지정합니다. 기본값은 미설정이며 기존 차액을 자동 채택하지 않습니다. 미확정 업무나 수집 지연이 있으면 판정을 보류합니다.
+관리자 `/admin/reconciliation/bitcoin-wallet`에서 실제 노드 총액과 내부 청산 잔고를 비교합니다. `RECONCILIATION_READ` 권한과 regtest 연결이 필요합니다. 원장 밖 초기 자금·채굴 보상은 증빙 확인 후 관리자 시작 자금 화면에 기록합니다. 화면 기록이 없을 때만 기존 `BITCOIN_OPENING_WALLET_BALANCE`를 사용합니다. 기본값은 미설정이며 기존 차액을 자동 채택하지 않습니다. 미확정 업무나 수집 지연이 있으면 판정을 보류합니다.
 
 `python3 dev/bitcoin_wallet_check_smoke.py`는 기존 데모와 분리된 노드·채굴 지갑·DB에서 1 RBTC 입금 후 일치와 DB 차액 탐지를 검증합니다. 전체 지갑 총액에는 미성숙 보상도 포함되므로 출금 가능액과 구분하세요. 정기 이력·경보는 아래 설정으로 활성화합니다.
 
