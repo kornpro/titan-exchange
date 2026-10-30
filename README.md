@@ -1,5 +1,8 @@
 # Titan Exchange
 
+현재 작업 브랜치는 **`codex/low-latency-ha`**입니다. Redis·Kafka·엔진 최적화·고가용성은 별도 개발 계획이며 아직 도입 전입니다. [전체 계획과 현재 진행](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/performance-ha/README.md), [아주 쉬운 교육 텍스트](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/low-latency-ha.txt)를 먼저 확인하세요. 아래는 기존 v1의 기능과 실행 안내입니다.
+
+
 읽기 쉬운 Java 기반 현물 거래 시스템의 소스 저장소입니다. 상세 업무·설계 문서는 별도의 [titan-exchange-docs](https://github.com/kornpro/titan-exchange-docs) 저장소에서 관리합니다.
 
 학습·로컬 실습용 v1의 완료 범위와 실행 순서는 [v1 기준 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/v1-overview.md)를 기준으로 확인합니다. v1은 범위 확정 명칭이며 배포 버전은 `0.1.0-SNAPSHOT`입니다.
