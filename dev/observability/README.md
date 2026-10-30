@@ -1,3 +1,15 @@
+# 로컬 로그 수집
+
+필수 경로는 앱 JSON → Filebeat → Logstash → Elasticsearch → Kibana입니다.
+`./dev/observability/start.sh`로 실행하고 `./dev/observability/services.sh stop`으로 데이터 보존 종료합니다.
+
+- `python3 dev/observability/verify_logstash.py`: 합성 로그의 경유·UUID·순번·재전송 확인.
+- `python3 dev/observability/verify_logstash.py --recovery`: 로컬 검색 서버 중단과 Logstash 강제 종료 후 PQ 복구. 로그 검색이 잠시 중단되며 거래 DB는 변경하지 않습니다.
+- Logstash 상태: http://localhost:19600/_node/stats/pipelines/main
+- 큐·DLQ는 `logstash-data` volume에 보존합니다. 삭제·자동 오류 재처리는 하지 않습니다.
+
+[쉬운 설정·교육 안내](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/logstash-guide.md)
+
 # 지속 거래 관측 요약
 
 전용 DB에서 `./gradlew soakTradingTest -PsoakSeconds=600 --no-daemon`을 실행한 뒤 원시 CSV를 읽습니다. 테스트 실행·DB 초기화 조건은 문서 저장소의 `development/soak-trading-guide.md`를 따릅니다.

@@ -26,6 +26,25 @@ services:
     mem_limit: 1536m
     depends_on:
       elasticsearch: {condition: service_healthy}
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.5.5
+    environment:
+      LS_JAVA_OPTS: '-Xms512m -Xmx512m -XX:MaxDirectMemorySize=256m'
+    ports: ['127.0.0.1:19600:9600']
+    mem_limit: 1536m
+    stop_grace_period: 60s
+    volumes:
+      - ./logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - logstash-data:/usr/share/logstash/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:9600/_node/stats/pipelines/main >/dev/null']
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      retries: 36
+    depends_on:
+      elasticsearch: {condition: service_healthy}
   filebeat:
     image: docker.elastic.co/beats/filebeat:9.5.5
     user: root
@@ -37,7 +56,8 @@ services:
       - ../runtime/jwks-logs:/logs/jwks:ro
       - collector-state:/usr/share/filebeat/data
     depends_on:
-      elasticsearch: {condition: service_healthy}
+      logstash: {condition: service_healthy}
 volumes:
   search-data:
   collector-state:
+  logstash-data:

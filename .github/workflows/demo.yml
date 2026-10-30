@@ -33,5 +33,6 @@ jobs:
           python3 dev/smoke.py
           ./dev/observability/start.sh
           python3 dev/observability/verify.py
+          python3 dev/observability/verify_logstash.py
           ./dev/observability/services.sh restart filebeat
           python3 dev/observability/verify.py

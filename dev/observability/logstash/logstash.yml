@@ -1,0 +1,14 @@
+api.http.host: "0.0.0.0"
+api.http.port: 9600
+xpack.monitoring.enabled: false
+pipeline.workers: 2
+pipeline.ecs_compatibility: v8
+# Elasticsearch가 잠시 멈춰도 수신한 로그를 로컬 디스크에 보관합니다.
+queue.type: persisted
+queue.max_bytes: 256mb
+queue.page_capacity: 16mb
+queue.checkpoint.writes: 1
+# 매핑 오류 등 재시도로 해결되지 않는 이벤트는 별도 보관합니다.
+dead_letter_queue.enable: true
+dead_letter_queue.max_bytes: 128mb
+path.data: /usr/share/logstash/data

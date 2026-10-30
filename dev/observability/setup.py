@@ -56,6 +56,13 @@ def prepare_data_view():
 
 def main():
     call(SEARCH + "/_index_template/titan-local-logs", json.loads((HERE / "template.json").read_text()), "PUT")
+    # 템플릿 변경은 새 인덱스에만 적용되므로 기존 일별 인덱스에도 새 필드를 추가합니다.
+    try:
+        call(SEARCH + "/titan-logs-*/_mapping", {"properties": {
+            "tags": {"type": "keyword"}}}, "PUT")
+    except HTTPError as error:
+        if error.code != 404:
+            raise
     wait_ready()
     prepare_data_view()
     print("검색 스키마·데이터 보기 준비 완료")

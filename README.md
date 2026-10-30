@@ -31,7 +31,7 @@
 - 시장 중지·재개: 같은 거래 큐에서 처리하고 감사 기록과 함께 확정.
 - 관리자 실패 알림 조회·수동 1회 재시도 예약과 중복 방지·감사 기록.
 - 로컬 Keycloak 로그인·서명 JWT·HTTPS 수신 서버를 연결한 전체 업무 실습.
-- 로컬 Elasticsearch·Kibana·Filebeat 로그 수집과 UUID·숫자 순번 검색.
+- 로컬 Filebeat·Logstash·Elasticsearch·Kibana 로그 수집과 UUID·숫자 순번 검색.
 - 고객 Thymeleaf 거래·입출금 화면, 모의 입출금과 관리자 승인·대사.
 - 실제 Bitcoin Core regtest 주소 발급·입금 수집·출금 서명 보관·전파·확정 정산.
 - 채굴 비용 원장, 지갑 대사와 정기 점검 이력·경보 등록.

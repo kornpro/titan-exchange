@@ -11,6 +11,7 @@
         "uuid": {"type": "keyword"},
         "parent_uuid": {"type": "keyword"},
         "sequence": {"type": "long"},
+        "tags": {"type": "keyword"},
         "message": {"type": "match_only_text"},
         "log": {"properties": {"level": {"type": "keyword"}, "logger": {"type": "keyword"}}},
         "service": {"properties": {"name": {"type": "keyword"}}},
