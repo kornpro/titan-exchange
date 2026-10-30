@@ -14,4 +14,6 @@
 - `development/performance-ha/change-template.md`의 설명 순서를 따른다. 초보자가 읽을 수 있도록 업무 예시 → 용어 → 실제 동작 → 코드 순서로 설명한다.
 - 계획·구현·실제 검증을 구분한다. 성능 개선이나 고가용성 달성을 측정 없이 완료로 표시하지 않는다. 금융 정확성과 사람이 읽을 수 있는 코드를 우선한다.
 
-- 공고 범위는 `titan-exchange-docs/development/performance-ha/requirements-map.md`를 따른다. 대규모 시스템 설계·운영 경험 평가는 제외한다. 나머지 기술·업무는 개발·비교 실습·교육으로 추적한다. Rust 연동 비교 실습은 필수이며 기본 엔진 적용은 측정 후 결정한다. B2B·T+0·Ramp는 우선 모의 금융 연결로 구현한다.
+- 공고 범위는 `titan-exchange-docs/development/performance-ha/requirements-map.md`를 따른다. 대규모 시스템 설계는 필수 범위에 포함하고 운영 경험 평가는 제외한다. 나머지 기술·업무는 개발·비교 실습·교육으로 추적한다. Rust 연동 비교 실습은 필수이며 기본 엔진 적용은 측정 후 결정한다. B2B·T+0·Ramp는 우선 모의 금융 연결로 구현한다.
+
+- 대규모 시스템 설계의 구체 범위는 `titan-exchange-docs/development/performance-ha/scale-design.md`를 따른다. 용량·상태 소유권·분할·과부하·데이터 증가·증설과 장애 영역을 개발 단계에 포함하고 설계/실습/기본 적용 상태를 구분한다.
