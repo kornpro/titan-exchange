@@ -48,6 +48,17 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
     return new InMemoryClientRegistrationRepository(client);
   }
 
+  @Test
+  void engineTimingsRequireCurrentOrderReadPermission() throws Exception {
+    web.perform(get("/admin/engine/timings")).andExpect(status().is3xxRedirection());
+    web.perform(get("/admin/engine/timings").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.state").value("STOPPED"))
+        .andExpect(jsonPath("$.timings.queueWait.count").isNumber());
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/engine/timings").with(login())).andExpect(status().isForbidden());
+  }
+
   @BeforeEach
   void admin() {
     web = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();

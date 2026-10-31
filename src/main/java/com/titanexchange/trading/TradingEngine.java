@@ -29,11 +29,16 @@ public class TradingEngine implements SmartLifecycle {
   }
 
   private record Pending(
-      TradingRequest request, TraceContext trace, Instant receivedAt, OrderTicket ticket) {}
+      TradingRequest request,
+      TraceContext trace,
+      Instant receivedAt,
+      OrderTicket ticket,
+      long enqueuedNanos) {}
 
   private static final Logger log = LoggerFactory.getLogger(TradingEngine.class);
   private final Object gate = new Object();
   private final OrderTransactionService service;
+  private final TradingMetrics metrics;
   private final DataSource dataSource;
   private final ArrayBlockingQueue<Pending> queue;
   private final boolean autoStart;
@@ -43,11 +48,25 @@ public class TradingEngine implements SmartLifecycle {
   private Map<UUID, IndexedOrderBook> books;
   private long sequence;
 
+  /** 직접 생성하는 격리 검증 엔진은 별도 지표 저장소를 사용합니다. */
+  public TradingEngine(
+      OrderTransactionService service, DataSource dataSource, int capacity, boolean autoStart) {
+    this(
+        service,
+        dataSource,
+        capacity,
+        autoStart,
+        new TradingMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
   public TradingEngine(
       OrderTransactionService service,
       DataSource dataSource,
       @Value("${titan.trading.queue-capacity:1000}") int capacity,
-      @Value("${titan.trading.engine-enabled:false}") boolean autoStart) {
+      @Value("${titan.trading.engine-enabled:false}") boolean autoStart,
+      TradingMetrics metrics) {
+    this.metrics = metrics;
     this.service = service;
     this.dataSource = dataSource;
     this.queue = new ArrayBlockingQueue<>(capacity);
@@ -114,7 +133,12 @@ public class TradingEngine implements SmartLifecycle {
       if (state != State.RUNNING) {
         rejected = "ENGINE_NOT_READY";
       } else if (!queue.offer(
-          new Pending(request, trace, Instant.now().truncatedTo(ChronoUnit.MICROS), ticket))) {
+          new Pending(
+              request,
+              trace,
+              Instant.now().truncatedTo(ChronoUnit.MICROS),
+              ticket,
+              System.nanoTime()))) {
         rejected = "QUEUE_FULL";
       } else {
         log.info("ORDER_QUEUED child_uuid={}", trace.uuid());
@@ -141,60 +165,17 @@ public class TradingEngine implements SmartLifecycle {
           }
         }
         try (MdcScope ignored = MdcScope.open(pending.trace())) {
+          long executionStarted = System.nanoTime();
+          metrics.recordQueueWait(pending.enqueuedNanos());
           try {
             log.info("ORDER_EXECUTION_STARTED");
             lease.verifyConnection();
             CommittedOrder committed;
-            if (pending.request() instanceof PlaceOrder place) {
-              committed =
-                  service.placeOnEngine(
-                      place, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
-            } else if (pending.request() instanceof ObserveDeposit
-                || pending.request() instanceof CreditDeposit
-                || pending.request() instanceof CollectSimulatedDeposit
-                || pending.request() instanceof CollectBitcoinDeposit) {
-              committed =
-                  service.depositOnEngine(
-                      pending.request(),
-                      pending.trace(),
-                      pending.receivedAt(),
-                      lease.token(),
-                      sequence);
-            } else if (pending.request() instanceof RequestWithdrawal
-                || pending.request() instanceof CancelWithdrawal
-                || pending.request() instanceof AdminWithdrawalDecision
-                || pending.request() instanceof ClaimWithdrawal
-                || pending.request() instanceof ReportWithdrawal) {
-              committed =
-                  service.withdrawalOnEngine(
-                      pending.request(),
-                      pending.trace(),
-                      pending.receivedAt(),
-                      lease.token(),
-                      sequence);
-            } else if (pending.request() instanceof AdminMarketChange market) {
-              committed =
-                  service.changeMarketOnEngine(
-                      market,
-                      pending.trace(),
-                      pending.receivedAt(),
-                      lease.token(),
-                      books,
-                      sequence);
-            } else if (pending.request() instanceof AdminCancelOrder admin) {
-              committed =
-                  service.adminCancelOnEngine(
-                      admin, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
-            } else {
-              CancelOrder cancel = (CancelOrder) pending.request();
-              committed =
-                  service.cancelOnEngine(
-                      cancel,
-                      pending.trace(),
-                      pending.receivedAt(),
-                      lease.token(),
-                      books,
-                      sequence);
+            long transactionStarted = System.nanoTime();
+            try {
+              committed = executeTransaction(pending);
+            } finally {
+              metrics.recordTransaction(transactionStarted);
             }
             // 반환됐다는 것은 DB 커밋 성공입니다. 그 이후에만 메모리를 갱신합니다.
             if (committed.plan() != null) {
@@ -220,6 +201,8 @@ public class TradingEngine implements SmartLifecycle {
                 pending.request(), pending.trace(), "COMMIT_RESULT_UNKNOWN", true);
             pending.ticket().fail(error);
             throw error;
+          } finally {
+            metrics.recordExecution(executionStarted);
           }
         }
       }
@@ -236,6 +219,36 @@ public class TradingEngine implements SmartLifecycle {
         failQueued();
         if (state != State.FAILED) state = State.STOPPED;
       }
+    }
+  }
+
+  private CommittedOrder executeTransaction(Pending pending) {
+    if (pending.request() instanceof PlaceOrder place) {
+      return service.placeOnEngine(
+          place, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
+    } else if (pending.request() instanceof ObserveDeposit
+        || pending.request() instanceof CreditDeposit
+        || pending.request() instanceof CollectSimulatedDeposit
+        || pending.request() instanceof CollectBitcoinDeposit) {
+      return service.depositOnEngine(
+          pending.request(), pending.trace(), pending.receivedAt(), lease.token(), sequence);
+    } else if (pending.request() instanceof RequestWithdrawal
+        || pending.request() instanceof CancelWithdrawal
+        || pending.request() instanceof AdminWithdrawalDecision
+        || pending.request() instanceof ClaimWithdrawal
+        || pending.request() instanceof ReportWithdrawal) {
+      return service.withdrawalOnEngine(
+          pending.request(), pending.trace(), pending.receivedAt(), lease.token(), sequence);
+    } else if (pending.request() instanceof AdminMarketChange market) {
+      return service.changeMarketOnEngine(
+          market, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
+    } else if (pending.request() instanceof AdminCancelOrder admin) {
+      return service.adminCancelOnEngine(
+          admin, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
+    } else {
+      CancelOrder cancel = (CancelOrder) pending.request();
+      return service.cancelOnEngine(
+          cancel, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
     }
   }
 

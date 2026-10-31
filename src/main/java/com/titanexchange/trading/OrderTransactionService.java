@@ -35,6 +35,7 @@ public class OrderTransactionService {
   private final TransactionTemplate transaction;
   private final JsonMapper json = JsonMapper.builder().build();
   private final MatchingEngine matching = new MatchingEngine();
+  private final TradingMetrics metrics;
   private final String feeAccountSetting;
 
   public OrderTransactionService(
@@ -45,7 +46,9 @@ public class OrderTransactionService {
       com.titanexchange.admin.AdminAuditService audit,
       LedgerWriter ledger,
       PlatformTransactionManager transactionManager,
-      @Value("${titan.trading.fee-account-id:}") String feeAccountSetting) {
+      @Value("${titan.trading.fee-account-id:}") String feeAccountSetting,
+      TradingMetrics metrics) {
+    this.metrics = metrics;
     this.mapper = mapper;
     this.deposits = deposits;
     this.withdrawals = withdrawals;
@@ -526,7 +529,12 @@ public class OrderTransactionService {
       if (book == null || !book.rules().equals(rules)) {
         throw new IllegalStateException("시장 추가 또는 규칙 변경 후 엔진 재복구가 필요합니다.");
       }
-      plan = matching.plan(incoming, book);
+      long matchingStarted = System.nanoTime();
+      try {
+        plan = matching.plan(incoming, book);
+      } finally {
+        metrics.recordMatching(matchingStarted);
+      }
       existing = loadMatchedOrders(plan);
       for (TradingRows.ActiveOrder row : existing) verifySameOrder(book.get(row.id()), row.order());
     }

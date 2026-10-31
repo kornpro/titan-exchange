@@ -101,3 +101,7 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 불일치·검토 필요는 새 문제 상태일 때, 조회 실패는 연속 3회일 때 경보를 등록합니다. 처리 중·기준액 미설정은 이력만 남깁니다. 같은 문제는 정상 MATCH를 확인하기 전까지 중복 등록하지 않되 문제 종류가 바뀌면 새 경보가 됩니다. 점검 ID가 경보 sourceId와 루트 UUID로 이어지고 전송 시도는 각각 새 UUID를 사용합니다.
 
 `bitcoin_wallet_check_smoke.py`는 정기 저장·롤백·재시작 중복 방지·커서 조회·시험 HTTP 경보 추적도 검증합니다. `bitcoin_wallet_check_web_smoke.py`는 정기 작업이 활성화되어 첫 이력이 저장될 때까지 최대 20초 기다린 뒤 관리자 이력 화면을 확인합니다.
+
+### 거래 엔진 시간 보기
+
+새 버전으로 앱을 시작한 뒤 관리자 로그인 → `https://localhost:18443/admin/engine/timings`를 엽니다. 주문 조회 권한이 필요합니다. 큐 대기·거래 서비스·매칭 계산·실행 전체를 구분하며 단위는 ms입니다. [측정 범위와 기준 실행](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/performance-ha/latency-measurement.md)을 먼저 읽으세요.

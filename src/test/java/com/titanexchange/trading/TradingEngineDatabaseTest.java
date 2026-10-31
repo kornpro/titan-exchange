@@ -22,6 +22,42 @@ class TradingEngineDatabaseTest extends TradingDatabaseSupport {
     for (TradingEngine engine : engines) engine.stop();
   }
 
+  @org.springframework.beans.factory.annotation.Autowired TradingMetrics metrics;
+
+  @Test
+  void timingsSeparateQueuedWorkFromExecutionAndExcludeQueueRejections() throws Exception {
+    TradingMetrics.Snapshot before = metrics.snapshot();
+    TradingEngine engine = new TradingEngine(service, dataSource, 1, false, metrics);
+    engines.add(engine);
+    engine.start();
+    OrderTicket first;
+    OrderTicket second;
+    try (Connection blocker = lockEngineRow()) {
+      first = engine.submit(request(BUYER_ACTOR, "timed-one", Side.BUY, "100", "1"));
+      waitUntil(this::workerWaitingForLock);
+      second = engine.submit(request(BUYER_ACTOR, "timed-two", Side.BUY, "100", "1"));
+      OrderTicket rejected =
+          engine.submit(request(BUYER_ACTOR, "timed-full", Side.BUY, "100", "1"));
+      assertThatThrownBy(() -> await(rejected)).hasRootCauseMessage("QUEUE_FULL");
+      // DB를 잡고 있는 동안 두 번째 요청은 큐에서 기다려야 합니다.
+      Thread.sleep(40);
+      blocker.rollback();
+    }
+    await(first);
+    await(second);
+    engine.stop(); // 결과 future와 finally의 통계 기록 사이 경합도 끝납니다.
+    TradingMetrics.Snapshot after = metrics.snapshot();
+    assertThat(after.queueWait().count() - before.queueWait().count()).isEqualTo(2);
+    assertThat(after.transaction().count() - before.transaction().count()).isEqualTo(2);
+    assertThat(after.execution().count() - before.execution().count()).isEqualTo(2);
+    assertThat(after.matching().count() - before.matching().count()).isEqualTo(2);
+    assertThat(after.queueWait().totalMillis() - before.queueWait().totalMillis())
+        .isGreaterThan(30);
+    assertThat(after.transaction().totalMillis() - before.transaction().totalMillis())
+        .isGreaterThan(30);
+    assertLedgerAndReservations();
+  }
+
   @Test
   void queueProcessesInOrderAndReplayDoesNotApplyTwice() throws Exception {
     TradingEngine engine = start(service, 10);

@@ -18,6 +18,8 @@ class SustainedTradingDatabaseTest extends TradingDatabaseSupport {
   private static final int SECONDS = 10;
   private static final int MAX_CYCLES_PER_CLIENT = 1000;
   private TradingEngine engine;
+  @org.springframework.beans.factory.annotation.Autowired TradingMetrics metrics;
+  private TradingMetrics.Snapshot timingBefore;
 
   // 각 클라이언트가 자기 결과만 기록하고 모든 작업이 끝난 뒤 합칩니다.
   private static class Result {
@@ -54,7 +56,8 @@ class SustainedTradingDatabaseTest extends TradingDatabaseSupport {
     sql.update(
         "UPDATE exchange.balances SET available=1000 WHERE account_id=? AND asset_code='TBASE'",
         SELLER);
-    engine = new TradingEngine(service, dataSource, capacity, false);
+    timingBefore = metrics.snapshot();
+    engine = new TradingEngine(service, dataSource, capacity, false, metrics);
     engine.start();
     var setup = new Result();
     var maker =
@@ -100,6 +103,7 @@ class SustainedTradingDatabaseTest extends TradingDatabaseSupport {
     int matched = results.stream().mapToInt(result -> result.matched).sum();
     int canceled = results.stream().mapToInt(result -> result.canceled).sum();
     assertFinalState(matched, canceled);
+    engine.stop();
     writeReport(capacity, completed - started, results);
   }
 
@@ -204,6 +208,19 @@ class SustainedTradingDatabaseTest extends TradingDatabaseSupport {
         .isZero();
   }
 
+  private String timingReport(
+      String name, TradingMetrics.Timing before, TradingMetrics.Timing after) {
+    long count = after.count() - before.count();
+    double total = after.totalMillis() - before.totalMillis();
+    return String.format(
+        Locale.ROOT,
+        "%s_count=%d\n%s_mean_ms=%.6f\n",
+        name,
+        count,
+        name,
+        count == 0 ? 0 : total / count);
+  }
+
   private void writeReport(int capacity, long elapsed, List<Result> results) throws Exception {
     var samples =
         results.stream().flatMap(result -> result.requestNanos.stream()).sorted().toList();
@@ -248,6 +265,12 @@ class SustainedTradingDatabaseTest extends TradingDatabaseSupport {
             percentile(samples, 0.95),
             percentile(samples, 0.99),
             samples.getLast() / 1e6);
+    TradingMetrics.Snapshot timingAfter = metrics.snapshot();
+    report += "timing_scope=includes_setup_and_cleanup_commands_no_http\n";
+    report += timingReport("queue_wait", timingBefore.queueWait(), timingAfter.queueWait());
+    report += timingReport("transaction", timingBefore.transaction(), timingAfter.transaction());
+    report += timingReport("matching", timingBefore.matching(), timingAfter.matching());
+    report += timingReport("execution", timingBefore.execution(), timingAfter.execution());
     var path = Path.of("build/reports/sustained-trading/queue-" + capacity + ".txt");
     Files.createDirectories(path.getParent());
     var clients = new StringBuilder();
