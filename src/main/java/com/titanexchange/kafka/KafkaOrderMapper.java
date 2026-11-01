@@ -17,6 +17,11 @@ public interface KafkaOrderMapper {
       """)
   Pending head();
 
+  @Select(
+      "SELECT m.symbol FROM exchange.orders o JOIN exchange.markets m ON m.id=o.market_id WHERE"
+          + " o.id=#{id}")
+  String orderMarket(@Param("id") UUID id);
+
   @Select("SELECT last_sequence FROM exchange.kafka_order_checkpoint WHERE id=1 FOR UPDATE")
   long lockCheckpoint();
 

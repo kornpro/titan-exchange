@@ -16,7 +16,8 @@ import tools.jackson.databind.json.JsonMapper;
 class KafkaOrderReceiverTest {
   private final KafkaOrderInbox inbox = mock(KafkaOrderInbox.class);
   private final Consumer<String, String> consumer = mock(Consumer.class);
-  private final KafkaOrderReceiver receiver = new KafkaOrderReceiver(inbox);
+  private final KafkaMarketRefresh refresh = mock(KafkaMarketRefresh.class);
+  private final KafkaOrderReceiver receiver = new KafkaOrderReceiver(inbox, refresh);
 
   private KafkaOrderEvent event() {
     UUID root = UUID.randomUUID();
@@ -44,8 +45,9 @@ class KafkaOrderReceiverTest {
     var event = event();
     when(inbox.receive(event)).thenReturn(true);
     receiver.receive(consumer, record(event));
-    var order = inOrder(inbox, consumer);
+    var order = inOrder(inbox, refresh, consumer);
     order.verify(inbox).receive(event);
+    order.verify(refresh).refresh(event);
     order
         .verify(consumer)
         .commitSync(Map.of(new TopicPartition("orders", 0), new OffsetAndMetadata(8)));
@@ -57,6 +59,22 @@ class KafkaOrderReceiverTest {
     assertThatThrownBy(() -> receiver.receive(consumer, record(event())))
         .hasMessage("database unavailable");
     verifyNoInteractions(consumer);
+  }
+
+  @Test
+  void duplicateRetriesRefreshAndCommitsOnlyAfterSuccess() {
+    var event = event();
+    when(inbox.receive(event)).thenReturn(false);
+    doThrow(new IllegalStateException("Redis unavailable"))
+        .doNothing()
+        .when(refresh)
+        .refresh(event);
+    assertThatThrownBy(() -> receiver.receive(consumer, record(event)))
+        .hasMessage("Redis unavailable");
+    verifyNoInteractions(consumer);
+    receiver.receive(consumer, record(event));
+    verify(refresh, times(2)).refresh(event);
+    verify(consumer).commitSync(anyMap());
   }
 
   @Test

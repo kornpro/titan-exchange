@@ -16,10 +16,12 @@ import tools.jackson.databind.json.JsonMapper;
 public class KafkaOrderReceiver {
   private static final Logger log = LoggerFactory.getLogger(KafkaOrderReceiver.class);
   private final KafkaOrderInbox inbox;
+  private final KafkaMarketRefresh marketRefresh;
   private final JsonMapper json = JsonMapper.builder().build();
 
-  public KafkaOrderReceiver(KafkaOrderInbox inbox) {
+  public KafkaOrderReceiver(KafkaOrderInbox inbox, KafkaMarketRefresh marketRefresh) {
     this.inbox = inbox;
+    this.marketRefresh = marketRefresh;
   }
 
   public void receive(Consumer<String, String> consumer, ConsumerRecord<String, String> record) {
@@ -34,6 +36,8 @@ public class KafkaOrderReceiver {
           event.commandSequence());
       try {
         boolean inserted = inbox.receive(event);
+        // DB 중복 수신이어도 Redis 갱신은 재시도해야 합니다.
+        marketRefresh.refresh(event);
         // poll이 여러 건을 가져와도 지금 처리한 한 건까지만 확정합니다.
         consumer.commitSync(
             Map.of(
