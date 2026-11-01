@@ -4,7 +4,7 @@
 
 새 교육자료: [Rust·거래소·지갑·고성능·복구·VASP를 쉽게 설명한 8개 장](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/handbook/README.md)과 [전체 텍스트본](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/handbook/handbook.txt).
 
-현재 작업 브랜치는 **`codex/low-latency-ha`**입니다. 구간별 시간 측정과 선택형 Redis 공개 시세 캐시를 구현했습니다. Kafka·엔진 최적화·고가용성은 후속 개발입니다. [전체 계획과 현재 진행](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/performance-ha/README.md), [아주 쉬운 교육 텍스트](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/low-latency-ha.txt)를 먼저 확인하세요. 아래는 기존 v1의 기능과 실행 안내입니다.
+현재 작업 브랜치는 **`codex/low-latency-ha`**입니다. 구간별 시간 측정과 선택형 Redis 공개 시세 캐시를 구현했습니다. Kafka 확정 결과 전달·수신 보관도 추가했습니다. Redis 이벤트 갱신·엔진 최적화·고가용성은 후속 개발입니다. [전체 계획과 현재 진행](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/performance-ha/README.md), [아주 쉬운 교육 텍스트](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/low-latency-ha.txt)를 먼저 확인하세요. 아래는 기존 v1의 기능과 실행 안내입니다.
 
 
 읽기 쉬운 Java 기반 현물 거래 시스템의 소스 저장소입니다. 상세 업무·설계 문서는 별도의 [titan-exchange-docs](https://github.com/kornpro/titan-exchange-docs) 저장소에서 관리합니다.

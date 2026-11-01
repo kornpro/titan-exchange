@@ -109,3 +109,7 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 ### 선택형 Redis 공개 시세 캐시
 
 `./dev/services.sh --profile redis up -d --wait redis`로 Redis 8.2.3을 시작하고 앱 실행 환경에 `MARKET_REDIS_ENABLED=true`를 넣습니다. 포트는 localhost:16379입니다. 기본값 false는 기존 내부 캐시입니다. `./dev/services.sh stop redis`로 종료합니다. [설치·장애 시 동작](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/performance-ha/redis-market-cache.md). 격리 검증은 `python3 dev/redis/verify.py`입니다.
+
+### 선택형 Kafka 확정 결과 전달
+
+`./dev/kafka/start.sh`로 Kafka 4.1.1과 기본 topic을 준비하고 앱 실행 환경에 `KAFKA_ENABLED=true`를 넣습니다. 주소는 localhost:19092이며 기본 옵션 false입니다. `./dev/services.sh stop kafka`로 브로커만 정지합니다. `KAFKA_WORKER_ENABLED=false`는 대기를 기록하되 작업자를 자동 실행하지 않는 점검 옵션입니다. [설치·중복·실패 설명](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/performance-ha/kafka-order-results.md). 격리 검증은 `python3 dev/kafka/verify.py`입니다.

@@ -36,6 +36,7 @@ public class OrderTransactionService {
   private final JsonMapper json = JsonMapper.builder().build();
   private final MatchingEngine matching = new MatchingEngine();
   private final TradingMetrics metrics;
+  private final boolean kafkaEnabled;
   private final String feeAccountSetting;
 
   public OrderTransactionService(
@@ -47,7 +48,9 @@ public class OrderTransactionService {
       LedgerWriter ledger,
       PlatformTransactionManager transactionManager,
       @Value("${titan.trading.fee-account-id:}") String feeAccountSetting,
-      TradingMetrics metrics) {
+      TradingMetrics metrics,
+      @Value("${titan.kafka.enabled:false}") boolean kafkaEnabled) {
+    this.kafkaEnabled = kafkaEnabled;
     this.metrics = metrics;
     this.mapper = mapper;
     this.deposits = deposits;
@@ -681,6 +684,7 @@ public class OrderTransactionService {
     UUID outboxId = UUID.randomUUID();
     mapper.insertOutbox(command, outboxId, eventId);
     mapper.insertOutboxPayload(outboxId, body);
+    if (kafkaEnabled) mapper.insertKafkaDelivery(outboxId, command.sequence());
     if (mapper.advanceEngine(command.sequence()) != 1)
       throw new IllegalStateException("엔진 순번 저장 실패");
   }

@@ -17,6 +17,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.apache.kafka:kafka-clients'
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
@@ -32,7 +33,7 @@ tasks.register('databaseTest', Test) {
     description = '전용 PostgreSQL 테스트 DB에서 Flyway와 MyBatis를 검증합니다.'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform { includeTags 'database'; excludeTags 'server-restart', 'sustained-load', 'http-load', 'fixed-rate-load', 'soak-load', 'backup-restore' }
+    useJUnitPlatform { includeTags 'database'; excludeTags 'server-restart', 'sustained-load', 'http-load', 'fixed-rate-load', 'soak-load', 'backup-restore', 'kafka' }
     // 강제 종료 검증용 자식 JVM도 동일한 테스트 클래스와 의존성을 사용합니다.
     systemProperty 'titan.test.runtime-classpath', sourceSets.test.runtimeClasspath.asPath
 }
@@ -106,5 +107,13 @@ tasks.register('redisTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'redis' }
+    outputs.upToDateWhen { false }
+}
+
+tasks.register('kafkaTest', Test) {
+    description = '격리 Kafka와 PostgreSQL에서 확정 결과 전달·중복·재처리를 검증합니다.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'kafka' }
     outputs.upToDateWhen { false }
 }

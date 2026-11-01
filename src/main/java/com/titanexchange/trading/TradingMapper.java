@@ -99,5 +99,10 @@ public interface TradingMapper {
       @Param("id") UUID id,
       @Param("eventId") UUID eventId);
 
+  @org.apache.ibatis.annotations.Insert(
+      "INSERT INTO exchange.kafka_order_deliveries(outbox_id, command_sequence)"
+          + " VALUES(#{id},#{sequence})")
+  int insertKafkaDelivery(@Param("id") UUID id, @Param("sequence") long sequence);
+
   int insertOutboxPayload(@Param("id") UUID id, @Param("body") String body);
 }
