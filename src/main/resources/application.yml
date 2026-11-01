@@ -1,4 +1,10 @@
 spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:16379}
+      connect-timeout: 200ms
+      timeout: 200ms
   lifecycle:
     timeout-per-shutdown-phase: 30s
   application:
@@ -38,6 +44,9 @@ mybatis:
   configuration:
     default-statement-timeout: 5
 management:
+  health:
+    redis:
+      enabled: false # 공개 시세 캐시 장애로 거래 엔진을 내리지 않습니다.
   endpoints:
     web:
       exposure:
@@ -59,6 +68,8 @@ logging:
       console: ecs
 
 titan:
+  market:
+    redis-enabled: ${MARKET_REDIS_ENABLED:false}
   bitcoin:
     collector-enabled: ${BITCOIN_DEPOSIT_COLLECTOR_ENABLED:false}
     withdrawal-enabled: ${BITCOIN_WITHDRAWAL_ENABLED:false}

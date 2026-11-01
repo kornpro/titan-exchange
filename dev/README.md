@@ -105,3 +105,7 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 ### 거래 엔진 시간 보기
 
 새 버전으로 앱을 시작한 뒤 관리자 로그인 → `https://localhost:18443/admin/engine/timings`를 엽니다. 주문 조회 권한이 필요합니다. 큐 대기·거래 서비스·매칭 계산·실행 전체를 구분하며 단위는 ms입니다. [측정 범위와 기준 실행](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/performance-ha/latency-measurement.md)을 먼저 읽으세요.
+
+### 선택형 Redis 공개 시세 캐시
+
+`./dev/services.sh --profile redis up -d --wait redis`로 Redis 8.2.3을 시작하고 앱 실행 환경에 `MARKET_REDIS_ENABLED=true`를 넣습니다. 포트는 localhost:16379입니다. 기본값 false는 기존 내부 캐시입니다. `./dev/services.sh stop redis`로 종료합니다. [설치·장애 시 동작](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/performance-ha/redis-market-cache.md). 격리 검증은 `python3 dev/redis/verify.py`입니다.

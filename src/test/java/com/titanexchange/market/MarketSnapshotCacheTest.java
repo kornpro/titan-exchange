@@ -22,7 +22,8 @@ class MarketSnapshotCacheTest {
         List.of(),
         List.of(),
         List.of(),
-        Instant.parse("2026-10-28T00:00:00Z"));
+        Instant.parse("2026-10-28T00:00:00Z"),
+        0);
   }
 
   @Test

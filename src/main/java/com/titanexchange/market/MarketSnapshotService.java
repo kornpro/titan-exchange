@@ -15,7 +15,8 @@ public class MarketSnapshotService {
       List<MarketSnapshotMapper.Level> bids,
       List<MarketSnapshotMapper.Level> asks,
       List<MarketSnapshotMapper.Tick> trades,
-      Instant observedAt) {
+      Instant observedAt,
+      long sequence) {
     public Snapshot {
       bids = List.copyOf(bids);
       asks = List.copyOf(asks);
@@ -33,14 +34,16 @@ public class MarketSnapshotService {
   public Snapshot read(String symbol) {
     if (!symbol.matches("[A-Z0-9]{2,20}-[A-Z0-9]{2,20}"))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    Instant now = Instant.now();
+    long sequence = mapper.sequence();
     var market = mapper.market(symbol);
     if (market == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    Instant now = Instant.now();
     return new Snapshot(
         market,
         mapper.levels(symbol, "BUY"),
         mapper.levels(symbol, "SELL"),
         mapper.trades(symbol, now.minus(1, ChronoUnit.DAYS)),
-        now);
+        now,
+        sequence);
   }
 }

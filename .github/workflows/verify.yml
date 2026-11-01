@@ -34,6 +34,8 @@ jobs:
           TEST_DB_URL: jdbc:postgresql://localhost:5432/titan_test
           TEST_DB_USER: titan
           TEST_DB_PASSWORD: test-only-password
+      - name: Verify isolated Redis market cache
+        run: python3 dev/redis/verify.py
       - name: Verify isolated order query benchmark
         run: python3 dev/performance/orders.py --rows 10000 --samples 3
       - name: Verify isolated trade query benchmark

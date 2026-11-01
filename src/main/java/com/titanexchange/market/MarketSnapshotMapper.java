@@ -6,6 +6,9 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface MarketSnapshotMapper {
+  @Select("SELECT last_command_sequence FROM exchange.engine_state WHERE id=1")
+  long sequence();
+
   record Level(String price, String quantity) {}
 
   record Tick(String price, String quantity, Instant recordedAt) {}

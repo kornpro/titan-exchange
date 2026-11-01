@@ -9,12 +9,16 @@ import org.springframework.stereotype.Service;
 public class MarketSnapshotCache {
   private static final long CACHE_NANOS = 1_000_000_000L;
   private final MarketSnapshotService source;
+  private RedisMarketSnapshotCache shared;
   private final LongSupplier nanoTime;
   private final Slot[] slots = new Slot[128];
 
   @Autowired
-  public MarketSnapshotCache(MarketSnapshotService source) {
+  public MarketSnapshotCache(
+      MarketSnapshotService source,
+      org.springframework.beans.factory.ObjectProvider<RedisMarketSnapshotCache> shared) {
     this(source, System::nanoTime);
+    this.shared = shared.getIfAvailable();
   }
 
   MarketSnapshotCache(MarketSnapshotService source, LongSupplier nanoTime) {
@@ -26,6 +30,7 @@ public class MarketSnapshotCache {
   }
 
   public MarketSnapshotService.Snapshot read(String symbol) {
+    if (shared != null) return shared.read(symbol);
     Slot slot = slots[Math.floorMod(symbol.hashCode(), slots.length)];
     // 같은 슬롯의 첫 요청만 조회합니다. 뒤따르는 요청은 저장된 결과를 사용합니다.
     synchronized (slot) {

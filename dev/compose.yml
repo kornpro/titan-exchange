@@ -1,5 +1,16 @@
 name: titan-demo
 services:
+  redis:
+    image: public.ecr.aws/docker/library/redis:8.2.3
+    profiles: ["redis"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:16379:6379"]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
   postgres:
     image: postgres:18.1
     environment:

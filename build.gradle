@@ -16,6 +16,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
@@ -26,7 +27,7 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 tasks.withType(JavaCompile).configureEach { options.compilerArgs += '-parameters' }
-tasks.named('test') { useJUnitPlatform { excludeTags 'database' } }
+tasks.named('test') { useJUnitPlatform { excludeTags 'database', 'redis' } }
 tasks.register('databaseTest', Test) {
     description = '전용 PostgreSQL 테스트 DB에서 Flyway와 MyBatis를 검증합니다.'
     testClassesDirs = sourceSets.test.output.classesDirs
@@ -97,5 +98,13 @@ tasks.register('soakTradingTest', Test) {
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'soak-load' }
     systemProperty 'titan.soak.seconds', providers.gradleProperty('soakSeconds').getOrElse('120')
+    outputs.upToDateWhen { false }
+}
+
+// 전용 Redis 컨테이너로 캐시 공유·만료·순번을 검증합니다.
+tasks.register('redisTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'redis' }
     outputs.upToDateWhen { false }
 }
