@@ -35,6 +35,7 @@
       <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/orders}">
         주문 조회
       </a>
+      <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/kafka}">Kafka 전달 현황</a>
       <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation}">주문 대사</a>
       <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/bitcoin-wallet}">Bitcoin 지갑 대사</a>
       <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/transfer}">입출금 대사</a>

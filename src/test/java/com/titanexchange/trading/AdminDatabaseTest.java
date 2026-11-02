@@ -59,6 +59,17 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
     web.perform(get("/admin/engine/timings").with(login())).andExpect(status().isForbidden());
   }
 
+  @Test
+  void kafkaStatusRendersAndRequiresOrderRead() throws Exception {
+    web.perform(get("/admin/kafka")).andExpect(status().is3xxRedirection());
+    web.perform(get("/admin/kafka").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Kafka 전달 현황")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("현재 DB에 발송 대기가 없습니다")));
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/kafka").with(login())).andExpect(status().isForbidden());
+  }
+
   @BeforeEach
   void admin() {
     web = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();

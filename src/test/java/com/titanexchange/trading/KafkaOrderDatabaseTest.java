@@ -13,6 +13,31 @@ import org.springframework.boot.test.context.SpringBootTest;
 class KafkaOrderDatabaseTest extends TradingDatabaseSupport {
   @Autowired KafkaOrderMapper messages;
   @Autowired KafkaOrderInbox inbox;
+  @Autowired com.titanexchange.admin.AdminKafkaService overview;
+
+  @Test
+  void overviewSeparatesPendingDeliveryFromReceivedRecord() {
+    var result = place(BUYER_ACTOR, "overview", Side.BUY, "100", "1");
+    var pending = messages.head();
+    UUID trace = UUID.randomUUID();
+    sql.update(
+        "UPDATE exchange.kafka_order_deliveries SET"
+            + " attempt_count=1,last_attempt_uuid=?,last_attempt_at=CURRENT_TIMESTAMP",
+        trace);
+    var before = overview.read();
+    assertThat(before.pending()).hasSize(1);
+    assertThat(before.pending().getFirst().lastAttemptUuid()).isEqualTo(trace);
+    assertThat(before.pending().getFirst().lastAttemptAt()).isNotNull();
+    assertThat(before.progress().registeredSequence()).isEqualTo(1);
+    assertThat(before.progress().receivedSequence()).isZero();
+    inbox.receive(new KafkaOrderEvent(1, pending.eventId(), 1, result.rootUuid(), trace, result));
+    var received = overview.read();
+    assertThat(received.progress().receivedSequence()).isEqualTo(1);
+    assertThat(received.progress().receivedAt()).isNotNull();
+    assertThat(received.pending()).hasSize(1);
+    sql.update("UPDATE exchange.kafka_order_deliveries SET delivered_at=CURRENT_TIMESTAMP");
+    assertThat(overview.read().pending()).isEmpty();
+  }
 
   @Test
   void recordsKafkaWorkAtomicallyAndDoesNotDuplicateOnRequestReplay() {
