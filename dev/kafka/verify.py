@@ -75,7 +75,7 @@ def main():
                                cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
             print(f"{label}: passed", flush=True)
 
-        verify("database", "databaseTest", "--tests", "*KafkaOrderDatabaseTest", "--tests", "*TradingEngineDatabaseTest")
+        verify("database", "databaseTest", "--tests", "*KafkaOrderDatabaseTest", "--tests", "*KafkaBacklogDatabaseTest", "--tests", "*TradingEngineDatabaseTest")
         verify("delivery", "kafkaTest", "--tests", "*KafkaOrderIntegrationTest")
         run("docker", "stop", broker)
         env["TEST_KAFKA_DOWN"] = "true"

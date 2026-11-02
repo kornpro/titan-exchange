@@ -18,6 +18,16 @@ public interface KafkaOrderMapper {
   Pending head();
 
   @Select(
+      """
+      SELECT count(*) >= #{limit} FROM (
+        SELECT command_sequence FROM exchange.kafka_order_deliveries
+        WHERE delivered_at IS NULL ORDER BY command_sequence LIMIT #{limit}
+      ) pending
+      """)
+  @Options(timeout = 3)
+  boolean pendingLimitReached(@Param("limit") int limit);
+
+  @Select(
       "SELECT m.symbol FROM exchange.orders o JOIN exchange.markets m ON m.id=o.market_id WHERE"
           + " o.id=#{id}")
   String orderMarket(@Param("id") UUID id);

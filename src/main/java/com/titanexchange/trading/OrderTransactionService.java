@@ -37,6 +37,7 @@ public class OrderTransactionService {
   private final MatchingEngine matching = new MatchingEngine();
   private final TradingMetrics metrics;
   private final boolean kafkaEnabled;
+  private final com.titanexchange.kafka.KafkaBacklog kafkaBacklog;
   private final String feeAccountSetting;
 
   public OrderTransactionService(
@@ -49,8 +50,10 @@ public class OrderTransactionService {
       PlatformTransactionManager transactionManager,
       @Value("${titan.trading.fee-account-id:}") String feeAccountSetting,
       TradingMetrics metrics,
+      com.titanexchange.kafka.KafkaBacklog kafkaBacklog,
       @Value("${titan.kafka.enabled:false}") boolean kafkaEnabled) {
     this.kafkaEnabled = kafkaEnabled;
+    this.kafkaBacklog = kafkaBacklog;
     this.metrics = metrics;
     this.mapper = mapper;
     this.deposits = deposits;
@@ -468,6 +471,9 @@ public class OrderTransactionService {
       log.info("ORDER_REPLAYED command_id={}", replay.commandId());
       return new CommittedOrder(replay, null, null, previousSequence);
     }
+
+    // 재요청 결과는 위에서 반환합니다. 제한 거절은 새 명령·알림·잔고 변경을 만들지 않습니다.
+    if (kafkaBacklog.full()) throw new OrderRequestException("KAFKA_BACKLOG_FULL");
 
     // 2. 새 명령을 만들고 시장 규칙과 사용 가능한 잔고를 확인합니다.
     TradingRows.Command command =

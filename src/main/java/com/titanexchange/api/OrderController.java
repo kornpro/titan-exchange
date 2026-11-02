@@ -165,6 +165,9 @@ public class OrderController {
     } catch (ExecutionException error) {
       Throwable cause = error.getCause();
       if (cause instanceof OrderRequestException) {
+        if ("KAFKA_BACKLOG_FULL".equals(cause.getMessage()))
+          throw new OrderApiException(
+              HttpStatus.SERVICE_UNAVAILABLE, "KAFKA_BACKLOG_FULL", requestId);
         boolean conflict = "IDEMPOTENCY_KEY_CONFLICT".equals(cause.getMessage());
         throw new OrderApiException(
             conflict ? HttpStatus.CONFLICT : HttpStatus.FORBIDDEN,

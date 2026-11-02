@@ -10,6 +10,7 @@
   <p>이 앱의 설정: 결과 전달 <strong th:text="${kafkaEnabled ? '켜짐' : '꺼짐'}"></strong> · 작업자 자동 시작 <strong th:text="${workerEnabled ? '켜짐' : '꺼짐'}"></strong> · Redis 시세 <strong th:text="${redisEnabled ? '켜짐' : '꺼짐'}"></strong></p>
   <p class="text-secondary">설정은 실행·연결 성공을 뜻하지 않습니다. 다른 서버의 설정도 나타내지 않습니다.</p>
   <p th:if="${unavailable}" class="alert alert-danger">조회하지 못했습니다. 대기가 없거나 정상이라는 뜻이 아닙니다. DB 연결과 서버 로그를 확인하세요.</p>
+  <p>신규 주문 제한 기준: 발송 대기 <span th:text="${pendingLimit}"></span>건 이상(Kafka 활성 시). 취소와 기존 요청 재조회는 허용합니다. 자동 점검 로그: <span th:text="${monitorEnabled ? '켜짐' : '꺼짐'}"></span></p>
   <section class="card p-3 mb-3">
     <h2 class="h4">브로커 소비 진행</h2>
     <p>조회 시각 (UTC): <span th:text="${consumerProgress.observedAt}"></span> · 앱당 5초 동안 같은 조회 결과를 사용합니다.</p>
@@ -43,7 +44,7 @@
       <tbody><tr th:each="row : ${report.pending}"><td th:text="${row.commandSequence}"></td><td th:text="${row.attemptCount}"></td><td th:text="${row.lastAttemptAt ?: '아직 시도하지 않음'}"></td><td th:text="${row.lastAttemptUuid ?: '아직 없음'}"></td></tr></tbody>
     </table>
     <p>첫 항목이 계속 남으면 해당 UUID로 Kibana에서 발송 로그를 확인하세요. 발송 대기는 없는데 시세가 갱신되지 않으면 수신 로그의 KAFKA_RECEIVE_RETRY_REQUIRED와 Redis 연결을 확인하세요.</p>
-    <p class="text-secondary">발송 성공 후 DB 완료 기록만 실패한 항목도 대기에 남을 수 있습니다. 화면은 읽기 전용이며 재전송·금융 재정산을 실행하지 않습니다. 위 브로커 조회의 주의 표시는 화면 안내입니다. 외부 자동 알림과 적체에 따른 주문 접수 제한은 후속입니다.</p>
+    <p class="text-secondary">발송 성공 후 DB 완료 기록만 실패한 항목도 대기에 남을 수 있습니다. 화면은 읽기 전용이며 재전송·금융 재정산을 실행하지 않습니다. 위 브로커 조회의 주의 표시는 화면 안내입니다. 외부 자동 알림은 후속이며 신규 주문 제한은 DB 발송 대기 기준으로 적용합니다.</p>
   </section>
   <a class="btn btn-outline-primary" th:href="@{/admin/kafka}">새로고침</a>
 </main>

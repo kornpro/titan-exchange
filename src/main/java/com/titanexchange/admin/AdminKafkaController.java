@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.*;
 public class AdminKafkaController {
   private final AdminKafkaService service;
   private final KafkaConsumerProgress consumerProgress;
+  private final int pendingLimit;
+  private final boolean monitorEnabled;
   private final boolean enabled;
   private final boolean workerEnabled;
   private final boolean redisEnabled;
@@ -21,10 +23,14 @@ public class AdminKafkaController {
   public AdminKafkaController(
       AdminKafkaService service,
       KafkaConsumerProgress consumerProgress,
+      @Value("${titan.kafka.pending-order-limit:10000}") int pendingLimit,
+      @Value("${titan.kafka.monitor-enabled:false}") boolean monitorEnabled,
       @Value("${titan.kafka.enabled:false}") boolean enabled,
       @Value("${titan.kafka.worker-enabled:true}") boolean workerEnabled,
       @Value("${titan.market.redis-enabled:false}") boolean redisEnabled) {
     this.service = service;
+    this.pendingLimit = pendingLimit;
+    this.monitorEnabled = monitorEnabled;
     this.consumerProgress = consumerProgress;
     this.enabled = enabled;
     this.workerEnabled = workerEnabled;
@@ -35,6 +41,8 @@ public class AdminKafkaController {
   String status(HttpServletRequest request, HttpServletResponse response, Model model) {
     model.addAttribute("adminAccess", request.getAttribute(AdminAuthorization.REQUEST_ATTRIBUTE));
     model.addAttribute("kafkaEnabled", enabled);
+    model.addAttribute("pendingLimit", pendingLimit);
+    model.addAttribute("monitorEnabled", enabled && monitorEnabled);
     model.addAttribute("workerEnabled", enabled && workerEnabled);
     model.addAttribute("redisEnabled", redisEnabled);
     try {
