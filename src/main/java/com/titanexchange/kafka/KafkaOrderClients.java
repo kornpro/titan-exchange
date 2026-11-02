@@ -65,6 +65,8 @@ public class KafkaOrderClients {
             bootstrap,
             "group.id",
             group,
+            "allow.auto.create.topics",
+            false,
             "enable.auto.commit",
             false,
             "isolation.level",

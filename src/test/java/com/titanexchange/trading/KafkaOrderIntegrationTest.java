@@ -19,6 +19,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(properties = {"titan.kafka.enabled=true", "titan.kafka.worker-enabled=false"})
 class KafkaOrderIntegrationTest extends TradingDatabaseSupport {
   @Autowired KafkaOrderClients clients;
+  @Autowired com.titanexchange.kafka.KafkaConsumerProgress progress;
   @Autowired KafkaOrderPublisher publisher;
   @Autowired KafkaOrderReceiver receiver;
   @Autowired KafkaOrderWorker worker;
@@ -91,6 +92,10 @@ class KafkaOrderIntegrationTest extends TradingDatabaseSupport {
     } finally {
       worker.stop();
     }
+    var observed = progress.read();
+    assertThat(observed.state()).isEqualTo("WITHIN_THRESHOLD");
+    assertThat(observed.committed()).isPositive();
+    assertThat(observed.offsetDistance()).isNotNegative();
     assertLedgerAndReservations();
   }
 }

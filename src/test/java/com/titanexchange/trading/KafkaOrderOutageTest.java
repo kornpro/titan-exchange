@@ -18,6 +18,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(properties = {"titan.kafka.enabled=true", "titan.kafka.worker-enabled=false"})
 class KafkaOrderOutageTest extends TradingDatabaseSupport {
   @Autowired KafkaOrderClients clients;
+  @Autowired com.titanexchange.kafka.KafkaConsumerProgress progress;
 
   @DynamicPropertySource
   static void broker(DynamicPropertyRegistry properties) {
@@ -41,6 +42,8 @@ class KafkaOrderOutageTest extends TradingDatabaseSupport {
                 Integer.class))
         .isEqualTo(1);
     balance(BUYER, "TQUOTE", "900", "100");
+    assertThat(progress.read().state()).isEqualTo("UNAVAILABLE");
+    assertThat(progress.read().offsetDistance()).isNull();
     assertLedgerAndReservations();
   }
 }
