@@ -39,6 +39,8 @@ public class OrderTransactionService {
   private final boolean kafkaEnabled;
   private final com.titanexchange.kafka.KafkaBacklog kafkaBacklog;
   private final String feeAccountSetting;
+  private final com.titanexchange.replay.OrderReplayService replay;
+  private final boolean initializeReplaySnapshot;
 
   public OrderTransactionService(
       TradingMapper mapper,
@@ -51,7 +53,12 @@ public class OrderTransactionService {
       @Value("${titan.trading.fee-account-id:}") String feeAccountSetting,
       TradingMetrics metrics,
       com.titanexchange.kafka.KafkaBacklog kafkaBacklog,
-      @Value("${titan.kafka.enabled:false}") boolean kafkaEnabled) {
+      @Value("${titan.kafka.enabled:false}") boolean kafkaEnabled,
+      com.titanexchange.replay.OrderReplayService replay,
+      @Value("${titan.trading.initialize-replay-snapshot:false}")
+          boolean initializeReplaySnapshot) {
+    this.replay = replay;
+    this.initializeReplaySnapshot = initializeReplaySnapshot;
     this.kafkaEnabled = kafkaEnabled;
     this.kafkaBacklog = kafkaBacklog;
     this.metrics = metrics;
@@ -101,6 +108,7 @@ public class OrderTransactionService {
           TradingRows.EngineState state = mapper.lockEngine();
           verifyOwnership(state, token);
           configuredFeeAccount();
+          if (initializeReplaySnapshot) replay.initialize();
           if (mapper.hasReservationMismatch())
             throw new IllegalStateException("잔고 예약 합계와 주문·출금 예약 합계가 다릅니다.");
           Map<UUID, IndexedOrderBook> books = new HashMap<>();

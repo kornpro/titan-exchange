@@ -20,7 +20,15 @@ public interface TradingMapper {
   TradingRows.CancelTarget findCancelTarget(
       @Param("orderId") UUID orderId, @Param("accountId") UUID accountId);
 
-  int advanceEngine(@Param("sequence") long sequence);
+  // 모든 확정 명령은 이 경계를 통과합니다. 기록 실패 시 금융 변경도 함께 롤백됩니다.
+  default int advanceEngine(long sequence) {
+    appendReplayJournal(sequence);
+    return updateEngineSequence(sequence);
+  }
+
+  int appendReplayJournal(@Param("sequence") long sequence);
+
+  int updateEngineSequence(@Param("sequence") long sequence);
 
   TradingRows.Customer findCustomer(@Param("actorId") UUID actorId);
 

@@ -99,7 +99,19 @@
       WHERE b.reserved &lt;&gt; COALESCE(o.amount,0) + COALESCE(w.amount,0)
     )
   </select>
-  <update id="advanceEngine">
+  <insert id="appendReplayJournal">
+    INSERT INTO exchange.order_replay_journal(sequence,command_id,body,checksum)
+    SELECT c.command_sequence,c.id,payload.body,
+      encode(sha256(convert_to(payload.body,'UTF8')),'hex')
+    FROM exchange.commands c
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(jsonb_agg(r.body ORDER BY r.id),'[]'::jsonb)::text AS body
+      FROM exchange.order_replay_rows r WHERE r.last_command_id=c.id
+    ) payload
+    WHERE c.command_sequence=#{sequence}
+      AND EXISTS (SELECT 1 FROM exchange.order_replay_snapshot WHERE id=1)
+  </insert>
+  <update id="updateEngineSequence">
     UPDATE exchange.engine_state SET last_command_sequence = #{sequence}, updated_at = CURRENT_TIMESTAMP WHERE id = 1
   </update>
   <select id="findCustomer" resultMap="Customer">

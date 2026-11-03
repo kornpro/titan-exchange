@@ -100,3 +100,11 @@ python3 dev/recovery/deployment_suite.py
 `titan-suite-<ID>/summary.json`과 `summary.txt`에 시험 결과와 사례별 호환성, 하위 증거 경로를 기록합니다. checks_status=PASS는 세 시험이 의도대로 동작했다는 뜻이고 deployment_approval은 항상 NOT_ASSESSED입니다. 비호환 사례의 compatibility는 INCOMPATIBLE 그대로입니다. 종료 코드 0을 배포 허가로 사용하지 마세요.
 
 판정 규칙·실패 중단은 `python3 -m unittest discover -s dev/recovery -p 'test_*.py'`로 확인하며 CI에도 연결되어 있습니다. 무거운 세 리허설 묶음은 이 명령으로 직접 실행하고 일반 CI에 자동 추가하지 않았습니다.
+
+## 주문 상태 Snapshot·Journal 비교
+
+`python3 dev/recovery/order_replay.py`는 임시 PostgreSQL에서 최초 기준점과 확정 주문 변경 기록을 재생합니다.
+부분 체결·취소·중복 요청, 빈 변경의 커서 조회, 손상·누락·불일치, 저장 실패 롤백,
+기존 두 큐의 거래·복구와 관리자 조회 권한을 검사합니다. 기존 개발 DB는 사용하지 않습니다.
+JDK25 JAVA_HOME과 Docker가 필요하며 다른 Gradle 실행과 겹치지 마세요.
+이는 DB 기준의 주문 상태 비교이며 전체 금융 상태 복구나 파일 Journal 검증은 아닙니다.

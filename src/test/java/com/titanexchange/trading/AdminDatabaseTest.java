@@ -60,6 +60,22 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void orderReplayRequiresOrderReadPermission() throws Exception {
+    web.perform(get("/admin/order-replay")).andExpect(status().is3xxRedirection());
+    web.perform(get("/admin/order-replay").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("NOT_INITIALIZED"));
+    sql.update(
+        "INSERT INTO exchange.order_replay_snapshot(id,sequence,body,checksum)"
+            + " VALUES(1,0,'[]','damaged')");
+    web.perform(get("/admin/order-replay").with(login()))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.status").value("REPLAY_UNAVAILABLE"));
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/order-replay").with(login())).andExpect(status().isForbidden());
+  }
+
+  @Test
   void kafkaStatusRendersAndRequiresOrderRead() throws Exception {
     web.perform(get("/admin/kafka/retention")).andExpect(status().is3xxRedirection());
     web.perform(get("/admin/kafka/retention").with(login()))

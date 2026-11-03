@@ -104,8 +104,9 @@ abstract class TradingDatabaseSupport {
     sql.execute("DROP TRIGGER IF EXISTS test_fail_outbox ON exchange.outbox");
     sql.execute("DROP FUNCTION IF EXISTS exchange.test_fail_outbox()");
     sql.execute(
-        "TRUNCATE exchange.kafka_order_receipts, exchange.balance_check_batches,"
-            + " exchange.principals, exchange.assets, exchange.commands CASCADE");
+        "TRUNCATE exchange.order_replay_journal, exchange.order_replay_snapshot,"
+            + " exchange.kafka_order_receipts, exchange.balance_check_batches, exchange.principals,"
+            + " exchange.assets, exchange.commands CASCADE");
     sql.execute("UPDATE exchange.kafka_order_checkpoint SET last_sequence=0 WHERE id=1");
     sql.execute(
         "UPDATE exchange.engine_state SET last_command_sequence=0, owner_uuid=NULL WHERE id=1");
