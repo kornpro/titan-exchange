@@ -6,6 +6,7 @@
 <nav th:replace="~{admin/layout :: menu}"></nav>
 <main class="container py-4">
   <h1 class="h3">Kafka 전달 현황</h1>
+  <p><a th:href="@{/admin/kafka/retention}">오래된 발송 이력 정리 미리보기</a></p>
   <p>주문 결과가 어디까지 전달되었는지 DB 기록으로 확인합니다. 새로고침할 때 다시 조회합니다.</p>
   <p>이 앱의 설정: 결과 전달 <strong th:text="${kafkaEnabled ? '켜짐' : '꺼짐'}"></strong> · 작업자 자동 시작 <strong th:text="${workerEnabled ? '켜짐' : '꺼짐'}"></strong> · Redis 시세 <strong th:text="${redisEnabled ? '켜짐' : '꺼짐'}"></strong></p>
   <p class="text-secondary">설정은 실행·연결 성공을 뜻하지 않습니다. 다른 서버의 설정도 나타내지 않습니다.</p>

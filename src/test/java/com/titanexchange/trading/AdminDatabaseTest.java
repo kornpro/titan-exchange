@@ -61,6 +61,10 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
 
   @Test
   void kafkaStatusRendersAndRequiresOrderRead() throws Exception {
+    web.perform(get("/admin/kafka/retention")).andExpect(status().is3xxRedirection());
+    web.perform(get("/admin/kafka/retention").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("정리 미리보기")));
     web.perform(get("/admin/kafka")).andExpect(status().is3xxRedirection());
     web.perform(get("/admin/kafka").with(login()))
         .andExpect(status().isOk())
@@ -68,6 +72,7 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
         .andExpect(content().string(org.hamcrest.Matchers.containsString("현재 DB에 발송 대기가 없습니다")));
     sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
     web.perform(get("/admin/kafka").with(login())).andExpect(status().isForbidden());
+    web.perform(get("/admin/kafka/retention").with(login())).andExpect(status().isForbidden());
   }
 
   @BeforeEach

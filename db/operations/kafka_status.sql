@@ -13,3 +13,7 @@ SELECT last_sequence AS last_received_sequence FROM exchange.kafka_order_checkpo
 -- source_id가 아래 사건 id입니다. 복구는 현재 관측 범위의 기준 미만 복귀를 뜻합니다.
 SELECT id,first_state,last_state,started_at,last_observed_at,recovered_at
 FROM exchange.kafka_health_incidents ORDER BY started_at DESC LIMIT 20;
+
+-- dry_run=true이면 affected_count는 삭제 수가 아니라 후보 수입니다.
+SELECT id,recorded_at,cutoff,dry_run,affected_count
+FROM exchange.kafka_retention_runs ORDER BY recorded_at DESC LIMIT 20;

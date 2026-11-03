@@ -92,7 +92,11 @@ public class AdminSecurityConfiguration {
                     "/admin/reconciliation/transfer-batches")
                 .access(access.require("RECONCILIATION_RUN"))
                 .requestMatchers(
-                    HttpMethod.GET, "/admin/orders", "/admin/engine/timings", "/admin/kafka")
+                    HttpMethod.GET,
+                    "/admin/orders",
+                    "/admin/engine/timings",
+                    "/admin/kafka",
+                    "/admin/kafka/retention")
                 .access(access.require("ORDER_READ"))
                 .requestMatchers(HttpMethod.POST, "/admin/orders/*/cancel")
                 .access(access.require("ORDER_CANCEL"))

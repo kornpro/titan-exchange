@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('Kafka 발송 이력 정리 미리보기')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header}"></header>
+<nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4">
+<h1 class="h3">Kafka 발송 이력 정리 미리보기</h1>
+<p>이 화면은 조회만 합니다. 발송·수신이 모두 확인된 오래된 발송 이력만 후보로 삼습니다.</p>
+<p th:if="${unavailable}" class="alert alert-danger">조회 실패입니다. 정리할 기록이 없다는 뜻이 아닙니다.</p>
+<section th:if="${preview}">
+<p>보존 기준 (UTC): <span th:text="${preview.cutoff}"></span> 이전</p>
+<p>다음 한 번의 정리 후보: <strong th:text="${preview.candidates}"></strong>건 (최대 100건, 전체 건수가 아닙니다)</p>
+<p th:text="${preview.dryRun ? '현재 설정: 삭제 없이 후보만 기록' : '현재 설정: 스케줄러가 켜져 있다면 실제 삭제'}"></p>
+<p>실행 시 다시 조건을 확인하므로 조회 시점과 결과가 다를 수 있습니다. 최신 등록 순번 한 건, 미발송·미수신 기록, 최근 기록은 보호합니다.</p>
+<p>중복 방지 수신 기록, 주문·잔고·원장, HTTP Outbox와 본문은 삭제하지 않습니다. 전체 데이터 보존 정책 완료를 뜻하지 않습니다.</p>
+</section>
+<a th:href="@{/admin/kafka}">Kafka 전달 현황으로 돌아가기</a>
+</main>
+</body>
+</html>

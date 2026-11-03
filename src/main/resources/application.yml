@@ -69,6 +69,9 @@ logging:
 
 titan:
   kafka:
+    retention-enabled: ${KAFKA_RETENTION_ENABLED:false}
+    retention-dry-run: ${KAFKA_RETENTION_DRY_RUN:true}
+    retention-days: ${KAFKA_RETENTION_DAYS:30}
     external-alerts-enabled: ${KAFKA_EXTERNAL_ALERTS_ENABLED:false}
     pending-order-limit: ${KAFKA_PENDING_ORDER_LIMIT:10000}
     monitor-enabled: ${KAFKA_MONITOR_ENABLED:false}
