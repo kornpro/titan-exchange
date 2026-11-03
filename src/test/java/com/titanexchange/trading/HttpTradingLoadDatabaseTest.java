@@ -97,7 +97,8 @@ class HttpTradingLoadDatabaseTest extends TradingDatabaseSupport {
     var results = new ArrayList<Result>();
     long began;
     long elapsed;
-    try (var threads = Executors.newFixedThreadPool(CLIENTS)) {
+    try (var recording = TradingAllocationRecording.start();
+        var threads = Executors.newFixedThreadPool(CLIENTS)) {
       var futures = new ArrayList<Future<Result>>();
       for (int i = 0; i < CLIENTS; i++) {
         int client = i;

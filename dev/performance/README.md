@@ -51,3 +51,11 @@ python3 dev/performance/issues.py --rows 1000000
 두 도구 모두 첫 페이지·90% 깊이·두 번째 페이지·첫 행 다음 페이지를 검증합니다. 회차 상태·집계 건수, 불일치 비교 금액·오류 코드·NULL 값도 대조하며 추가 Sort가 생기면 실패합니다. 별도 회차 실행이나 잔고 변경은 없습니다. 합성 회차의 같은 시각 집중은 정렬 경계 검증이며 실제 스케줄 실행 빈도와 다릅니다. 조치 메모·배치의 계정 순회·원장 합산 비용은 별도 범위입니다.
 
 입출금 검사 이력은 `python3 dev/performance/transfer_history.py --rows 1000000 --samples 5`로 측정합니다. `--same-time`으로 같은 시각 집중 분포도 검사합니다. 회차·결과·메모 각각 100만 건(총 300만 건)을 생성하며 실제 Mapper의 회차, 전체 결과, 불일치·실패 결과, 메모 SQL을 사용합니다. 첫 페이지·두 번째·첫 행 다음·90% 깊이·끝 3건의 전체 반환 값과 순서를 비교합니다. 실행된 Seq Scan, 추가 Sort, 과도한 필터 제거가 있으면 실패합니다. 합성 데이터는 조회 검증 전용이며 실제 거래나 외부 알림을 실행하지 않습니다. 자세한 결과와 범위는 문서 저장소의 `development/transfer-history-performance-guide.md`에 기록합니다.
+
+## 실제 거래의 객체 할당·GC 조사
+
+JDK25와 Docker 준비 후 `python3 dev/performance/trading_allocation.py`를 실행합니다.
+격리 PostgreSQL에서 8클라이언트·10초 HTTP 거래와 최종 정합성 검사를 실행하며,
+JFR 표본과 GC 요약을 `build/reports/trading-allocation`에 저장합니다.
+원본 기록은 로컬에만 두며 재실행하면 덮어씁니다. 다른 Gradle 실행과 겹치지 마세요.
+할당 표본의 가중치는 정확한 전체 할당량이나 주문당 비용이 아닙니다.

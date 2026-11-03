@@ -82,6 +82,10 @@ tasks.register('httpTradingLoadTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'http-load' }
+    systemProperty 'titan.profile.allocations', providers.gradleProperty('profileAllocations').getOrElse('false')
+    if (providers.gradleProperty('profileAllocations').getOrElse('false') == 'true') {
+        jvmArgs '-Xms512m', '-Xmx512m', '-XX:+UseG1GC'
+    }
     outputs.upToDateWhen { false }
 }
 

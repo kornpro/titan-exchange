@@ -1,6 +1,7 @@
 package com.titanexchange.matching;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 
 /** DB의 NUMERIC(38,18)에 반올림 없이 저장할 수 있는지 확인합니다. */
 final class DecimalValues {
@@ -31,6 +32,15 @@ final class DecimalValues {
   }
 
   static void requireMultiple(String name, BigDecimal value, BigDecimal step) {
+    BigDecimal normalizedStep = step.stripTrailingZeros();
+    // 0.01의 배수인지는 소수 두 자리 안에 들어오는지로 알 수 있습니다.
+    // 0.05처럼 10의 거듭제곱이 아닌 단위는 기존 나머지 계산을 사용합니다.
+    if (normalizedStep.unscaledValue().equals(BigInteger.ONE)) {
+      if (value.signum() == 0 || value.stripTrailingZeros().scale() <= normalizedStep.scale()) {
+        return;
+      }
+      throw new IllegalArgumentException(name + " 값이 최소 단위의 배수가 아닙니다.");
+    }
     if (value.remainder(step).signum() != 0) {
       throw new IllegalArgumentException(name + " 값이 최소 단위의 배수가 아닙니다.");
     }
