@@ -75,6 +75,66 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
     web.perform(get("/admin/order-replay").with(login())).andExpect(status().isForbidden());
   }
 
+  @Autowired com.titanexchange.replay.OrderReplayService orderReplay;
+
+  @Test
+  void snapshotRotationRequiresWritePermissionCsrfAndValidRequest() throws Exception {
+    orderReplay.initialize();
+    place(BUYER_ACTOR, "rotation", Side.BUY, "100", "1");
+    String body =
+        "{\"requestId\":\""
+            + UUID.randomUUID()
+            + "\",\"expectedSequence\":1,\"reason\":\"검증 후 교체\"}";
+    web.perform(
+            post("/admin/order-replay/snapshot")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isForbidden());
+    grantBalanceRun(); // OPERATOR 역할에는 전용 Snapshot 쓰기 권한도 있습니다.
+    web.perform(
+            post("/admin/order-replay/snapshot")
+                .with(login())
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isForbidden());
+    web.perform(
+            post("/admin/order-replay/snapshot")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.snapshotSequence").value(1));
+    web.perform(
+            post("/admin/order-replay/snapshot")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.snapshotSequence").value(1));
+    web.perform(get("/admin/order-replay/snapshots").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].nextSequence").value(1));
+    web.perform(
+            post("/admin/order-replay/snapshot")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(body.replace("검증 후 교체", " ")))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            post("/admin/order-replay/snapshot")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(body.replace("검증 후 교체", "다른 이유")))
+        .andExpect(status().isConflict());
+    assertThat(count("order_replay_snapshot_history")).isEqualTo(1);
+  }
+
   @Test
   void kafkaStatusRendersAndRequiresOrderRead() throws Exception {
     web.perform(get("/admin/kafka/retention")).andExpect(status().is3xxRedirection());

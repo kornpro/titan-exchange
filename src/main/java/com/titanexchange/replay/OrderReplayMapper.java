@@ -33,4 +33,49 @@ public interface OrderReplayMapper {
       "SELECT sequence,body,checksum FROM exchange.order_replay_journal WHERE sequence>#{after} AND"
           + " sequence<=#{through} ORDER BY sequence LIMIT 100")
   List<Entry> page(@Param("after") long after, @Param("through") long through);
+
+  record Rotation(long sequence, long nextSequence, String reason) {}
+
+  @Select(
+      "SELECT sequence,next_sequence,reason FROM exchange.order_replay_snapshot_history WHERE"
+          + " admin_id=#{admin} AND request_id=#{request}")
+  Rotation previousRequest(
+      @Param("admin") java.util.UUID admin, @Param("request") java.util.UUID request);
+
+  @Insert(
+      "INSERT INTO"
+          + " exchange.order_replay_snapshot_history(sequence,body,checksum,next_sequence,next_checksum,admin_id,request_id,reason,root_uuid,uuid)"
+          + " VALUES(#{old.sequence},#{old.body},#{old.checksum},#{next},#{nextChecksum},#{admin},#{request},#{reason},#{root},#{uuid})")
+  void archive(
+      @Param("old") Entry old,
+      @Param("next") long next,
+      @Param("nextChecksum") String nextChecksum,
+      @Param("admin") java.util.UUID admin,
+      @Param("request") java.util.UUID request,
+      @Param("reason") String reason,
+      @Param("root") java.util.UUID root,
+      @Param("uuid") java.util.UUID uuid);
+
+  @Update(
+      "UPDATE exchange.order_replay_snapshot SET"
+          + " sequence=#{next},body=#{body},checksum=#{checksum},recorded_at=CURRENT_TIMESTAMP"
+          + " WHERE id=1 AND sequence=#{previous}")
+  int replaceSnapshot(
+      @Param("previous") long previous,
+      @Param("next") long next,
+      @Param("body") String body,
+      @Param("checksum") String checksum);
+
+  record History(
+      long sequence,
+      long nextSequence,
+      String adminId,
+      String requestId,
+      String reason,
+      java.time.Instant recordedAt) {}
+
+  @Select(
+      "SELECT sequence,next_sequence,admin_id::text,request_id::text,reason,recorded_at FROM"
+          + " exchange.order_replay_snapshot_history ORDER BY sequence DESC LIMIT 20")
+  List<History> history();
 }

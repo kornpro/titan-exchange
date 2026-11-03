@@ -43,8 +43,10 @@ def main():
                    TEST_DB_USER="titan", TEST_DB_PASSWORD="isolated-test-only")
         with (output / "database.log").open("w") as log:
             subprocess.run([str(ROOT / "gradlew"), "databaseTest", "--tests", "*OrderReplayDatabaseTest",
+                            "--tests", "*OrderReplayRotationDatabaseTest",
                             "--tests", "*TradingEngineDatabaseTest",
                             "--tests", "*AdminDatabaseTest.orderReplayRequiresOrderReadPermission",
+                            "--tests", "*AdminDatabaseTest.snapshotRotationRequiresWritePermissionCsrfAndValidRequest",
                             "--console=plain"],
                            cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
                            check=True, timeout=300)

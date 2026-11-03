@@ -1,10 +1,14 @@
 package com.titanexchange.admin;
 
 import com.titanexchange.replay.OrderReplayService;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -21,6 +25,45 @@ public class AdminOrderReplayController {
     try {
       return ResponseEntity.ok(replay.compare());
     } catch (IllegalStateException error) {
+      return ResponseEntity.status(503).body(Map.of("status", "REPLAY_UNAVAILABLE"));
+    } catch (org.springframework.dao.DataAccessException error) {
+      return ResponseEntity.status(503).body(Map.of("status", "DATABASE_UNAVAILABLE"));
+    }
+  }
+
+  public record SnapshotRequest(UUID requestId, long expectedSequence, String reason) {}
+
+  @GetMapping("/admin/order-replay/snapshots")
+  ResponseEntity<?> history() {
+    try {
+      return ResponseEntity.ok(replay.history());
+    } catch (org.springframework.dao.DataAccessException error) {
+      return ResponseEntity.status(503).body(Map.of("status", "DATABASE_UNAVAILABLE"));
+    }
+  }
+
+  @PostMapping("/admin/order-replay/snapshot")
+  ResponseEntity<?> replace(@RequestBody SnapshotRequest body, HttpServletRequest request) {
+    if (body.requestId() == null)
+      return ResponseEntity.badRequest().body(Map.of("status", "REPLAY_REQUEST_INVALID"));
+    AdminAccess admin = (AdminAccess) request.getAttribute(AdminAuthorization.REQUEST_ATTRIBUTE);
+    try {
+      return ResponseEntity.ok(
+          replay.replaceSnapshot(
+              UUID.fromString(admin.id()),
+              body.requestId(),
+              body.expectedSequence(),
+              body.reason()));
+    } catch (IllegalArgumentException error) {
+      return ResponseEntity.badRequest().body(Map.of("status", "REPLAY_REQUEST_INVALID"));
+    } catch (IllegalStateException error) {
+      String code = error.getMessage();
+      if (java.util.Set.of(
+              "REPLAY_NOT_MATCHED",
+              "REPLAY_STATE_CHANGED",
+              "REPLAY_NOT_ADVANCED",
+              "REPLAY_REQUEST_CONFLICT")
+          .contains(code)) return ResponseEntity.status(409).body(Map.of("status", code));
       return ResponseEntity.status(503).body(Map.of("status", "REPLAY_UNAVAILABLE"));
     } catch (org.springframework.dao.DataAccessException error) {
       return ResponseEntity.status(503).body(Map.of("status", "DATABASE_UNAVAILABLE"));

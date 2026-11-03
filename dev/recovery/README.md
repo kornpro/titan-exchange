@@ -108,3 +108,5 @@ python3 dev/recovery/deployment_suite.py
 기존 두 큐의 거래·복구와 관리자 조회 권한을 검사합니다. 기존 개발 DB는 사용하지 않습니다.
 JDK25 JAVA_HOME과 Docker가 필요하며 다른 Gradle 실행과 겹치지 마세요.
 이는 DB 기준의 주문 상태 비교이며 전체 금융 상태 복구나 파일 Journal 검증은 아닙니다.
+
+Snapshot 교체 검증에는 이전 기준점·Journal 보존, 새 주문과의 경합, 동일 요청 재조회, 교체 실패 롤백과 전용 쓰기 권한·CSRF 검사도 포함됩니다.

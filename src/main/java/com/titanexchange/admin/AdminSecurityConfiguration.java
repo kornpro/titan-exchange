@@ -97,8 +97,11 @@ public class AdminSecurityConfiguration {
                     "/admin/engine/timings",
                     "/admin/kafka",
                     "/admin/kafka/retention",
-                    "/admin/order-replay")
+                    "/admin/order-replay",
+                    "/admin/order-replay/snapshots")
                 .access(access.require("ORDER_READ"))
+                .requestMatchers(HttpMethod.POST, "/admin/order-replay/snapshot")
+                .access(access.require("REPLAY_SNAPSHOT_WRITE"))
                 .requestMatchers(HttpMethod.POST, "/admin/orders/*/cancel")
                 .access(access.require("ORDER_CANCEL"))
                 .requestMatchers(HttpMethod.GET, "/admin/cancel-result")

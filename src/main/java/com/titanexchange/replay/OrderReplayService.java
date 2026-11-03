@@ -18,6 +18,7 @@ public class OrderReplayService {
   private final OrderReplayMapper mapper;
   private final TransactionTemplate initialize;
   private final TransactionTemplate read;
+  private final TransactionTemplate replace;
   private final java.util.concurrent.Semaphore comparisonSlot =
       new java.util.concurrent.Semaphore(1);
   private final JsonMapper json = JsonMapper.builder().build();
@@ -40,6 +41,10 @@ public class OrderReplayService {
     read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     read.setReadOnly(true);
     read.setTimeout(10);
+    replace = new TransactionTemplate(manager);
+    replace.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    replace.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    replace.setTimeout(5);
   }
 
   /** 엔진 시작 시 선택적으로 호출합니다. 이미 만든 기준점은 덮어쓰지 않습니다. */
@@ -58,16 +63,19 @@ public class OrderReplayService {
   public Comparison compare() {
     if (!comparisonSlot.tryAcquire()) throw new IllegalStateException("REPLAY_COMPARISON_BUSY");
     try {
-      return read.execute(status -> compareSnapshot());
+      return read.execute(status -> inspectSnapshot().comparison());
     } finally {
       comparisonSlot.release();
     }
   }
 
-  private Comparison compareSnapshot() {
+  private record Inspection(Comparison comparison, OrderReplayMapper.Entry original, String body) {}
+
+  private Inspection inspectSnapshot() {
     long through = mapper.sequence();
     var snapshot = mapper.snapshot();
-    if (snapshot == null) return new Comparison("NOT_INITIALIZED", 0, through, 0, 0, 0, 0);
+    if (snapshot == null)
+      return new Inspection(new Comparison("NOT_INITIALIZED", 0, through, 0, 0, 0, 0), null, null);
     if (snapshot.sequence() > through) throw new IllegalStateException("REPLAY_SEQUENCE_INVALID");
     Map<String, JsonNode> replayed = new HashMap<>();
     apply(replayed, snapshot);
@@ -96,14 +104,91 @@ public class OrderReplayService {
     for (String id : ids) {
       if (!Objects.equals(replayed.get(id), current.get(id))) mismatches++;
     }
-    return new Comparison(
-        mismatches == 0 ? "MATCH" : "MISMATCH",
-        snapshot.sequence(),
-        through,
-        commands,
-        replayed.size(),
-        current.size(),
-        mismatches);
+    Comparison comparison =
+        new Comparison(
+            mismatches == 0 ? "MATCH" : "MISMATCH",
+            snapshot.sequence(),
+            through,
+            commands,
+            replayed.size(),
+            current.size(),
+            mismatches);
+    return new Inspection(comparison, snapshot, "[" + String.join(",", rows) + "]");
+  }
+
+  private record Preparation(OrderReplayMapper.Rotation saved, Inspection checked) {}
+
+  public record Replacement(String status, long previousSequence, long snapshotSequence) {}
+
+  /** 오래 걸리는 검증은 잠금 밖에서 하고, 교체 직전에 순번과 기준점을 다시 확인합니다. */
+  public Replacement replaceSnapshot(
+      UUID admin, UUID request, long expectedSequence, String reason) {
+    Objects.requireNonNull(admin);
+    Objects.requireNonNull(request);
+    if (expectedSequence < 0 || reason == null || reason.isBlank() || reason.length() > 500)
+      throw new IllegalArgumentException("REPLAY_REQUEST_INVALID");
+    String normalizedReason = reason.strip();
+    if (!comparisonSlot.tryAcquire()) throw new IllegalStateException("REPLAY_COMPARISON_BUSY");
+    try {
+      // 재요청 확인과 후보 검증도 같은 DB 시점을 봅니다.
+      Preparation prepared =
+          read.execute(
+              status -> {
+                var saved = mapper.previousRequest(admin, request);
+                return saved != null
+                    ? new Preparation(saved, null)
+                    : new Preparation(null, inspectSnapshot());
+              });
+      if (prepared.saved() != null)
+        return savedReplacement(prepared.saved(), expectedSequence, normalizedReason);
+      Inspection checked = prepared.checked();
+      Comparison result = checked.comparison();
+      if (!result.status().equals("MATCH")) throw new IllegalStateException("REPLAY_NOT_MATCHED");
+      if (result.comparedSequence() != expectedSequence)
+        throw new IllegalStateException("REPLAY_STATE_CHANGED");
+      if (result.snapshotSequence() == expectedSequence)
+        throw new IllegalStateException("REPLAY_NOT_ADVANCED");
+      String nextChecksum = checksum(checked.body());
+      return replace.execute(
+          status -> {
+            long latest = mapper.lockSequence();
+            // 다른 앱에서 같은 요청을 먼저 완료했을 수도 있습니다.
+            var completed = mapper.previousRequest(admin, request);
+            if (completed != null)
+              return savedReplacement(completed, expectedSequence, normalizedReason);
+            if (latest != expectedSequence
+                || !Objects.equals(mapper.snapshot(), checked.original()))
+              throw new IllegalStateException("REPLAY_STATE_CHANGED");
+            var trace = com.titanexchange.logging.MdcScope.current();
+            if (trace == null) trace = com.titanexchange.logging.TraceContext.root();
+            mapper.archive(
+                checked.original(),
+                expectedSequence,
+                nextChecksum,
+                admin,
+                request,
+                normalizedReason,
+                UUID.fromString(trace.rootUuid()),
+                UUID.fromString(trace.uuid()));
+            if (mapper.replaceSnapshot(
+                    result.snapshotSequence(), expectedSequence, checked.body(), nextChecksum)
+                != 1) throw new IllegalStateException("REPLAY_STATE_CHANGED");
+            return new Replacement("REPLACED", result.snapshotSequence(), expectedSequence);
+          });
+    } finally {
+      comparisonSlot.release();
+    }
+  }
+
+  private Replacement savedReplacement(
+      OrderReplayMapper.Rotation saved, long expected, String reason) {
+    if (saved.nextSequence() != expected || !saved.reason().equals(reason))
+      throw new IllegalStateException("REPLAY_REQUEST_CONFLICT");
+    return new Replacement("REPLACED", saved.sequence(), saved.nextSequence());
+  }
+
+  public List<OrderReplayMapper.History> history() {
+    return read.execute(status -> mapper.history());
   }
 
   private void apply(Map<String, JsonNode> orders, OrderReplayMapper.Entry entry) {
