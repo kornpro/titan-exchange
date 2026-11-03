@@ -129,6 +129,7 @@ titan:
     jwk-set-uri: ${JWT_JWK_SET_URI:}
     audience: ${JWT_AUDIENCE:}
   trading:
+    queue-type: ${TRADING_QUEUE_TYPE:array}
     engine-enabled: ${TRADING_ENGINE_ENABLED:false}
     queue-capacity: ${TRADING_QUEUE_CAPACITY:1000}
     fee-account-id: ${TITAN_TRADING_FEE_ACCOUNT_ID:}

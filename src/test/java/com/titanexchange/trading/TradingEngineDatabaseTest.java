@@ -27,7 +27,7 @@ class TradingEngineDatabaseTest extends TradingDatabaseSupport {
   @Test
   void timingsSeparateQueuedWorkFromExecutionAndExcludeQueueRejections() throws Exception {
     TradingMetrics.Snapshot before = metrics.snapshot();
-    TradingEngine engine = new TradingEngine(service, dataSource, 1, false, metrics);
+    TradingEngine engine = createEngine(service, 1, metrics);
     engines.add(engine);
     engine.start();
     OrderTicket first;
@@ -164,7 +164,7 @@ class TradingEngineDatabaseTest extends TradingDatabaseSupport {
   @Test
   void onlyOneOwnerAndDirectWriterCannotBypassQueue() throws Exception {
     TradingEngine owner = start(service, 10);
-    TradingEngine second = new TradingEngine(service, dataSource, 10, false);
+    TradingEngine second = createEngine(service, 10, metrics);
     engines.add(second);
     assertThatIllegalStateException().isThrownBy(second::start);
     assertThatIllegalStateException()
@@ -304,7 +304,7 @@ class TradingEngineDatabaseTest extends TradingDatabaseSupport {
         "UPDATE exchange.balances SET reserved=99 WHERE account_id='"
             + BUYER
             + "' AND asset_code='TQUOTE'");
-    TradingEngine engine = new TradingEngine(service, dataSource, 10, false);
+    TradingEngine engine = createEngine(service, 10, metrics);
     engines.add(engine);
     assertThatIllegalStateException().isThrownBy(engine::start);
     assertThat(engine.state()).isEqualTo(TradingEngine.State.FAILED);
@@ -336,8 +336,20 @@ class TradingEngineDatabaseTest extends TradingDatabaseSupport {
     assertThat(count("commands")).isZero();
   }
 
+  String queueType() {
+    return "array";
+  }
+
+  private TradingEngine createEngine(
+      OrderTransactionService target, int capacity, TradingMetrics metrics) {
+    int slots =
+        "disruptor".equals(queueType()) ? Integer.highestOneBit(capacity - 1) << 1 : capacity;
+    if (capacity == 1) slots = 1;
+    return new TradingEngine(target, dataSource, slots, false, metrics, queueType());
+  }
+
   private TradingEngine start(OrderTransactionService target, int capacity) {
-    TradingEngine engine = new TradingEngine(target, dataSource, capacity, false);
+    TradingEngine engine = createEngine(target, capacity, metrics);
     engines.add(engine);
     engine.start();
     return engine;

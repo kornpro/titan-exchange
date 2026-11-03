@@ -8,7 +8,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
@@ -40,7 +39,7 @@ public class TradingEngine implements SmartLifecycle {
   private final OrderTransactionService service;
   private final TradingMetrics metrics;
   private final DataSource dataSource;
-  private final ArrayBlockingQueue<Pending> queue;
+  private final CommandQueue<Pending> queue;
   private final boolean autoStart;
   private volatile State state = State.STOPPED;
   private Thread worker;
@@ -59,17 +58,27 @@ public class TradingEngine implements SmartLifecycle {
         new TradingMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
   }
 
+  public TradingEngine(
+      OrderTransactionService service,
+      DataSource dataSource,
+      int capacity,
+      boolean autoStart,
+      TradingMetrics metrics) {
+    this(service, dataSource, capacity, autoStart, metrics, "array");
+  }
+
   @org.springframework.beans.factory.annotation.Autowired
   public TradingEngine(
       OrderTransactionService service,
       DataSource dataSource,
       @Value("${titan.trading.queue-capacity:1000}") int capacity,
       @Value("${titan.trading.engine-enabled:false}") boolean autoStart,
-      TradingMetrics metrics) {
+      TradingMetrics metrics,
+      @Value("${titan.trading.queue-type:array}") String queueType) {
     this.metrics = metrics;
     this.service = service;
     this.dataSource = dataSource;
-    this.queue = new ArrayBlockingQueue<>(capacity);
+    this.queue = CommandQueue.create(queueType, capacity);
     this.autoStart = autoStart;
   }
 
