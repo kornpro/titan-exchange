@@ -118,3 +118,18 @@ tasks.register('kafkaTest', Test) {
     useJUnitPlatform { includeTags 'kafka' }
     outputs.upToDateWhen { false }
 }
+
+// 전체 거래 대신 큐 전달 구간만 별도 JVM에서 진단합니다.
+tasks.register('queueComparison', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.titanexchange.trading.QueueComparison'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    jvmArgs '-Xms512m', '-Xmx512m', '-XX:+UseG1GC'
+    args providers.gradleProperty('queueType').getOrElse('array'),
+         providers.gradleProperty('queueRate').getOrElse('2000'),
+         providers.gradleProperty('queueSeconds').getOrElse('5'),
+         providers.gradleProperty('queueWarmup').getOrElse('2'),
+         providers.gradleProperty('queueTrial').getOrElse('1'),
+         providers.gradleProperty('queueReportDirectory').getOrElse('build/reports/queue-comparison')
+}
