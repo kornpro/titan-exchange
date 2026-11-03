@@ -137,3 +137,12 @@ tasks.register('queueComparison', JavaExec) {
          providers.gradleProperty('queueTrial').getOrElse('1'),
          providers.gradleProperty('queueReportDirectory').getOrElse('build/reports/queue-comparison')
 }
+
+// MDC 순번 필터의 불필요한 할당을 독립적으로 비교합니다.
+tasks.register('traceFilterAllocation', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.titanexchange.logging.TraceFilterAllocation'
+    jvmArgs '-Xms512m', '-Xmx512m', '-XX:+UseG1GC'
+    args providers.gradleProperty('traceReport').getOrElse('build/reports/trace-filter/allocation.json')
+}

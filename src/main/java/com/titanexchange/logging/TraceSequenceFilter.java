@@ -16,6 +16,9 @@ public final class TraceSequenceFilter extends TurboFilter {
       String format,
       Object[] parameters,
       Throwable error) {
+    // 기본 로그 레벨에서 버려질 호출은 MDC 복사와 순번 문자열을 만들지 않습니다.
+    // NEUTRAL을 유지하여 이 필터가 로그를 허용하거나 차단하지는 않습니다.
+    if (!level.isGreaterOrEqual(logger.getEffectiveLevel())) return FilterReply.NEUTRAL;
     TraceContext context = MdcScope.current();
     if (context != null) {
       MDC.put("sequence", Long.toString(context.nextSequence()));
