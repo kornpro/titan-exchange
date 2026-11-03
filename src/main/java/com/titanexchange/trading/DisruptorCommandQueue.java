@@ -5,7 +5,6 @@ import com.lmax.disruptor.InsufficientCapacityException;
 import com.lmax.disruptor.RingBuffer;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 
 /** RingBuffer의 슬롯을 재사용하되 명령 자체는 불변 참조로 거래 스레드에 넘깁니다. */
 final class DisruptorCommandQueue<T> implements CommandQueue<T> {
@@ -41,6 +40,10 @@ final class DisruptorCommandQueue<T> implements CommandQueue<T> {
     }
     ring.get(sequence).value = value;
     ring.publish(sequence);
+    // 게시가 끝난 뒤 깨웁니다. 확인과 잠들기 사이에 신호가 사라지지 않도록 같은 잠금을 씁니다.
+    synchronized (this) {
+      notifyAll();
+    }
     return true;
   }
 
@@ -56,15 +59,15 @@ final class DisruptorCommandQueue<T> implements CommandQueue<T> {
     }
   }
 
-  public T poll(long timeout, TimeUnit unit) throws InterruptedException {
+  public synchronized T poll(long timeout, TimeUnit unit) throws InterruptedException {
     long remaining = unit.toNanos(timeout);
     long started = System.nanoTime();
     while (true) {
       if (Thread.interrupted()) throw new InterruptedException();
       T value = poll();
       if (value != null || remaining <= 0) return value;
-      // 초기 구현은 빈 큐를 계속 돌며 CPU를 쓰지 않습니다. 대기 전략 비교는 후속입니다.
-      LockSupport.parkNanos(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(1)));
+      // wait는 잠금을 놓고 쉽니다. 게시 알림·시간 만료·불필요한 깨어남 모두 다시 확인합니다.
+      TimeUnit.NANOSECONDS.timedWait(this, remaining);
       remaining = unit.toNanos(timeout) - (System.nanoTime() - started);
     }
   }

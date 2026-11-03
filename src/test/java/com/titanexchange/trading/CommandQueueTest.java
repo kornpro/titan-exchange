@@ -63,6 +63,62 @@ class CommandQueueTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"array", "disruptor"})
+  void publicationWakesSleepingConsumerAndInterruptAllowsReuse(String type) throws Exception {
+    CommandQueue<Integer> queue = CommandQueue.create(type, 2);
+    var result = new CompletableFuture<Integer>();
+    Thread consumer =
+        Thread.ofPlatform()
+            .start(
+                () -> {
+                  try {
+                    result.complete(queue.poll(30, TimeUnit.SECONDS));
+                  } catch (InterruptedException error) {
+                    result.completeExceptionally(error);
+                  }
+                });
+    try {
+      awaitWaiting(consumer);
+      assertThat(queue.offer(7)).isTrue();
+      assertThat(result.get(2, TimeUnit.SECONDS)).isEqualTo(7);
+    } finally {
+      consumer.interrupt();
+      consumer.join(2000);
+    }
+
+    var interrupted = new CompletableFuture<Boolean>();
+    Thread nextConsumer =
+        Thread.ofPlatform()
+            .start(
+                () -> {
+                  try {
+                    queue.poll(30, TimeUnit.SECONDS);
+                    interrupted.complete(false);
+                  } catch (InterruptedException expected) {
+                    interrupted.complete(true);
+                  }
+                });
+    try {
+      awaitWaiting(nextConsumer);
+      nextConsumer.interrupt();
+      assertThat(interrupted.get(2, TimeUnit.SECONDS)).isTrue();
+    } finally {
+      nextConsumer.interrupt();
+      nextConsumer.join(2000);
+    }
+    assertThat(queue.offer(8)).isTrue();
+    assertThat(queue.poll()).isEqualTo(8);
+  }
+
+  private static void awaitWaiting(Thread thread) throws InterruptedException {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+    while (thread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
+      Thread.sleep(1);
+    }
+    assertThat(thread.getState()).isEqualTo(Thread.State.TIMED_WAITING);
+  }
+
   @Test
   void invalidConfigurationFailsBeforeStartingEngine() {
     assertThatThrownBy(() -> CommandQueue.create("disruptor", 1000))
