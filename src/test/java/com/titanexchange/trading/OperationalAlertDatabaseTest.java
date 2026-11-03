@@ -111,7 +111,13 @@ class OperationalAlertDatabaseTest extends TradingDatabaseSupport {
 
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.ValueSource(
-      strings = {"OUTBOX_FAILED", "TRANSFER_CHECK_STALLED", "JWKS_FETCH_FAILURE"})
+      strings = {
+        "OUTBOX_FAILED",
+        "TRANSFER_CHECK_STALLED",
+        "JWKS_FETCH_FAILURE",
+        "KAFKA_HEALTH_ATTENTION",
+        "KAFKA_HEALTH_RECOVERED"
+      })
   void localReceiverSeesStableKeyAndBodyButNewExecutionUuidOnRetry(String kind) throws Exception {
     sql.update(
         "INSERT INTO exchange.operational_alerts(kind,source_id) VALUES (?,gen_random_uuid())",

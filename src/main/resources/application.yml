@@ -69,6 +69,7 @@ logging:
 
 titan:
   kafka:
+    external-alerts-enabled: ${KAFKA_EXTERNAL_ALERTS_ENABLED:false}
     pending-order-limit: ${KAFKA_PENDING_ORDER_LIMIT:10000}
     monitor-enabled: ${KAFKA_MONITOR_ENABLED:false}
     lag-warning-offsets: ${KAFKA_LAG_WARNING_OFFSETS:1000}

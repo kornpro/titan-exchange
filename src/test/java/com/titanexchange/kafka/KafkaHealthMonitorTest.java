@@ -11,7 +11,7 @@ class KafkaHealthMonitorTest {
   void observesBacklogRecoveryAndUnknownWithoutPretendingSuccess() {
     var backlog = mock(KafkaBacklog.class);
     var progress = mock(KafkaConsumerProgress.class);
-    var monitor = new KafkaHealthMonitor(backlog, progress);
+    var monitor = new KafkaHealthMonitor(backlog, progress, mock(KafkaIncidentService.class));
     when(backlog.full()).thenReturn(true, false).thenThrow(new IllegalStateException());
     when(progress.read())
         .thenReturn(

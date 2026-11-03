@@ -17,13 +17,16 @@ import org.springframework.stereotype.Component;
     havingValue = "true")
 public class KafkaHealthMonitor {
   private static final Logger log = LoggerFactory.getLogger(KafkaHealthMonitor.class);
+  private final KafkaIncidentService incidents;
   private final KafkaBacklog backlog;
   private final KafkaConsumerProgress progress;
   private String previous;
   private long nextReminder;
 
-  public KafkaHealthMonitor(KafkaBacklog backlog, KafkaConsumerProgress progress) {
+  public KafkaHealthMonitor(
+      KafkaBacklog backlog, KafkaConsumerProgress progress, KafkaIncidentService incidents) {
     this.backlog = backlog;
+    this.incidents = incidents;
     this.progress = progress;
   }
 
@@ -35,6 +38,7 @@ public class KafkaHealthMonitor {
   /** 상태 변화는 즉시, 계속되는 상태는 5분마다 로그로 남깁니다. */
   public synchronized String check() {
     try (var ignored = MdcScope.open(TraceContext.root())) {
+      java.time.Instant observedAt = java.time.Instant.now();
       String state;
       try {
         boolean full = backlog.full();
@@ -59,6 +63,11 @@ public class KafkaHealthMonitor {
               backlog.limit());
         previous = state;
         nextReminder = now + Duration.ofMinutes(5).toNanos();
+      }
+      try {
+        incidents.observe(state, observedAt);
+      } catch (RuntimeException error) {
+        log.error("KAFKA_HEALTH_ALERT_STORE_FAILED type={}", error.getClass().getSimpleName());
       }
       return state;
     }

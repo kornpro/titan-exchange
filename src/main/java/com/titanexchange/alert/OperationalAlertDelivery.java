@@ -32,7 +32,9 @@ public class OperationalAlertDelivery {
     UUID root =
         UUID.fromString(
             switch (alert.kind()) {
-              case "BITCOIN_WALLET_MISMATCH",
+              case "KAFKA_HEALTH_ATTENTION",
+                  "KAFKA_HEALTH_RECOVERED",
+                  "BITCOIN_WALLET_MISMATCH",
                   "BITCOIN_WALLET_REVIEW",
                   "BITCOIN_WALLET_UNAVAILABLE" ->
                   alert.sourceId();
