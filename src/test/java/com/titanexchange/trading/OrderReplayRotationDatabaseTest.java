@@ -28,6 +28,99 @@ class OrderReplayRotationDatabaseTest extends TradingDatabaseSupport {
     replay.initialize();
   }
 
+  private void damagedSnapshot() {
+    place(BUYER_ACTOR, "first", Side.BUY, "100", "1");
+    replay.replaceSnapshot(ADMIN, UUID.randomUUID(), 1, "기준점 교체");
+    sql.update("UPDATE exchange.order_replay_snapshot SET checksum='damaged'");
+  }
+
+  @Test
+  void restorationPreservesDamagedEvidenceAndIsRetrySafe() {
+    damagedSnapshot();
+    var damaged = replayMapper.snapshot();
+    long ledger = count("ledger_entries");
+    UUID request = UUID.randomUUID();
+    var restored = replay.restoreSnapshot(ADMIN, request, 0, 1, "손상 기준점 복구");
+    assertThat(restored.status()).isEqualTo("RESTORED");
+    assertThat(restored.previousSequence()).isEqualTo(1);
+    assertThat(restored.restoredSequence()).isEqualTo(1);
+    assertThat(replay.compare().status()).isEqualTo("MATCH");
+    assertThat(replay.compare().replayedCommands()).isZero();
+    assertThat(
+            sql.queryForObject(
+                "SELECT previous_body FROM exchange.order_replay_snapshot_restorations",
+                String.class))
+        .isEqualTo(damaged.body());
+    assertThat(
+            sql.queryForObject(
+                "SELECT previous_checksum FROM exchange.order_replay_snapshot_restorations",
+                String.class))
+        .isEqualTo("damaged");
+    assertThat(count("ledger_entries")).isEqualTo(ledger);
+    assertThat(count("order_replay_journal")).isEqualTo(1);
+    assertThat(count("order_replay_snapshot_history")).isEqualTo(1);
+    assertLedgerAndReservations();
+    place(BUYER_ACTOR, "second", Side.BUY, "90", "1");
+    assertThat(replay.restoreSnapshot(ADMIN, request, 0, 1, "손상 기준점 복구")).isEqualTo(restored);
+    assertThatThrownBy(() -> replay.restoreSnapshot(ADMIN, request, 0, 2, "손상 기준점 복구"))
+        .hasMessage("REPLAY_REQUEST_CONFLICT");
+    assertThat(count("order_replay_snapshot_restorations")).isEqualTo(1);
+    assertThat(replay.compare().status()).isEqualTo("MATCH");
+  }
+
+  @Test
+  void restorationRejectsMismatchMissingAndDamagedSource() {
+    damagedSnapshot();
+    UUID request = UUID.randomUUID();
+    assertThatThrownBy(() -> replay.restoreSnapshot(ADMIN, request, 99, 1, "복구"))
+        .hasMessage("REPLAY_SNAPSHOT_NOT_FOUND");
+    sql.update("UPDATE exchange.orders SET limit_price=101");
+    assertThatThrownBy(() -> replay.restoreSnapshot(ADMIN, request, 0, 1, "복구"))
+        .hasMessage("REPLAY_NOT_MATCHED");
+    sql.update("UPDATE exchange.orders SET limit_price=100");
+    sql.update("UPDATE exchange.order_replay_journal SET checksum='damaged'");
+    assertThatThrownBy(() -> replay.restoreSnapshot(ADMIN, request, 0, 1, "복구"))
+        .hasMessage("REPLAY_CHECKSUM_MISMATCH");
+    assertThat(replayMapper.snapshot().checksum()).isEqualTo("damaged");
+    assertThat(count("order_replay_snapshot_restorations")).isZero();
+  }
+
+  @Test
+  void restorationRollsBackEvidenceWhenSnapshotWriteFails() {
+    damagedSnapshot();
+    sql.execute(
+        "ALTER TABLE exchange.order_replay_snapshot ADD CONSTRAINT test_restore_failure"
+            + " CHECK(checksum='damaged')");
+    try {
+      assertThatThrownBy(() -> replay.restoreSnapshot(ADMIN, UUID.randomUUID(), 0, 1, "복구"))
+          .isInstanceOf(org.springframework.dao.DataAccessException.class);
+      assertThat(count("order_replay_snapshot_restorations")).isZero();
+      assertThat(replayMapper.snapshot().checksum()).isEqualTo("damaged");
+    } finally {
+      sql.execute(
+          "ALTER TABLE exchange.order_replay_snapshot DROP CONSTRAINT test_restore_failure");
+    }
+  }
+
+  @Test
+  void restorationRejectsOrderArrivingAfterComparison() {
+    damagedSnapshot();
+    var observed = spy(replayMapper);
+    doAnswer(
+            call -> {
+              place(BUYER_ACTOR, "during-restore", Side.BUY, "90", "1");
+              return replayMapper.lockSequence();
+            })
+        .when(observed)
+        .lockSequence();
+    var candidate = new OrderReplayService(observed, transactionManager);
+    assertThatThrownBy(() -> candidate.restoreSnapshot(ADMIN, UUID.randomUUID(), 0, 1, "복구"))
+        .hasMessage("REPLAY_STATE_CHANGED");
+    assertThat(count("order_replay_snapshot_restorations")).isZero();
+    assertThat(replayMapper.snapshot().checksum()).isEqualTo("damaged");
+    assertThat(replay.compareArchived(0).comparedSequence()).isEqualTo(2);
+  }
+
   @Test
   void selectedArchiveReplaysWithoutRepairingDamagedCurrentSnapshot() {
     place(BUYER_ACTOR, "first", Side.BUY, "100", "1");

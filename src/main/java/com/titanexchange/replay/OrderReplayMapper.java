@@ -83,4 +83,45 @@ public interface OrderReplayMapper {
       "SELECT sequence,next_sequence,admin_id::text,request_id::text,reason,recorded_at FROM"
           + " exchange.order_replay_snapshot_history ORDER BY sequence DESC LIMIT 20")
   List<History> history();
+
+  record Restoration(
+      long sourceSequence, long previousSequence, long restoredSequence, String reason) {}
+
+  @Select(
+      "SELECT source_sequence,previous_sequence,restored_sequence,reason FROM"
+          + " exchange.order_replay_snapshot_restorations WHERE admin_id=#{admin} AND"
+          + " request_id=#{request}")
+  Restoration previousRestoration(
+      @Param("admin") java.util.UUID admin, @Param("request") java.util.UUID request);
+
+  @Insert(
+      "INSERT INTO"
+          + " exchange.order_replay_snapshot_restorations(admin_id,request_id,source_sequence,previous_sequence,previous_body,previous_checksum,restored_sequence,restored_checksum,reason,root_uuid,uuid)"
+          + " VALUES(#{admin},#{request},#{source},#{old.sequence},#{old.body},#{old.checksum},#{next},#{checksum},#{reason},#{root},#{uuid})")
+  void recordRestoration(
+      @Param("admin") java.util.UUID admin,
+      @Param("request") java.util.UUID request,
+      @Param("source") long source,
+      @Param("old") Entry old,
+      @Param("next") long next,
+      @Param("checksum") String checksum,
+      @Param("reason") String reason,
+      @Param("root") java.util.UUID root,
+      @Param("uuid") java.util.UUID uuid);
+
+  record RestorationHistory(
+      long id,
+      long sourceSequence,
+      long previousSequence,
+      long restoredSequence,
+      String adminId,
+      String requestId,
+      String reason,
+      java.time.Instant recordedAt) {}
+
+  @Select(
+      "SELECT"
+          + " id,source_sequence,previous_sequence,restored_sequence,admin_id::text,request_id::text,reason,recorded_at"
+          + " FROM exchange.order_replay_snapshot_restorations ORDER BY id DESC LIMIT 20")
+  List<RestorationHistory> restorations();
 }

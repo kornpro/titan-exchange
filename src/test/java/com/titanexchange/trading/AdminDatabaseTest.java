@@ -87,6 +87,42 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   @Autowired com.titanexchange.replay.OrderReplayService orderReplay;
 
   @Test
+  void snapshotRestoreRequiresPermissionCsrfAndExplicitSequences() throws Exception {
+    orderReplay.initialize();
+    place(BUYER_ACTOR, "restore", Side.BUY, "100", "1");
+    orderReplay.replaceSnapshot(ADMIN, UUID.randomUUID(), 1, "교체");
+    sql.update("UPDATE exchange.order_replay_snapshot SET checksum='damaged'");
+    String endpoint = "/admin/order-replay/snapshot/restore";
+    String body =
+        "{\"requestId\":\""
+            + UUID.randomUUID()
+            + "\",\"sourceSequence\":0,\"expectedSequence\":1,\"reason\":\"복구\"}";
+    web.perform(
+            post(endpoint).with(login()).with(csrf()).contentType("application/json").content(body))
+        .andExpect(status().isForbidden());
+    grantBalanceRun();
+    web.perform(post(endpoint).with(login()).contentType("application/json").content(body))
+        .andExpect(status().isForbidden());
+    web.perform(
+            post(endpoint)
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(body.replace("\"sourceSequence\":0,", "")))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            post(endpoint).with(login()).with(csrf()).contentType("application/json").content(body))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RESTORED"));
+    web.perform(get("/admin/order-replay/restorations").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].sourceSequence").value(0));
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/order-replay/restorations").with(login()))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
   void snapshotRotationRequiresWritePermissionCsrfAndValidRequest() throws Exception {
     orderReplay.initialize();
     place(BUYER_ACTOR, "rotation", Side.BUY, "100", "1");

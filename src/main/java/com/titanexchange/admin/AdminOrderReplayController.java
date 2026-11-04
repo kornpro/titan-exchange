@@ -58,6 +58,51 @@ public class AdminOrderReplayController {
     }
   }
 
+  public record RestoreRequest(
+      UUID requestId, Long sourceSequence, Long expectedSequence, String reason) {}
+
+  @GetMapping("/admin/order-replay/restorations")
+  ResponseEntity<?> restorations() {
+    try {
+      return ResponseEntity.ok(replay.restorations());
+    } catch (org.springframework.dao.DataAccessException error) {
+      return ResponseEntity.status(503).body(Map.of("status", "DATABASE_UNAVAILABLE"));
+    }
+  }
+
+  @PostMapping("/admin/order-replay/snapshot/restore")
+  ResponseEntity<?> restore(@RequestBody RestoreRequest body, HttpServletRequest request) {
+    if (body.requestId() == null
+        || body.sourceSequence() == null
+        || body.expectedSequence() == null)
+      return ResponseEntity.badRequest().body(Map.of("status", "REPLAY_REQUEST_INVALID"));
+    AdminAccess admin = (AdminAccess) request.getAttribute(AdminAuthorization.REQUEST_ATTRIBUTE);
+    try {
+      return ResponseEntity.ok(
+          replay.restoreSnapshot(
+              UUID.fromString(admin.id()),
+              body.requestId(),
+              body.sourceSequence(),
+              body.expectedSequence(),
+              body.reason()));
+    } catch (IllegalArgumentException error) {
+      return ResponseEntity.badRequest().body(Map.of("status", "REPLAY_REQUEST_INVALID"));
+    } catch (IllegalStateException error) {
+      String code = error.getMessage();
+      if ("REPLAY_SNAPSHOT_NOT_FOUND".equals(code))
+        return ResponseEntity.status(404).body(Map.of("status", code));
+      if (java.util.Set.of(
+              "REPLAY_NOT_MATCHED",
+              "REPLAY_STATE_CHANGED",
+              "REPLAY_REQUEST_CONFLICT",
+              "REPLAY_NOT_INITIALIZED")
+          .contains(code)) return ResponseEntity.status(409).body(Map.of("status", code));
+      return ResponseEntity.status(503).body(Map.of("status", "REPLAY_UNAVAILABLE"));
+    } catch (org.springframework.dao.DataAccessException error) {
+      return ResponseEntity.status(503).body(Map.of("status", "DATABASE_UNAVAILABLE"));
+    }
+  }
+
   @PostMapping("/admin/order-replay/snapshot")
   ResponseEntity<?> replace(@RequestBody SnapshotRequest body, HttpServletRequest request) {
     if (body.requestId() == null)

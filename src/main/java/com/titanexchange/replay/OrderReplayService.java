@@ -201,6 +201,92 @@ public class OrderReplayService {
     }
   }
 
+  public record Restored(
+      String status, long sourceSequence, long previousSequence, long restoredSequence) {}
+
+  private record RestorePreparation(
+      OrderReplayMapper.Restoration saved, OrderReplayMapper.Entry current, Inspection checked) {}
+
+  /** 보관본으로 검증한 현재 주문 상태를 새 기준점으로 저장합니다. 금융 데이터는 바꾸지 않습니다. */
+  public Restored restoreSnapshot(
+      UUID admin, UUID request, long sourceSequence, long expectedSequence, String reason) {
+    Objects.requireNonNull(admin);
+    Objects.requireNonNull(request);
+    if (sourceSequence < 0
+        || expectedSequence < 0
+        || reason == null
+        || reason.isBlank()
+        || reason.length() > 500) throw new IllegalArgumentException("REPLAY_REQUEST_INVALID");
+    String normalizedReason = reason.strip();
+    if (!comparisonSlot.tryAcquire()) throw new IllegalStateException("REPLAY_COMPARISON_BUSY");
+    try {
+      RestorePreparation prepared =
+          read.execute(
+              status -> {
+                var saved = mapper.previousRestoration(admin, request);
+                if (saved != null) return new RestorePreparation(saved, null, null);
+                long through = mapper.sequence();
+                var current = mapper.snapshot();
+                if (current == null) throw new IllegalStateException("REPLAY_NOT_INITIALIZED");
+                var source = mapper.archivedSnapshot(sourceSequence);
+                if (source == null) throw new IllegalStateException("REPLAY_SNAPSHOT_NOT_FOUND");
+                return new RestorePreparation(null, current, inspectSnapshot(source, through));
+              });
+      if (prepared.saved() != null)
+        return savedRestoration(
+            prepared.saved(), sourceSequence, expectedSequence, normalizedReason);
+      Inspection checked = prepared.checked();
+      if (!checked.comparison().status().equals("MATCH"))
+        throw new IllegalStateException("REPLAY_NOT_MATCHED");
+      if (checked.comparison().comparedSequence() != expectedSequence)
+        throw new IllegalStateException("REPLAY_STATE_CHANGED");
+      String nextChecksum = checksum(checked.body());
+      return replace.execute(
+          status -> {
+            long latest = mapper.lockSequence();
+            var saved = mapper.previousRestoration(admin, request);
+            if (saved != null)
+              return savedRestoration(saved, sourceSequence, expectedSequence, normalizedReason);
+            if (latest != expectedSequence
+                || !Objects.equals(mapper.snapshot(), prepared.current())
+                || !Objects.equals(mapper.archivedSnapshot(sourceSequence), checked.original()))
+              throw new IllegalStateException("REPLAY_STATE_CHANGED");
+            var trace = com.titanexchange.logging.MdcScope.current();
+            if (trace == null) trace = com.titanexchange.logging.TraceContext.root();
+            mapper.recordRestoration(
+                admin,
+                request,
+                sourceSequence,
+                prepared.current(),
+                expectedSequence,
+                nextChecksum,
+                normalizedReason,
+                UUID.fromString(trace.rootUuid()),
+                UUID.fromString(trace.uuid()));
+            if (mapper.replaceSnapshot(
+                    prepared.current().sequence(), expectedSequence, checked.body(), nextChecksum)
+                != 1) throw new IllegalStateException("REPLAY_STATE_CHANGED");
+            return new Restored(
+                "RESTORED", sourceSequence, prepared.current().sequence(), expectedSequence);
+          });
+    } finally {
+      comparisonSlot.release();
+    }
+  }
+
+  private Restored savedRestoration(
+      OrderReplayMapper.Restoration saved, long source, long expected, String reason) {
+    if (saved.sourceSequence() != source
+        || saved.restoredSequence() != expected
+        || !saved.reason().equals(reason))
+      throw new IllegalStateException("REPLAY_REQUEST_CONFLICT");
+    return new Restored("RESTORED", source, saved.previousSequence(), expected);
+  }
+
+  public List<OrderReplayMapper.RestorationHistory> restorations() {
+    return read.execute(status -> mapper.restorations());
+  }
+
   private Replacement savedReplacement(
       OrderReplayMapper.Rotation saved, long expected, String reason) {
     if (saved.nextSequence() != expected || !saved.reason().equals(reason))
