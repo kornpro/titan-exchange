@@ -87,6 +87,95 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   @Autowired com.titanexchange.replay.OrderReplayService orderReplay;
 
   @Test
+  void replayPageRendersComparisonAndSubmitsProtectedRecovery() throws Exception {
+    web.perform(get("/admin/replay")).andExpect(status().is3xxRedirection());
+    web.perform(get("/admin/replay").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(view().name("admin/replay"))
+        .andExpect(model().attributeDoesNotExist("comparison"));
+    orderReplay.initialize();
+    place(BUYER_ACTOR, "page-restore", Side.BUY, "100", "1");
+    orderReplay.replaceSnapshot(ADMIN, UUID.randomUUID(), 1, "교체");
+    sql.update("UPDATE exchange.order_replay_snapshot SET checksum='damaged'");
+    web.perform(get("/admin/replay").param("compare", "true").with(login()))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(model().attributeExists("problem"));
+    var viewer =
+        web.perform(
+                get("/admin/replay").param("compare", "true").param("source", "0").with(login()))
+            .andExpect(status().isOk())
+            .andReturn();
+    assertThat(viewer.getResponse().getContentAsString()).doesNotContain("현재 기준점 복구 요청");
+    String id = UUID.randomUUID().toString();
+    var restore =
+        post("/admin/replay/restore")
+            .param("requestId", id)
+            .param("sourceSequence", "0")
+            .param("expectedSequence", "1")
+            .param("reason", "<script>unsafe</script>");
+    web.perform(restore.with(login()).with(csrf())).andExpect(status().isForbidden());
+    grantBalanceRun();
+    var operator =
+        web.perform(
+                get("/admin/replay").param("compare", "true").param("source", "0").with(login()))
+            .andExpect(status().isOk())
+            .andReturn();
+    assertThat(operator.getResponse().getContentAsString())
+        .contains("현재 기준점 복구 요청", "name=\"_csrf\"");
+    web.perform(
+            post("/admin/replay/restore")
+                .with(login())
+                .param("requestId", id)
+                .param("sourceSequence", "0")
+                .param("expectedSequence", "1")
+                .param("reason", "복구"))
+        .andExpect(status().isForbidden());
+    web.perform(restore.with(login()).with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(view().name("admin/replay-result"))
+        .andExpect(model().attributeExists("result"));
+    web.perform(restore.with(login()).with(csrf())).andExpect(status().isOk());
+    assertThat(count("order_replay_snapshot_restorations")).isEqualTo(1);
+    var history =
+        web.perform(get("/admin/replay").with(login())).andExpect(status().isOk()).andReturn();
+    assertThat(history.getResponse().getContentAsString())
+        .contains("&lt;script&gt;unsafe&lt;/script&gt;")
+        .doesNotContain("<script>unsafe</script>");
+    web.perform(get("/admin/replay").with(login()).param("compare", "true").param("source", "99"))
+        .andExpect(status().isNotFound());
+    web.perform(post("/admin/replay/restore").with(login()).with(csrf()).param("requestId", id))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            post("/admin/replay/restore")
+                .with(login())
+                .with(csrf())
+                .param("requestId", UUID.randomUUID().toString())
+                .param("sourceSequence", "0")
+                .param("expectedSequence", "2")
+                .param("reason", "오래된 비교 결과"))
+        .andExpect(status().isConflict())
+        .andExpect(model().attributeDoesNotExist("retry"));
+    sql.update("UPDATE exchange.order_replay_journal SET checksum='damaged'");
+    String retryId = UUID.randomUUID().toString();
+    var retryPage =
+        web.perform(
+                post("/admin/replay/restore")
+                    .with(login())
+                    .with(csrf())
+                    .param("requestId", retryId)
+                    .param("sourceSequence", "0")
+                    .param("expectedSequence", "1")
+                    .param("reason", "재확인"))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(model().attribute("retry", true))
+            .andReturn();
+    assertThat(retryPage.getResponse().getContentAsString()).contains(retryId, "같은 요청으로 재확인");
+    assertThat(count("order_replay_snapshot_restorations")).isEqualTo(1);
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/replay").with(login())).andExpect(status().isForbidden());
+  }
+
+  @Test
   void snapshotRestoreRequiresPermissionCsrfAndExplicitSequences() throws Exception {
     orderReplay.initialize();
     place(BUYER_ACTOR, "restore", Side.BUY, "100", "1");
