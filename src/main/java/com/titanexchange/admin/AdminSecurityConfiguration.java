@@ -98,7 +98,8 @@ public class AdminSecurityConfiguration {
                     "/admin/kafka",
                     "/admin/kafka/retention",
                     "/admin/order-replay",
-                    "/admin/order-replay/snapshots")
+                    "/admin/order-replay/snapshots",
+                    "/admin/order-replay/snapshots/*/compare")
                 .access(access.require("ORDER_READ"))
                 .requestMatchers(HttpMethod.POST, "/admin/order-replay/snapshot")
                 .access(access.require("REPLAY_SNAPSHOT_WRITE"))

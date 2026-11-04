@@ -71,8 +71,17 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
     web.perform(get("/admin/order-replay").with(login()))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.status").value("REPLAY_UNAVAILABLE"));
+    web.perform(get("/admin/order-replay/snapshots/0/compare"))
+        .andExpect(status().is3xxRedirection());
+    web.perform(get("/admin/order-replay/snapshots/0/compare").with(login()))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.status").value("REPLAY_SNAPSHOT_NOT_FOUND"));
+    web.perform(get("/admin/order-replay/snapshots/-1/compare").with(login()))
+        .andExpect(status().isBadRequest());
     sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
     web.perform(get("/admin/order-replay").with(login())).andExpect(status().isForbidden());
+    web.perform(get("/admin/order-replay/snapshots/0/compare").with(login()))
+        .andExpect(status().isForbidden());
   }
 
   @Autowired com.titanexchange.replay.OrderReplayService orderReplay;
@@ -115,6 +124,10 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
                 .content(body))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.snapshotSequence").value(1));
+    web.perform(get("/admin/order-replay/snapshots/0/compare").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.snapshotSequence").value(0))
+        .andExpect(jsonPath("$.status").value("MATCH"));
     web.perform(get("/admin/order-replay/snapshots").with(login()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].nextSequence").value(1));

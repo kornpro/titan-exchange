@@ -69,6 +69,23 @@ public class OrderReplayService {
     }
   }
 
+  /** 지정한 과거 기준점만 사용합니다. 현재 기준점이 손상돼도 덮어쓰지 않습니다. */
+  public Comparison compareArchived(long sequence) {
+    if (sequence < 0) throw new IllegalArgumentException("REPLAY_REQUEST_INVALID");
+    if (!comparisonSlot.tryAcquire()) throw new IllegalStateException("REPLAY_COMPARISON_BUSY");
+    try {
+      return read.execute(
+          status -> {
+            long through = mapper.sequence();
+            var snapshot = mapper.archivedSnapshot(sequence);
+            if (snapshot == null) throw new IllegalStateException("REPLAY_SNAPSHOT_NOT_FOUND");
+            return inspectSnapshot(snapshot, through).comparison();
+          });
+    } finally {
+      comparisonSlot.release();
+    }
+  }
+
   private record Inspection(Comparison comparison, OrderReplayMapper.Entry original, String body) {}
 
   private Inspection inspectSnapshot() {
@@ -76,6 +93,10 @@ public class OrderReplayService {
     var snapshot = mapper.snapshot();
     if (snapshot == null)
       return new Inspection(new Comparison("NOT_INITIALIZED", 0, through, 0, 0, 0, 0), null, null);
+    return inspectSnapshot(snapshot, through);
+  }
+
+  private Inspection inspectSnapshot(OrderReplayMapper.Entry snapshot, long through) {
     if (snapshot.sequence() > through) throw new IllegalStateException("REPLAY_SEQUENCE_INVALID");
     Map<String, JsonNode> replayed = new HashMap<>();
     apply(replayed, snapshot);

@@ -10,6 +10,11 @@ public interface OrderReplayMapper {
   @Select("SELECT sequence,body,checksum FROM exchange.order_replay_snapshot WHERE id=1")
   Entry snapshot();
 
+  @Select(
+      "SELECT sequence,body,checksum FROM exchange.order_replay_snapshot_history WHERE"
+          + " sequence=#{sequence}")
+  Entry archivedSnapshot(@Param("sequence") long sequence);
+
   @Select("SELECT last_command_sequence FROM exchange.engine_state WHERE id=1 FOR UPDATE")
   long lockSequence();
 

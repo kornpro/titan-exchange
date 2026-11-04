@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,6 +26,21 @@ public class AdminOrderReplayController {
     try {
       return ResponseEntity.ok(replay.compare());
     } catch (IllegalStateException error) {
+      return ResponseEntity.status(503).body(Map.of("status", "REPLAY_UNAVAILABLE"));
+    } catch (org.springframework.dao.DataAccessException error) {
+      return ResponseEntity.status(503).body(Map.of("status", "DATABASE_UNAVAILABLE"));
+    }
+  }
+
+  @GetMapping("/admin/order-replay/snapshots/{sequence}/compare")
+  ResponseEntity<?> compareArchived(@PathVariable long sequence) {
+    try {
+      return ResponseEntity.ok(replay.compareArchived(sequence));
+    } catch (IllegalArgumentException error) {
+      return ResponseEntity.badRequest().body(Map.of("status", "REPLAY_REQUEST_INVALID"));
+    } catch (IllegalStateException error) {
+      if ("REPLAY_SNAPSHOT_NOT_FOUND".equals(error.getMessage()))
+        return ResponseEntity.status(404).body(Map.of("status", "REPLAY_SNAPSHOT_NOT_FOUND"));
       return ResponseEntity.status(503).body(Map.of("status", "REPLAY_UNAVAILABLE"));
     } catch (org.springframework.dao.DataAccessException error) {
       return ResponseEntity.status(503).body(Map.of("status", "DATABASE_UNAVAILABLE"));

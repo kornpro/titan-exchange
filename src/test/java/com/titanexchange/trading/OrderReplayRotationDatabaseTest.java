@@ -29,6 +29,51 @@ class OrderReplayRotationDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void selectedArchiveReplaysWithoutRepairingDamagedCurrentSnapshot() {
+    place(BUYER_ACTOR, "first", Side.BUY, "100", "1");
+    replay.replaceSnapshot(ADMIN, UUID.randomUUID(), 1, "첫 교체");
+    place(BUYER_ACTOR, "second", Side.BUY, "90", "1");
+    replay.replaceSnapshot(ADMIN, UUID.randomUUID(), 2, "둘째 교체");
+    sql.update("UPDATE exchange.order_replay_snapshot SET checksum='damaged'");
+    var damaged = replayMapper.snapshot();
+    long ledgerBefore = count("ledger_entries");
+    assertThatThrownBy(() -> replay.compare()).hasMessage("REPLAY_CHECKSUM_MISMATCH");
+    var oldest = replay.compareArchived(0);
+    assertThat(oldest.status()).isEqualTo("MATCH");
+    assertThat(oldest.snapshotSequence()).isZero();
+    assertThat(oldest.comparedSequence()).isEqualTo(2);
+    assertThat(oldest.replayedCommands()).isEqualTo(2);
+    var newer = replay.compareArchived(1);
+    assertThat(newer.status()).isEqualTo("MATCH");
+    assertThat(newer.snapshotSequence()).isEqualTo(1);
+    assertThat(newer.replayedCommands()).isEqualTo(1);
+    assertThat(replayMapper.snapshot()).isEqualTo(damaged);
+    assertThat(count("ledger_entries")).isEqualTo(ledgerBefore);
+    assertThat(count("order_replay_snapshot_history")).isEqualTo(2);
+    assertThat(count("order_replay_journal")).isEqualTo(2);
+    assertLedgerAndReservations();
+    sql.update("UPDATE exchange.orders SET limit_price=101 WHERE limit_price=100");
+    assertThat(replay.compareArchived(0).status()).isEqualTo("MISMATCH");
+  }
+
+  @Test
+  void archivedComparisonRejectsMissingDamagedAndIncompleteRecords() {
+    assertThatThrownBy(() -> replay.compareArchived(-1)).hasMessage("REPLAY_REQUEST_INVALID");
+    assertThatThrownBy(() -> replay.compareArchived(0)).hasMessage("REPLAY_SNAPSHOT_NOT_FOUND");
+    place(BUYER_ACTOR, "first", Side.BUY, "100", "1");
+    replay.replaceSnapshot(ADMIN, UUID.randomUUID(), 1, "교체");
+    sql.update("UPDATE exchange.order_replay_snapshot_history SET checksum='damaged'");
+    assertThatThrownBy(() -> replay.compareArchived(0)).hasMessage("REPLAY_CHECKSUM_MISMATCH");
+    sql.update(
+        "UPDATE exchange.order_replay_snapshot_history SET"
+            + " checksum=encode(sha256(convert_to(body,'UTF8')),'hex')");
+    sql.update("UPDATE exchange.order_replay_journal SET checksum='damaged'");
+    assertThatThrownBy(() -> replay.compareArchived(0)).hasMessage("REPLAY_CHECKSUM_MISMATCH");
+    sql.update("DELETE FROM exchange.order_replay_journal");
+    assertThatThrownBy(() -> replay.compareArchived(0)).hasMessage("REPLAY_JOURNAL_GAP");
+  }
+
+  @Test
   void rotationPreservesHistoryJournalAndRetryResultWhileNewOrdersContinue() {
     place(BUYER_ACTOR, "first", Side.BUY, "100", "1");
     UUID request = UUID.randomUUID();
