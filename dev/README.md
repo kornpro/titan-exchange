@@ -113,3 +113,6 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 ### 선택형 Kafka 확정 결과 전달
 
 `./dev/kafka/start.sh`로 Kafka 4.1.1과 기본 topic을 준비하고 앱 실행 환경에 `KAFKA_ENABLED=true`를 넣습니다. 주소는 localhost:19092이며 기본 옵션 false입니다. `./dev/services.sh stop kafka`로 브로커만 정지합니다. `KAFKA_WORKER_ENABLED=false`는 대기를 기록하되 작업자를 자동 실행하지 않는 점검 옵션입니다. [설치·중복·실패 설명](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/performance-ha/kafka-order-results.md). 격리 검증은 `python3 dev/kafka/verify.py`입니다.
+
+
+담당/대기 엔진의 별도 실습은 [HA 안내](ha/README.md)를 따릅니다. 기존 HTTPS 앱을 변경하지 않습니다.

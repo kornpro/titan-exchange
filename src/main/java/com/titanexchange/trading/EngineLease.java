@@ -16,6 +16,12 @@ final class EngineLease implements AutoCloseable {
   }
 
   static EngineLease acquire(DataSource dataSource) {
+    EngineLease lease = tryAcquire(dataSource);
+    if (lease == null) throw new IllegalStateException("ENGINE_ALREADY_OWNED");
+    return lease;
+  }
+
+  static EngineLease tryAcquire(DataSource dataSource) {
     Connection connection = null;
     try {
       connection = dataSource.getConnection();
@@ -24,8 +30,11 @@ final class EngineLease implements AutoCloseable {
           connection.prepareStatement("SELECT pg_try_advisory_lock(71002,1)")) {
         lock.setQueryTimeout(3);
         try (ResultSet result = lock.executeQuery()) {
-          if (!result.next() || !result.getBoolean(1))
-            throw new IllegalStateException("ENGINE_ALREADY_OWNED");
+          if (!result.next()) throw new SQLException("소유권 조회 결과가 없습니다.");
+          if (!result.getBoolean(1)) {
+            connection.close();
+            return null;
+          }
         }
       }
       UUID owner = UUID.randomUUID();

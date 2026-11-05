@@ -134,6 +134,11 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
 
   @Test
   void engineTimingsRequireCurrentOrderReadPermission() throws Exception {
+    web.perform(get("/admin/engine/failover")).andExpect(status().is3xxRedirection());
+    web.perform(get("/admin/engine/failover").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.enabled").value(false))
+        .andExpect(jsonPath("$.engine.state").value("STOPPED"));
     web.perform(get("/admin/engine/timings")).andExpect(status().is3xxRedirection());
     web.perform(get("/admin/engine/timings").with(login()))
         .andExpect(status().isOk())
@@ -141,6 +146,7 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
         .andExpect(jsonPath("$.timings.queueWait.count").isNumber());
     sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
     web.perform(get("/admin/engine/timings").with(login())).andExpect(status().isForbidden());
+    web.perform(get("/admin/engine/failover").with(login())).andExpect(status().isForbidden());
   }
 
   @Test

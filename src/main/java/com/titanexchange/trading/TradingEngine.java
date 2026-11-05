@@ -22,6 +22,7 @@ public class TradingEngine implements SmartLifecycle {
   public enum State {
     STOPPED,
     STARTING,
+    STANDBY,
     RUNNING,
     STOPPING,
     FAILED
@@ -45,7 +46,10 @@ public class TradingEngine implements SmartLifecycle {
   private Thread worker;
   private EngineLease lease;
   private Map<UUID, IndexedOrderBook> books;
-  private long sequence;
+  private volatile long sequence;
+
+  @Value("${titan.ha.enabled:false}")
+  private boolean haEnabled;
 
   /** 직접 생성하는 격리 검증 엔진은 별도 지표 저장소를 사용합니다. */
   public TradingEngine(
@@ -104,18 +108,35 @@ public class TradingEngine implements SmartLifecycle {
 
   @Override
   public boolean isAutoStartup() {
-    return autoStart;
+    return autoStart && !haEnabled;
   }
 
   @Override
   public void start() {
+    startInternal(false);
+  }
+
+  /** 다른 담당자가 있으면 실패시키지 않고 다음 인수 기회를 기다립니다. */
+  public boolean tryPromote() {
+    return startInternal(true);
+  }
+
+  private boolean startInternal(boolean standbyAllowed) {
     synchronized (gate) {
-      if (state == State.RUNNING) return;
-      if (worker != null && worker.isAlive())
+      if (state == State.RUNNING) return true;
+      if (worker != null && worker.isAlive()) {
+        if (standbyAllowed) return false;
         throw new IllegalStateException("이전 거래 스레드가 아직 종료되지 않았습니다.");
+      }
       state = State.STARTING;
+      lease = null;
       try {
-        lease = EngineLease.acquire(dataSource);
+        lease =
+            standbyAllowed ? EngineLease.tryAcquire(dataSource) : EngineLease.acquire(dataSource);
+        if (lease == null) {
+          state = State.STANDBY;
+          return false;
+        }
         var recovered = service.recover(lease.token());
         books = recovered.books();
         sequence = recovered.sequence();
@@ -123,12 +144,26 @@ public class TradingEngine implements SmartLifecycle {
         state = State.RUNNING;
         worker.start();
         log.info("ENGINE_READY epoch={} sequence={}", lease.token().epoch(), sequence);
+        return true;
       } catch (RuntimeException | Error error) {
         state = State.FAILED;
         if (lease != null) lease.close();
         books = null;
         throw error;
       }
+    }
+  }
+
+  public record Ownership(State state, Long epoch, String owner, long sequence) {}
+
+  public Ownership ownership() {
+    synchronized (gate) {
+      var token = lease == null ? null : lease.token();
+      return new Ownership(
+          state,
+          token == null ? null : token.epoch(),
+          token == null ? null : token.owner().toString(),
+          sequence);
     }
   }
 
@@ -267,6 +302,7 @@ public class TradingEngine implements SmartLifecycle {
     Thread running;
     synchronized (gate) {
       if (state == State.RUNNING) state = State.STOPPING;
+      else if (state == State.STANDBY) state = State.STOPPED;
       failQueued();
       running = worker;
     }

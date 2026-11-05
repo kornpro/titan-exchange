@@ -130,6 +130,9 @@ titan:
     audience: ${JWT_AUDIENCE:}
   replay:
     archive-directory: ${FINANCIAL_ARCHIVE_DIRECTORY:dev/runtime/financial-archives}
+  ha:
+    enabled: ${TRADING_HA_ENABLED:false}
+    poll-millis: ${TRADING_HA_POLL_MILLIS:1000}
   trading:
     record-matching-replay: ${TRADING_RECORD_MATCHING_REPLAY:false}
     initialize-replay-snapshot: ${TRADING_INITIALIZE_REPLAY_SNAPSHOT:false}

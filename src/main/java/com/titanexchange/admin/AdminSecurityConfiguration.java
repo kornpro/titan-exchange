@@ -95,6 +95,7 @@ public class AdminSecurityConfiguration {
                     HttpMethod.GET,
                     "/admin/orders",
                     "/admin/engine/timings",
+                    "/admin/engine/failover",
                     "/admin/kafka",
                     "/admin/kafka/retention",
                     "/admin/order-replay",
