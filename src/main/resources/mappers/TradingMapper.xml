@@ -99,6 +99,12 @@
       WHERE b.reserved &lt;&gt; COALESCE(o.amount,0) + COALESCE(w.amount,0)
     )
   </select>
+  <insert id="appendFinancialJournal">
+    INSERT INTO exchange.financial_replay_journal(sequence,command_id,body,checksum)
+    SELECT f.sequence,c.id,f.body,encode(sha256(convert_to(f.body,'UTF8')),'hex')
+    FROM exchange.financial_replay_commands f JOIN exchange.commands c ON c.command_sequence=f.sequence
+    WHERE f.sequence=#{sequence} AND EXISTS(SELECT 1 FROM exchange.financial_replay_snapshot WHERE id=1)
+  </insert>
   <insert id="appendReplayJournal">
     INSERT INTO exchange.order_replay_journal(sequence,command_id,body,checksum)
     SELECT c.command_sequence,c.id,payload.body,

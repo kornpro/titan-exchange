@@ -49,6 +49,74 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void financialRecoveryRequiresSuperadminAndCsrf() throws Exception {
+    web.perform(get("/admin/financial-replay")).andExpect(status().is3xxRedirection());
+    web.perform(get("/admin/financial-replay").with(login())).andExpect(status().isConflict());
+    web.perform(get("/admin/replay/financial").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("잔고·응답 복구")));
+    String reason = "{\"reason\":\"기준 잔고 확인\"}";
+    web.perform(
+            post("/admin/financial-replay/checkpoint")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(reason))
+        .andExpect(status().isForbidden());
+    sql.update(
+        "INSERT INTO exchange.admin_role_members(admin_id,role_id) SELECT ?,id FROM"
+            + " exchange.admin_roles WHERE code='SUPERADMIN'",
+        ADMIN);
+    web.perform(
+            post("/admin/financial-replay/checkpoint")
+                .with(login())
+                .contentType("application/json")
+                .content(reason))
+        .andExpect(status().isForbidden());
+    web.perform(
+            post("/admin/financial-replay/checkpoint")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(reason))
+        .andExpect(status().isOk());
+    web.perform(get("/admin/financial-replay").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("MATCH"));
+    web.perform(
+            post("/admin/financial-replay/restore")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(
+                    "{\"requestId\":\""
+                        + UUID.randomUUID()
+                        + "\",\"expectedSequence\":0,\"reason\":\"복구\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RESTORED"));
+    web.perform(get("/admin/replay/financial").param("compare", "true").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("MATCH")));
+    web.perform(
+            post("/admin/replay/financial/checkpoint")
+                .with(login())
+                .with(csrf())
+                .param("reason", "재시도"))
+        .andExpect(status().isOk());
+    web.perform(
+            post("/admin/replay/financial/restore")
+                .with(login())
+                .param("requestId", UUID.randomUUID().toString())
+                .param("expectedSequence", "0")
+                .param("reason", "복구"))
+        .andExpect(status().isForbidden());
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/financial-replay/history").with(login()))
+        .andExpect(status().isForbidden());
+    web.perform(get("/admin/balance-decision/1").with(login())).andExpect(status().isForbidden());
+  }
+
+  @Test
   void engineTimingsRequireCurrentOrderReadPermission() throws Exception {
     web.perform(get("/admin/engine/timings")).andExpect(status().is3xxRedirection());
     web.perform(get("/admin/engine/timings").with(login()))

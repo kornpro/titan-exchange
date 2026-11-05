@@ -23,8 +23,11 @@ public interface TradingMapper {
   // 모든 확정 명령은 이 경계를 통과합니다. 기록 실패 시 금융 변경도 함께 롤백됩니다.
   default int advanceEngine(long sequence) {
     appendReplayJournal(sequence);
+    appendFinancialJournal(sequence);
     return updateEngineSequence(sequence);
   }
+
+  int appendFinancialJournal(@Param("sequence") long sequence);
 
   int appendReplayJournal(@Param("sequence") long sequence);
 

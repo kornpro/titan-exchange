@@ -98,6 +98,10 @@ public class AdminSecurityConfiguration {
                     "/admin/kafka",
                     "/admin/kafka/retention",
                     "/admin/order-replay",
+                    "/admin/financial-replay",
+                    "/admin/replay/financial",
+                    "/admin/financial-replay/history",
+                    "/admin/balance-decision/*",
                     "/admin/matching-replay/*",
                     "/admin/replay",
                     "/admin/replay/matching",
@@ -111,6 +115,13 @@ public class AdminSecurityConfiguration {
                     "/admin/order-replay/snapshot/restore",
                     "/admin/replay/restore")
                 .access(access.require("REPLAY_SNAPSHOT_WRITE"))
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/admin/financial-replay/checkpoint",
+                    "/admin/financial-replay/restore",
+                    "/admin/replay/financial/checkpoint",
+                    "/admin/replay/financial/restore")
+                .access(access.require("FINANCIAL_RECOVERY_WRITE"))
                 .requestMatchers(HttpMethod.POST, "/admin/orders/*/cancel")
                 .access(access.require("ORDER_CANCEL"))
                 .requestMatchers(HttpMethod.GET, "/admin/cancel-result")

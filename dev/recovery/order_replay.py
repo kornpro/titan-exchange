@@ -46,6 +46,8 @@ def main():
                             "--tests", "*OrderReplayRotationDatabaseTest",
                             "--tests", "*TradingEngineDatabaseTest",
                             "--tests", "*MatchingReplayDatabaseTest",
+                            "--tests", "*FinancialReplayDatabaseTest",
+                            "--tests", "*AdminDatabaseTest.financialRecoveryRequiresSuperadminAndCsrf",
                             "--tests", "*AdminDatabaseTest.matchingRangePageAndApiRequireReadPermission",
                             "--tests", "*AdminDatabaseTest.replayPageRendersComparisonAndSubmitsProtectedRecovery",
                             "--tests", "*AdminDatabaseTest.snapshotRestoreRequiresPermissionCsrfAndExplicitSequences",

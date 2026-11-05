@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('잔고·응답 복구')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header}"></header>
+<nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4">
+<h1 class="h3">잔고·응답 복구</h1>
+<p>기준 잔고에 이후 원장의 돈 이동을 다시 더합니다. 계산한 잔고와 지금 DB의 잔고가 같은지 비교합니다.</p>
+<p class="alert alert-warning">소규모 복구 실습용입니다. 각 상태 목록 1,000건, 기준점 이후 1,000명령까지 지원합니다. 실제 복구는 모든 거래 엔진을 멈춘 정비 환경에서만 가능합니다. 원장·주문·출금 기록은 수정하지 않습니다.</p>
+<p th:if="${problem}" th:text="${problem}" class="alert alert-danger" role="alert"></p>
+<p th:if="${notice}" th:text="${notice}" class="alert alert-success" role="status"></p>
+<section class="card card-body mb-3" th:if="${adminAccess.can('FINANCIAL_RECOVERY_WRITE')}">
+<h2 class="h5">1. 확인한 잔고를 출발점으로 보관</h2>
+<p>기존 잔고와 원장의 대사를 먼저 마치세요. 현재 잔고를 옳다고 믿고 시작합니다. 한 번 만들면 이후 명령부터 금융 기록을 함께 저장합니다.</p>
+<form th:action="@{/admin/replay/financial/checkpoint}" method="post">
+<label for="checkpointReason">기준점 생성 사유</label>
+<input id="checkpointReason" name="reason" required maxlength="500" class="form-control mb-2">
+<button class="btn btn-outline-primary">확인한 잔고로 기준점 생성</button>
+</form>
+</section>
+<section class="card card-body mb-3">
+<h2 class="h5">2. 기록으로 다시 계산</h2>
+<form th:action="@{/admin/replay/financial}" method="get">
+<input type="hidden" name="compare" value="true">
+<button class="btn btn-primary">잔고·응답 비교</button>
+</form>
+<div th:if="${comparison}">
+<p>결과: <strong th:text="${comparison.status}"></strong> (MATCH: 일치 / MISMATCH: 불일치)</p>
+<p>출발 순번 <span th:text="${comparison.snapshotSequence}"></span> → 끝 순번 <span th:text="${comparison.throughSequence}"></span></p>
+<p>차이: 잔고 <span th:text="${comparison.balanceDifferences}"></span>건 / 응답 <span th:text="${comparison.responseDifferences}"></span>건 / 주문 <span th:text="${comparison.orderDifferences}"></span>건 / 출금 <span th:text="${comparison.withdrawalDifferences}"></span>건</p>
+<form th:if="${comparison.restorable and comparison.status == 'MISMATCH' and adminAccess.can('FINANCIAL_RECOVERY_WRITE')}" th:action="@{/admin/replay/financial/restore}" method="post">
+<h3 class="h5">3. 정비 중 잔고·응답 복구</h3>
+<p>서버가 다시 비교한 뒤 잔고와 저장된 재요청 응답만 고칩니다. 새로운 체결이나 송금은 만들지 않습니다. 바꾸기 전 상태와 사유를 함께 보관합니다.</p>
+<input type="hidden" name="requestId" th:value="${requestId}">
+<input type="hidden" name="expectedSequence" th:value="${comparison.throughSequence}">
+<label for="restoreReason">복구 사유</label>
+<textarea id="restoreReason" name="reason" required maxlength="500" class="form-control mb-2"></textarea>
+<button class="btn btn-warning">잔고·응답 복구 요청</button>
+</form>
+</div>
+</section>
+<section><h2 class="h5">최근 복구 20건</h2>
+<p>과거 결과입니다. 현재 상태는 비교를 다시 실행해 확인하세요.</p>
+<table class="table"><thead><tr><th>순번</th><th>사유</th><th>잔고 / 응답</th></tr></thead>
+<tbody><tr th:each="item : ${history}"><td th:text="${item.sequence}"></td><td th:text="${item.reason}"></td><td><span th:text="${item.repairedBalances}"></span> / <span th:text="${item.repairedResponses}"></span></td></tr></tbody></table>
+</section>
+</main>
+</body>
+</html>

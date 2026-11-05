@@ -41,6 +41,7 @@ public class OrderTransactionService {
   private final String feeAccountSetting;
   private final com.titanexchange.replay.OrderReplayService replay;
   private final boolean initializeReplaySnapshot;
+  private final com.titanexchange.replay.BalanceDecisionService balanceDecision;
   private final com.titanexchange.replay.MatchingReplayService matchingReplay;
 
   public OrderTransactionService(
@@ -57,7 +58,9 @@ public class OrderTransactionService {
       @Value("${titan.kafka.enabled:false}") boolean kafkaEnabled,
       com.titanexchange.replay.OrderReplayService replay,
       @Value("${titan.trading.initialize-replay-snapshot:false}") boolean initializeReplaySnapshot,
-      com.titanexchange.replay.MatchingReplayService matchingReplay) {
+      com.titanexchange.replay.MatchingReplayService matchingReplay,
+      com.titanexchange.replay.BalanceDecisionService balanceDecision) {
+    this.balanceDecision = balanceDecision;
     this.matchingReplay = matchingReplay;
     this.replay = replay;
     this.initializeReplaySnapshot = initializeReplaySnapshot;
@@ -533,7 +536,10 @@ public class OrderTransactionService {
     String reservedAsset = incoming.side() == Side.BUY ? market.quoteAsset() : market.baseAsset();
     BigDecimal available = mapper.available(customer.id(), reservedAsset);
     if (available == null || available.compareTo(initialReservation) < 0) {
-      return reject(command, "INSUFFICIENT_BALANCE");
+      var rejected = reject(command, "INSUFFICIENT_BALANCE");
+      balanceDecision.record(
+          command.sequence(), command.id(), incoming, rules, available, initialReservation, false);
+      return rejected;
     }
     UUID feeAccount = configuredFeeAccount();
 
@@ -576,6 +582,8 @@ public class OrderTransactionService {
     log.info("MATCH_PLAN_CREATED trade_count={}", plan.trades().size());
     // 4. 새 주문 대금 또는 판매 자산을 예약하고 같은 증감을 원장에 남깁니다.
     mapper.insertCommand(command, "ORDER_ACCEPTED", true);
+    balanceDecision.record(
+        command.sequence(), command.id(), incoming, rules, available, initialReservation, true);
     matchingReplay.record(command.sequence(), command.id(), incoming, calculationBook, plan);
     mapper.ensureBalance(customer.id(), reservedAsset);
     mapper.insertOrder(command, incoming, reservedAsset, initialReservation);
@@ -760,10 +768,7 @@ public class OrderTransactionService {
   }
 
   private BigDecimal reservation(LimitOrder order, BigDecimal remaining, MarketRules rules) {
-    if (remaining.signum() == 0) return BigDecimal.ZERO;
-    if (order.side() == Side.SELL) return remaining;
-    BigDecimal amount = order.price().multiply(remaining);
-    return amount.add(rules.calculateFee(amount));
+    return OrderReservation.required(order, remaining, rules);
   }
 
   private void requireStorable(BigDecimal amount) {
