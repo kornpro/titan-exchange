@@ -15,6 +15,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** 실행 도구가 새로 만든 DB에만 실행합니다. 백업을 위해 테스트 종료 시 데이터를 보존합니다. */
 @Tag("backup-restore")
 class BackupRestoreTest extends TradingDatabaseSupport {
+  private static final UUID ARCHIVE_ADMIN = uuid(71);
+
+  @org.springframework.beans.factory.annotation.Autowired
+  com.titanexchange.replay.FinancialReplayService financial;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  com.titanexchange.replay.FinancialArchiveService archives;
+
   @Override
   @BeforeEach
   void prepare() {
@@ -59,6 +67,15 @@ class BackupRestoreTest extends TradingDatabaseSupport {
 
   private void seed(TradingEngine engine) throws Exception {
     assertThat(count("orders")).isZero();
+    sql.update(
+        "INSERT INTO exchange.principals(id,kind,issuer,subject)"
+            + " VALUES(?,'ADMIN','https://test','backup')",
+        uuid(72));
+    sql.update(
+        "INSERT INTO exchange.admins(id,principal_id,display_name) VALUES(?,?,'복구 담당')",
+        ARCHIVE_ADMIN,
+        uuid(72));
+    financial.initialize(ARCHIVE_ADMIN, "백업 전 기준");
     engine.start();
     engine.submit(sell("backup-sell", "90", "0.4")).await(Duration.ofSeconds(10));
     var outcome = engine.submit(buy()).await(Duration.ofSeconds(10));
@@ -71,6 +88,10 @@ class BackupRestoreTest extends TradingDatabaseSupport {
     checkpoint.setProperty("uuid", outcome.uuid().toString());
     checkpoint.setProperty(
         "epoch", sql.queryForObject("SELECT epoch FROM exchange.engine_state", String.class));
+    engine.stop();
+    var archive = archives.rotate(ARCHIVE_ADMIN, UUID.randomUUID(), 2, "백업 전 파일 확정");
+    archives.prune(ARCHIVE_ADMIN, UUID.randomUUID(), archive.archiveId(), 2, "백업 전 보관 구간 정리");
+    checkpoint.setProperty("archiveId", archive.archiveId().toString());
     try (var writer = Files.newBufferedWriter(checkpoint())) {
       checkpoint.store(writer, "Synthetic backup verification only");
     }
@@ -82,6 +103,18 @@ class BackupRestoreTest extends TradingDatabaseSupport {
       checkpoint.load(reader);
     }
     assertPartialState();
+    sql.update("UPDATE exchange.financial_replay_snapshot SET checksum='damaged'");
+    archives.recoverCheckpoint(
+        ARCHIVE_ADMIN,
+        UUID.randomUUID(),
+        UUID.fromString(checkpoint.getProperty("archiveId")),
+        2,
+        "새 DB에서 파일 기준점 복구");
+    sql.update(
+        "DELETE FROM exchange.command_results WHERE command_id=?",
+        UUID.fromString(checkpoint.getProperty("commandId")));
+    financial.restore(ARCHIVE_ADMIN, UUID.randomUUID(), 2, "새 DB에서 응답 복구");
+    assertThat(financial.compare().status()).isEqualTo("MATCH");
     long previousEpoch = Long.parseLong(checkpoint.getProperty("epoch"));
     assertThat(sql.queryForObject("SELECT epoch FROM exchange.engine_state", Long.class))
         .isEqualTo(previousEpoch);
@@ -122,6 +155,7 @@ class BackupRestoreTest extends TradingDatabaseSupport {
     assertLedgerAndReservations();
     assertLedgerDeltas();
     assertThat(engine.state()).isEqualTo(TradingEngine.State.RUNNING);
+    assertThat(financial.compare().status()).isEqualTo("MATCH");
   }
 
   private void assertPartialState() {

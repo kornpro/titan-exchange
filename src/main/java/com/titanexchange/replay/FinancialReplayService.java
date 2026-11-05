@@ -13,23 +13,28 @@ import tools.jackson.databind.json.JsonMapper;
 /** 기준 잔고 + 확정 원장으로 금융 조회 상태를 재구성합니다. 원장 자체를 수정하지 않습니다. */
 @Service
 public class FinancialReplayService {
-  private static final int LIMIT = 1000;
+  private static final int LIMIT = FinancialStateReader.MAX_ROWS;
+  private final FinancialStateReader reader;
   private final FinancialReplayMapper mapper;
   private final TransactionTemplate read;
   private final TransactionTemplate write;
   private final JsonMapper json = JsonMapper.builder().build();
   private final Semaphore slot = new Semaphore(1);
 
-  public FinancialReplayService(FinancialReplayMapper mapper, PlatformTransactionManager manager) {
+  public FinancialReplayService(
+      FinancialReplayMapper mapper,
+      PlatformTransactionManager manager,
+      FinancialStateReader reader) {
     this.mapper = mapper;
+    this.reader = reader;
     read = new TransactionTemplate(manager);
     read.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     read.setReadOnly(true);
-    read.setTimeout(20);
+    read.setTimeout(120);
     write = new TransactionTemplate(manager);
     write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    write.setTimeout(20);
+    write.setTimeout(120);
   }
 
   public record Report(
@@ -66,13 +71,64 @@ public class FinancialReplayService {
           long sequence = mapper.lockSequence();
           var existing = mapper.snapshot();
           if (existing != null) return existing.sequence();
-          String body = mapper.current();
+          String body = reader.current();
           State current = state(body);
           requireResponses(current);
           requireReservations(current);
           mapper.initialize(sequence, body, ReplayHash.of(body), admin, reason.strip());
           return sequence;
         });
+  }
+
+  Report compareInTransaction() {
+    return inspect().report();
+  }
+
+  /** 파일 안의 출발 사진에 모든 기록을 적용해 마지막 사진과 같아야만 승인합니다. */
+  FinancialArchiveFiles.Recovered verifyArchive(
+      FinancialArchiveFiles files, UUID id, String checksum) {
+    State[] rebuilt = new State[1];
+    return files.read(
+        id,
+        checksum,
+        frame -> {
+          if (frame.kind() == 'S') {
+            rebuilt[0] = state(frame.body());
+            requireResponses(rebuilt[0]);
+            requireReservations(rebuilt[0]);
+          } else if (frame.kind() == 'J') {
+            JsonNode command = json.readTree(frame.body());
+            if (command.required("command").required("command_sequence").asLong()
+                != frame.sequence()) throw new IllegalStateException("FINANCIAL_SEQUENCE_INVALID");
+            applyCommand(rebuilt[0], command);
+          } else {
+            State expected = state(frame.body());
+            requireResponses(rebuilt[0]);
+            requireReservations(rebuilt[0]);
+            if (!rebuilt[0].orders.equals(expected.orders)
+                || !rebuilt[0].withdrawals.equals(expected.withdrawals)
+                || !rebuilt[0].commands.equals(expected.commands)
+                || !rebuilt[0].responses.equals(expected.responses))
+              throw new IllegalStateException("FINANCIAL_ARCHIVE_STATE_MISMATCH");
+            for (Key key : keys(rebuilt[0], expected))
+              if (!sameBalance(
+                  balance(rebuilt[0], expected, key), balance(expected, rebuilt[0], key)))
+                throw new IllegalStateException("FINANCIAL_ARCHIVE_STATE_MISMATCH");
+          }
+        });
+  }
+
+  private void applyCommand(State rebuilt, JsonNode stored) {
+    applyOperations(rebuilt, stored.required("operations"));
+    putRows(rebuilt.orders, stored.required("orders"));
+    putRows(rebuilt.withdrawals, stored.required("withdrawals"));
+    UUID id = id(stored.required("command"), "id");
+    if (rebuilt.commands.putIfAbsent(id, stored.required("command")) != null)
+      throw new IllegalStateException("FINANCIAL_DUPLICATE_COMMAND");
+    JsonNode response = stored.required("response");
+    if (!response.isObject()) throw new IllegalStateException("FINANCIAL_RESPONSE_MISSING");
+    rebuilt.responses.put(id, response);
+    limit(rebuilt.responses.size());
   }
 
   public Report compare() {
@@ -167,15 +223,26 @@ public class FinancialReplayService {
     requireResponses(rebuilt);
     requireReservations(rebuilt);
     long totalBytes = snapshot.body().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    List<FinancialReplayMapper.Snapshot> journals = List.of(), commands = List.of();
+    int pageIndex = 0;
     for (long offset = 1; offset <= through - snapshot.sequence(); offset++) {
       long sequence = snapshot.sequence() + offset;
-      var journal = mapper.journal(sequence);
+      if (pageIndex == journals.size()) {
+        journals = mapper.journalPage(sequence - 1, through);
+        commands = mapper.commandPage(sequence - 1, through);
+        pageIndex = 0;
+      }
+      if (pageIndex >= journals.size() || journals.get(pageIndex).sequence() != sequence)
+        throw new IllegalStateException("FINANCIAL_JOURNAL_GAP");
+      if (pageIndex >= commands.size() || commands.get(pageIndex).sequence() != sequence)
+        throw new IllegalStateException("FINANCIAL_COMMAND_MISSING");
+      var journal = journals.get(pageIndex);
       if (journal == null) throw new IllegalStateException("FINANCIAL_JOURNAL_GAP");
       totalBytes += journal.body().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-      if (totalBytes > 20_000_000) throw new IllegalStateException("FINANCIAL_REPLAY_LIMIT");
+      if (totalBytes > 256_000_000) throw new IllegalStateException("FINANCIAL_REPLAY_LIMIT");
       ReplayHash.verify(journal.body(), journal.checksum());
       JsonNode stored = json.readTree(journal.body());
-      String liveBody = mapper.command(sequence);
+      String liveBody = commands.get(pageIndex++).body();
       if (liveBody == null) throw new IllegalStateException("FINANCIAL_COMMAND_MISSING");
       JsonNode live = json.readTree(liveBody);
       // 원장/명령이 손상됐다면 잔고를 고칠 근거도 없으므로 중단합니다.
@@ -184,18 +251,11 @@ public class FinancialReplayService {
         throw new IllegalStateException("FINANCIAL_LEDGER_MISMATCH");
       if (Long.parseLong(stored.required("command").required("command_sequence").toString())
           != sequence) throw new IllegalStateException("FINANCIAL_SEQUENCE_INVALID");
-      applyOperations(rebuilt, stored.required("operations"));
-      putRows(rebuilt.orders, stored.required("orders"));
-      putRows(rebuilt.withdrawals, stored.required("withdrawals"));
-      UUID id = id(stored.required("command"), "id");
-      if (rebuilt.commands.putIfAbsent(id, stored.required("command")) != null)
-        throw new IllegalStateException("FINANCIAL_DUPLICATE_COMMAND");
-      rebuilt.responses.put(id, stored.required("response"));
-      requireResponses(rebuilt);
-      requireReservations(rebuilt);
+      applyCommand(rebuilt, stored);
       if (sequence == Long.MAX_VALUE) break;
     }
-    String before = mapper.current();
+    requireReservations(rebuilt);
+    String before = reader.current();
     State current = state(before);
     if (!rebuilt.commands.equals(current.commands))
       throw new IllegalStateException("FINANCIAL_COMMAND_MISMATCH");

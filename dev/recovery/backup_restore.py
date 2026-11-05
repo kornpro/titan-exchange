@@ -97,7 +97,8 @@ def main():
         environment = os.environ.copy()
         environment.update(TEST_DB_URL=f"jdbc:postgresql://127.0.0.1:{port}/titan_test",
                            TEST_DB_USER="titan", TEST_DB_PASSWORD="isolated-test-only",
-                           TITAN_BACKUP_DIRECTORY=str(output), TITAN_BACKUP_PHASE=phase_name)
+                           TITAN_BACKUP_DIRECTORY=str(output), TITAN_BACKUP_PHASE=phase_name,
+                           FINANCIAL_ARCHIVE_DIRECTORY=str(output / ("archives-" + phase_name)))
         with (output / (phase_name + ".log")).open("w") as log:
             process = subprocess.Popen([str(ROOT / "gradlew"), "backupRestoreTest", "--no-daemon"],
                                        cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT,
@@ -148,6 +149,7 @@ def main():
         if restored != original:
             raise RuntimeError("복원한 테이블 행 수·내용 또는 시퀀스가 원본과 다릅니다.")
         print("전체 테이블·시퀀스 일치 확인. 새 JVM에서 주문장 복구와 거래 재개 검증", flush=True)
+        shutil.copytree(output / "archives-seed", output / "archives-verify")
         phase(target_port, "verify")
         result = {"image": IMAGE, "postgres": version, "result": "passed",
                   "method": "pg_dump custom / pg_restore single transaction",

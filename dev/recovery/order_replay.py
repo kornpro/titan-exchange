@@ -47,6 +47,7 @@ def main():
                             "--tests", "*TradingEngineDatabaseTest",
                             "--tests", "*MatchingReplayDatabaseTest",
                             "--tests", "*FinancialReplayDatabaseTest",
+                            "--tests", "*FinancialArchiveDatabaseTest",
                             "--tests", "*AdminDatabaseTest.financialRecoveryRequiresSuperadminAndCsrf",
                             "--tests", "*AdminDatabaseTest.matchingRangePageAndApiRequireReadPermission",
                             "--tests", "*AdminDatabaseTest.replayPageRendersComparisonAndSubmitsProtectedRecovery",
@@ -55,7 +56,7 @@ def main():
                             "--tests", "*AdminDatabaseTest.snapshotRotationRequiresWritePermissionCsrfAndValidRequest",
                             "--console=plain"],
                            cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
-                           check=True, timeout=300)
+                           check=True, timeout=600)
         print("Report: build/reports/tests/databaseTest/index.html", flush=True)
     finally:
         if created:

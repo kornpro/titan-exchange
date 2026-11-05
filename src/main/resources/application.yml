@@ -128,6 +128,8 @@ titan:
     issuer: ${JWT_ISSUER:}
     jwk-set-uri: ${JWT_JWK_SET_URI:}
     audience: ${JWT_AUDIENCE:}
+  replay:
+    archive-directory: ${FINANCIAL_ARCHIVE_DIRECTORY:dev/runtime/financial-archives}
   trading:
     record-matching-replay: ${TRADING_RECORD_MATCHING_REPLAY:false}
     initialize-replay-snapshot: ${TRADING_INITIALIZE_REPLAY_SNAPSHOT:false}

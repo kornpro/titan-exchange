@@ -50,6 +50,22 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
 
   @Test
   void financialRecoveryRequiresSuperadminAndCsrf() throws Exception {
+    web.perform(get("/admin/financial-replay/archives").with(login())).andExpect(status().isOk());
+    web.perform(
+            post("/admin/financial-replay/archives/rotate")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content("{}"))
+        .andExpect(status().isForbidden());
+    web.perform(
+            post("/admin/replay/financial/archives/rotate")
+                .with(login())
+                .with(csrf())
+                .param("requestId", UUID.randomUUID().toString())
+                .param("expectedSequence", "0")
+                .param("reason", "교체"))
+        .andExpect(status().isForbidden());
     web.perform(get("/admin/financial-replay")).andExpect(status().is3xxRedirection());
     web.perform(get("/admin/financial-replay").with(login())).andExpect(status().isConflict());
     web.perform(get("/admin/replay/financial").with(login()))

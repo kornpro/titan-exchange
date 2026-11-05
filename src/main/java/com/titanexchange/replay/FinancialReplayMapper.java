@@ -20,22 +20,6 @@ public interface FinancialReplayMapper {
   @Select("SELECT pg_try_advisory_xact_lock(71002,1)")
   boolean acquireMaintenance();
 
-  @Select(
-      """
-      SELECT jsonb_build_object(
-      'balances',(SELECT COALESCE(jsonb_agg(to_jsonb(b)),'[]'::jsonb) FROM
-        (SELECT account_id,account_kind,asset_code,available,reserved FROM exchange.balances ORDER BY account_id,asset_code LIMIT 1001) b),
-      'orders',(SELECT COALESCE(jsonb_agg(to_jsonb(o)),'[]'::jsonb) FROM
-        (SELECT * FROM exchange.orders ORDER BY id LIMIT 1001) o),
-      'withdrawals',(SELECT COALESCE(jsonb_agg(to_jsonb(w)),'[]'::jsonb) FROM
-        (SELECT * FROM exchange.withdrawals ORDER BY id LIMIT 1001) w),
-      'responses',(SELECT COALESCE(jsonb_agg(jsonb_build_object('command',to_jsonb(c),'response',r.response_body)),'[]'::jsonb)
-        FROM (SELECT * FROM exchange.commands ORDER BY command_sequence LIMIT 1001) c
-        LEFT JOIN exchange.command_results r ON r.command_id=c.id)
-      )::text
-      """)
-  String current();
-
   @Insert(
       "INSERT INTO exchange.financial_replay_snapshot(id,sequence,body,checksum,admin_id,reason)"
           + " VALUES(1,#{sequence},#{body},#{checksum},#{admin},#{reason})")
@@ -53,6 +37,16 @@ public interface FinancialReplayMapper {
 
   @Select("SELECT body FROM exchange.financial_replay_commands WHERE sequence=#{sequence}")
   String command(long sequence);
+
+  @Select(
+      "SELECT sequence,body,checksum FROM exchange.financial_replay_journal WHERE sequence>#{after}"
+          + " AND sequence<=#{through} ORDER BY sequence LIMIT 250")
+  List<Snapshot> journalPage(@Param("after") long after, @Param("through") long through);
+
+  @Select(
+      "SELECT sequence,body,'' AS checksum FROM exchange.financial_replay_commands WHERE"
+          + " sequence>#{after} AND sequence<=#{through} ORDER BY sequence LIMIT 250")
+  List<Snapshot> commandPage(@Param("after") long after, @Param("through") long through);
 
   @Select("SELECT kind FROM exchange.accounts WHERE id=#{id}")
   String accountKind(@Param("id") UUID id);

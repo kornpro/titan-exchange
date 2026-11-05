@@ -101,6 +101,7 @@ public class AdminSecurityConfiguration {
                     "/admin/financial-replay",
                     "/admin/replay/financial",
                     "/admin/financial-replay/history",
+                    "/admin/financial-replay/archives",
                     "/admin/balance-decision/*",
                     "/admin/matching-replay/*",
                     "/admin/replay",
@@ -119,6 +120,8 @@ public class AdminSecurityConfiguration {
                     HttpMethod.POST,
                     "/admin/financial-replay/checkpoint",
                     "/admin/financial-replay/restore",
+                    "/admin/financial-replay/archives/*",
+                    "/admin/replay/financial/archives/*",
                     "/admin/replay/financial/checkpoint",
                     "/admin/replay/financial/restore")
                 .access(access.require("FINANCIAL_RECOVERY_WRITE"))
