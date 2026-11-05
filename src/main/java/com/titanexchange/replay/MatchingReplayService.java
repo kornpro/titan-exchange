@@ -14,6 +14,15 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class MatchingReplayService {
   private static final int MAX_ORDERS = 1000;
+  private static final Set<String> NO_CHANGE_CODES =
+      Set.of(
+          "ORDER_ALREADY_CLOSED",
+          "ORDER_NOT_FOUND",
+          "ACCOUNT_TRADING_BLOCKED",
+          "MARKET_NOT_FOUND",
+          "MARKET_PAUSED",
+          "INVALID_ORDER",
+          "INSUFFICIENT_BALANCE");
   private static final int MAX_BYTES = 2_000_000;
   private final MatchingReplayMapper mapper;
   private final boolean enabled;
@@ -62,6 +71,20 @@ public class MatchingReplayService {
             new Cancellation(sequence, target, book.rules(), snapshotOrders(book)));
     requireSize(body);
     mapper.insertCancellation(sequence, command, body, checksum(body));
+  }
+
+  public record NoChange(long sequence, String code, List<LimitOrder> orders) {}
+
+  /** 시장을 찾지 못한 거절도 있으므로 전체 활성 주문을 제한된 크기로 기록합니다. */
+  public void recordNoChange(long sequence, UUID command, String code) {
+    if (!enabled) return;
+    if (!NO_CHANGE_CODES.contains(code))
+      throw new IllegalArgumentException("MATCHING_REPLAY_UNSUPPORTED_CODE");
+    List<LimitOrder> orders = mapper.activeOrders();
+    if (orders.size() > MAX_ORDERS) throw new IllegalStateException("MATCHING_REPLAY_LIMIT");
+    String body = json.writeValueAsString(new NoChange(sequence, code, orders));
+    requireSize(body);
+    mapper.insertNoChange(sequence, command, body, checksum(body));
   }
 
   private List<LimitOrder> snapshotOrders(OrderBookView book) {
@@ -137,14 +160,42 @@ public class MatchingReplayService {
       long sequence = from + offset;
       if (!commands.containsKey(sequence))
         return new Chain("COMMAND_NOT_FOUND", from, through, completed, sequence);
-      boolean cancel = "ORDER_CANCELED".equals(commands.get(sequence));
-      if (!cancel && !"ORDER_ACCEPTED".equals(commands.get(sequence)))
+      String code = commands.get(sequence);
+      boolean cancel = "ORDER_CANCELED".equals(code);
+      boolean noChange = NO_CHANGE_CODES.contains(code);
+      if (!cancel && !noChange && !"ORDER_ACCEPTED".equals(code))
         return new Chain("UNSUPPORTED_COMMAND", from, through, completed, sequence);
-      var entry = cancel ? mapper.findCancellation(sequence) : mapper.find(sequence);
+      MatchingReplayMapper.Entry entry;
+      if (noChange) entry = mapper.findNoChange(sequence);
+      else if (cancel) entry = mapper.findCancellation(sequence);
+      else entry = mapper.find(sequence);
       if (entry == null) return new Chain("NOT_RECORDED", from, through, completed, sequence);
       bytes += entry.body().getBytes(StandardCharsets.UTF_8).length;
       if (bytes > 20_000_000) throw new IllegalStateException("MATCHING_REPLAY_BATCH_LIMIT");
       try {
+        if (noChange) {
+          verify(entry);
+          NoChange saved = json.readValue(entry.body(), NoChange.class);
+          if (saved.sequence() != sequence
+              || !code.equals(saved.code())
+              || saved.orders().size() > MAX_ORDERS)
+            return new Chain("RECORD_INVALID", from, through, completed, sequence);
+          if (carried == null)
+            return new Chain("START_STATE_REQUIRED", from, through, completed, sequence);
+          Set<UUID> ids = new HashSet<>();
+          Set<Long> priorities = new HashSet<>();
+          List<LimitOrder> marketOrders = new ArrayList<>();
+          for (var order : saved.orders()) {
+            if (!ids.add(order.id()) || !priorities.add(order.prioritySequence()))
+              return new Chain("RECORD_INVALID", from, through, completed, sequence);
+            if (order.marketId().equals(carried.rules().marketId())) marketOrders.add(order);
+          }
+          if (!sameOrders(carried, marketOrders))
+            return new Chain("STATE_MISMATCH", from, through, completed, sequence);
+          // 거절 판단을 다시 내리는 것이 아니라, 현재 재생 시장의 주문장 불변만 확인합니다.
+          completed++;
+          continue;
+        }
         Case saved = null;
         Cancellation cancellation = null;
         MarketRules rules;

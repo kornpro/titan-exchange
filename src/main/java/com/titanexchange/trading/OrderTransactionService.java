@@ -295,6 +295,7 @@ public class OrderTransactionService {
       code = "ORDER_CANCELED";
     }
     mapper.insertCommand(command, code, true);
+    if (!active) matchingReplay.recordNoChange(command.sequence(), command.id(), code);
     if (active) {
       matchingReplay.recordCancellation(
           command.sequence(), command.id(), memory, books.get(target.marketId()));
@@ -683,6 +684,7 @@ public class OrderTransactionService {
 
   private CommittedOrder reject(TradingRows.Command command, String code) {
     mapper.insertCommand(command, code, false);
+    matchingReplay.recordNoChange(command.sequence(), command.id(), code);
     OrderOutcome result =
         new OrderOutcome(
             command.id(),

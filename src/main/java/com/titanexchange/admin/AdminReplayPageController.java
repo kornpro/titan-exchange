@@ -37,6 +37,8 @@ public class AdminReplayPageController {
     model.addAttribute(
         "chainLabels",
         java.util.Map.of(
+            "START_STATE_REQUIRED",
+            "앞선 신규 주문 또는 활성 취소부터 시작하세요",
             "MATCH",
             "연속 계산 일치",
             "COMMAND_NOT_FOUND",

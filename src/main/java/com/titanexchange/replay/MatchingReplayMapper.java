@@ -38,4 +38,23 @@ public interface MatchingReplayMapper {
   @Select(
       "SELECT body,checksum FROM exchange.matching_replay_cancellations WHERE sequence=#{sequence}")
   Entry findCancellation(@Param("sequence") long sequence);
+
+  @Select(
+      "SELECT id,account_id,market_id,market_rule_version AS rule_version,side,limit_price AS"
+          + " price,original_quantity,remaining_quantity,priority_sequence FROM exchange.orders"
+          + " WHERE status IN ('OPEN','PARTIALLY_FILLED') ORDER BY priority_sequence LIMIT 1001")
+  java.util.List<com.titanexchange.matching.LimitOrder> activeOrders();
+
+  @Insert(
+      "INSERT INTO exchange.matching_replay_no_changes(sequence,command_id,body,checksum)"
+          + " VALUES(#{sequence},#{command},#{body},#{checksum})")
+  void insertNoChange(
+      @Param("sequence") long sequence,
+      @Param("command") UUID command,
+      @Param("body") String body,
+      @Param("checksum") String checksum);
+
+  @Select(
+      "SELECT body,checksum FROM exchange.matching_replay_no_changes WHERE sequence=#{sequence}")
+  Entry findNoChange(@Param("sequence") long sequence);
 }

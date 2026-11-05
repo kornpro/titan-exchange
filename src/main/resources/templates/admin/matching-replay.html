@@ -14,7 +14,7 @@
 <label for="through" class="form-label">끝 명령 순번 (포함)</label>
 <input id="through" name="through" type="number" min="1" step="1" required th:value="${through}" class="form-control mb-2">
 <p>한 번에 최대100개 순번, 입력 본문 합계20MB까지 검사합니다. 결과 화면 새로고침은 재검사합니다.</p>
-<label class="form-check-label mb-3"><input type="checkbox" name="chain" value="true" th:checked="${chain}"> 연속 재생: 같은 시장의 신규 주문·활성 주문 취소를 이어 적용</label>
+<label class="form-check-label mb-3"><input type="checkbox" name="chain" value="true" th:checked="${chain}"> 연속 재생: 같은 시장의 신규·취소 주문을 이어 적용하고 거절·재취소의 주문장 불변 확인</label>
 <button type="submit" class="btn btn-primary">범위 검사</button>
 </form>
 <p th:if="${problem}" th:text="${problem}" class="alert alert-danger" role="alert"></p>
@@ -22,7 +22,7 @@
 <h2 class="h5" th:text="${chainLabels[chainResult.status]}"></h2>
 <p>완료한 명령 수: <span th:text="${chainResult.completed}"></span></p>
 <p th:if="${chainResult.stoppedAt != null}">중단한 순번: <span th:text="${chainResult.stoppedAt}"></span>. 이 순번 이후는 검사하지 않았습니다.</p>
-<p>첫 입력의 주문장으로 시작합니다. 다음 입력에 저장된 시작 주문장은 검증에만 쓰며, 이어 온 상태를 덮어쓰지 않습니다. 활성 주문 취소는 해당 주문을 제거합니다. 이미 닫힌 주문의 재취소·거절·입출금, 다른 시장·규칙, 누락·손상은 중단합니다. 잔고·원장 복구가 아닙니다.</p>
+<p>첫 입력의 주문장으로 시작합니다. 다음 입력에 저장된 시작 주문장은 검증에만 쓰며, 이어 온 상태를 덮어쓰지 않습니다. 활성 주문 취소는 해당 주문을 제거합니다. 지원하는 거절·닫힌 주문 재취소는 주문장 불변을 확인합니다. 거절 사유의 타당성을 재판단하지 않습니다. 입출금 등 지원 외 명령, 다른 시장·규칙, 누락·손상은 중단합니다. 잔고·원장 복구가 아닙니다.</p>
 </section>
 <section th:if="${batch}">
 <h2 class="h5">검사 결과: <span th:text="${labels[batch.status]}"></span></h2>

@@ -15,6 +15,64 @@ class MatchingReplayDatabaseTest extends TradingDatabaseSupport {
   @Autowired MatchingReplayService replay;
 
   @Test
+  void chainChecksRejectionAndAlreadyClosedCancellationWithoutChangingMoney() throws Exception {
+    var sell = place(SELLER_ACTOR, "nochange-sell", Side.SELL, "100", "2");
+    place(BUYER_ACTOR, "nochange-reject", Side.BUY, "100", "20");
+    try (var resource = new EngineResource()) {
+      resource
+          .engine
+          .submit(new CancelOrder(SELLER_ACTOR, "first-cancel", sell.orderId()))
+          .await(Duration.ofSeconds(10));
+      var closed = new CancelOrder(SELLER_ACTOR, "closed-cancel", sell.orderId());
+      assertThat(resource.engine.submit(closed).await(Duration.ofSeconds(10)).code())
+          .isEqualTo("ORDER_ALREADY_CLOSED");
+      resource.engine.submit(closed).await(Duration.ofSeconds(10));
+    }
+    place(BUYER_ACTOR, "after-nochange", Side.BUY, "90", "1");
+    int ledger = count("ledger_entries");
+    int outbox = count("outbox");
+    assertThat(replay.compareChain(1, 5).status()).isEqualTo("MATCH");
+    assertThat(replay.compareChain(1, 5).completed()).isEqualTo(5);
+    assertThat(replay.compareChain(2, 5).status()).isEqualTo("START_STATE_REQUIRED");
+    assertThat(count("matching_replay_no_changes")).isEqualTo(2);
+    assertThat(count("ledger_entries")).isEqualTo(ledger);
+    assertThat(count("outbox")).isEqualTo(outbox);
+    assertLedgerAndReservations();
+    sql.update(
+        "UPDATE exchange.matching_replay_no_changes SET"
+            + " body=jsonb_set(body::jsonb,'{orders}','[]'::jsonb)::text WHERE sequence=2");
+    sql.update(
+        "UPDATE exchange.matching_replay_no_changes SET"
+            + " checksum=encode(sha256(convert_to(body,'UTF8')),'hex') WHERE sequence=2");
+    assertThat(replay.compareChain(1, 5).status()).isEqualTo("STATE_MISMATCH");
+    assertThat(replay.compareChain(1, 5).stoppedAt()).isEqualTo(2);
+    sql.update(
+        "UPDATE exchange.matching_replay_no_changes SET checksum='damaged' WHERE sequence=2");
+    assertThat(replay.compareChain(1, 5).status()).isEqualTo("RECORD_INVALID");
+    sql.update("DELETE FROM exchange.matching_replay_no_changes WHERE sequence=2");
+    assertThat(replay.compareChain(1, 5).status()).isEqualTo("NOT_RECORDED");
+  }
+
+  @Test
+  void noChangeEvidenceFailureRollsBackRejectedCommand() {
+    sql.execute(
+        "ALTER TABLE exchange.matching_replay_no_changes ADD CONSTRAINT test_no_change_failure"
+            + " CHECK(false)");
+    try {
+      assertThatThrownBy(() -> place(BUYER_ACTOR, "reject-record-failure", Side.BUY, "100", "20"))
+          .isInstanceOf(org.springframework.dao.DataAccessException.class);
+      assertThat(count("commands")).isZero();
+      assertThat(count("matching_replay_no_changes")).isZero();
+      assertThat(count("ledger_entries")).isZero();
+      assertThat(count("outbox")).isZero();
+      balance(BUYER, "TQUOTE", "1000", "0");
+    } finally {
+      sql.execute(
+          "ALTER TABLE exchange.matching_replay_no_changes DROP CONSTRAINT test_no_change_failure");
+    }
+  }
+
+  @Test
   void chainReplaysPartialFillCancellationAndNextOrder() throws Exception {
     var sell = place(SELLER_ACTOR, "cancel-sell", Side.SELL, "100", "2");
     place(BUYER_ACTOR, "partial", Side.BUY, "100", "0.5");
@@ -107,11 +165,11 @@ class MatchingReplayDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
-  void chainStopsAtUnsupportedMissingOrDamagedInput() {
+  void chainChecksRejectedCommandAndStopsAtMissingOrDamagedInput() {
     place(BUYER_ACTOR, "start", Side.BUY, "100", "1");
     place(BUYER_ACTOR, "reject", Side.BUY, "100", "20");
-    assertThat(replay.compareChain(1, 2).status()).isEqualTo("UNSUPPORTED_COMMAND");
-    assertThat(replay.compareChain(1, 2).completed()).isEqualTo(1);
+    assertThat(replay.compareChain(1, 2).status()).isEqualTo("MATCH");
+    assertThat(replay.compareChain(1, 2).completed()).isEqualTo(2);
     assertThat(replay.compareChain(3, 3).status()).isEqualTo("COMMAND_NOT_FOUND");
     sql.update("UPDATE exchange.matching_replay_cases SET checksum='damaged' WHERE sequence=1");
     assertThat(replay.compareChain(1, 2).status()).isEqualTo("RECORD_INVALID");
