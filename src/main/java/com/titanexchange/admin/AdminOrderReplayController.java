@@ -16,9 +16,25 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnProperty(name = "titan.admin.enabled", havingValue = "true")
 public class AdminOrderReplayController {
   private final OrderReplayService replay;
+  private final com.titanexchange.replay.MatchingReplayService matchingReplay;
 
-  public AdminOrderReplayController(OrderReplayService replay) {
+  public AdminOrderReplayController(
+      OrderReplayService replay, com.titanexchange.replay.MatchingReplayService matchingReplay) {
+    this.matchingReplay = matchingReplay;
     this.replay = replay;
+  }
+
+  @GetMapping("/admin/matching-replay/{sequence}")
+  ResponseEntity<?> matching(@PathVariable long sequence) {
+    if (sequence < 1)
+      return ResponseEntity.badRequest().body(Map.of("status", "MATCHING_REPLAY_REQUEST_INVALID"));
+    try {
+      return ResponseEntity.ok(matchingReplay.compare(sequence));
+    } catch (java.util.NoSuchElementException error) {
+      return ResponseEntity.status(404).body(Map.of("status", "MATCHING_REPLAY_NOT_FOUND"));
+    } catch (RuntimeException error) {
+      return ResponseEntity.status(503).body(Map.of("status", "MATCHING_REPLAY_UNAVAILABLE"));
+    }
   }
 
   @GetMapping("/admin/order-replay")

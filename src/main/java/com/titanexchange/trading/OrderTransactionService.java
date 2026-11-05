@@ -41,6 +41,7 @@ public class OrderTransactionService {
   private final String feeAccountSetting;
   private final com.titanexchange.replay.OrderReplayService replay;
   private final boolean initializeReplaySnapshot;
+  private final com.titanexchange.replay.MatchingReplayService matchingReplay;
 
   public OrderTransactionService(
       TradingMapper mapper,
@@ -55,8 +56,9 @@ public class OrderTransactionService {
       com.titanexchange.kafka.KafkaBacklog kafkaBacklog,
       @Value("${titan.kafka.enabled:false}") boolean kafkaEnabled,
       com.titanexchange.replay.OrderReplayService replay,
-      @Value("${titan.trading.initialize-replay-snapshot:false}")
-          boolean initializeReplaySnapshot) {
+      @Value("${titan.trading.initialize-replay-snapshot:false}") boolean initializeReplaySnapshot,
+      com.titanexchange.replay.MatchingReplayService matchingReplay) {
+    this.matchingReplay = matchingReplay;
     this.replay = replay;
     this.initializeReplaySnapshot = initializeReplaySnapshot;
     this.kafkaEnabled = kafkaEnabled;
@@ -535,17 +537,20 @@ public class OrderTransactionService {
     // 3. 엔진 실행 시 메모리 가격 인덱스로 계산하고, 바뀔 주문만 DB에서 잠급니다.
     List<TradingRows.ActiveOrder> existing;
     MatchPlan plan;
+    OrderBookView calculationBook;
     if (books == null) {
       // 엔진이 꺼져 있을 때만 사용하는 DB 기반 검증 경로입니다.
       existing = mapper.findActiveOrders(market.marketId());
       List<LimitOrder> activeOrders = new ArrayList<>();
       for (TradingRows.ActiveOrder row : existing) activeOrders.add(row.order());
-      plan = matching.plan(incoming, new OrderBookSnapshot(rules, activeOrders));
+      calculationBook = new OrderBookSnapshot(rules, activeOrders);
+      plan = matching.plan(incoming, calculationBook);
     } else {
       IndexedOrderBook book = books.get(market.marketId());
       if (book == null || !book.rules().equals(rules)) {
         throw new IllegalStateException("시장 추가 또는 규칙 변경 후 엔진 재복구가 필요합니다.");
       }
+      calculationBook = book;
       long matchingStarted = System.nanoTime();
       try {
         plan = matching.plan(incoming, book);
@@ -568,6 +573,7 @@ public class OrderTransactionService {
     log.info("MATCH_PLAN_CREATED trade_count={}", plan.trades().size());
     // 4. 새 주문 대금 또는 판매 자산을 예약하고 같은 증감을 원장에 남깁니다.
     mapper.insertCommand(command, "ORDER_ACCEPTED", true);
+    matchingReplay.record(command.sequence(), command.id(), incoming, calculationBook, plan);
     mapper.ensureBalance(customer.id(), reservedAsset);
     mapper.insertOrder(command, incoming, reservedAsset, initialReservation);
     int operationIndex = 1;

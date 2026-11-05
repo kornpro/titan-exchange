@@ -78,7 +78,11 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
         .andExpect(jsonPath("$.status").value("REPLAY_SNAPSHOT_NOT_FOUND"));
     web.perform(get("/admin/order-replay/snapshots/-1/compare").with(login()))
         .andExpect(status().isBadRequest());
+    web.perform(get("/admin/matching-replay/1").with(login())).andExpect(status().isNotFound());
+    web.perform(get("/admin/matching-replay/0").with(login())).andExpect(status().isBadRequest());
     sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/matching-replay/1").with(login())).andExpect(status().isForbidden());
+
     web.perform(get("/admin/order-replay").with(login())).andExpect(status().isForbidden());
     web.perform(get("/admin/order-replay/snapshots/0/compare").with(login()))
         .andExpect(status().isForbidden());

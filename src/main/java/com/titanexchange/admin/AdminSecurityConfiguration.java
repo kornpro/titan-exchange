@@ -98,6 +98,7 @@ public class AdminSecurityConfiguration {
                     "/admin/kafka",
                     "/admin/kafka/retention",
                     "/admin/order-replay",
+                    "/admin/matching-replay/*",
                     "/admin/replay",
                     "/admin/order-replay/snapshots",
                     "/admin/order-replay/restorations",

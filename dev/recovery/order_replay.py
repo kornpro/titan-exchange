@@ -45,6 +45,7 @@ def main():
             subprocess.run([str(ROOT / "gradlew"), "databaseTest", "--tests", "*OrderReplayDatabaseTest",
                             "--tests", "*OrderReplayRotationDatabaseTest",
                             "--tests", "*TradingEngineDatabaseTest",
+                            "--tests", "*MatchingReplayDatabaseTest",
                             "--tests", "*AdminDatabaseTest.replayPageRendersComparisonAndSubmitsProtectedRecovery",
                             "--tests", "*AdminDatabaseTest.snapshotRestoreRequiresPermissionCsrfAndExplicitSequences",
                             "--tests", "*AdminDatabaseTest.orderReplayRequiresOrderReadPermission",
