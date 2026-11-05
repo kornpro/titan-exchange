@@ -296,6 +296,8 @@ public class OrderTransactionService {
     }
     mapper.insertCommand(command, code, true);
     if (active) {
+      matchingReplay.recordCancellation(
+          command.sequence(), command.id(), memory, books.get(target.marketId()));
       // 4. 남은 예약을 전부 해제하고 주문 상태를 같은 트랜잭션에 저장합니다.
       ledger.post(
           command,

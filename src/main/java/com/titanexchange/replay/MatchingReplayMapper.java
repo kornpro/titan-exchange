@@ -25,4 +25,17 @@ public interface MatchingReplayMapper {
       "SELECT command_sequence AS sequence,result_code FROM exchange.commands WHERE"
           + " command_sequence BETWEEN #{from} AND #{through} ORDER BY command_sequence LIMIT 100")
   java.util.List<Command> commands(@Param("from") long from, @Param("through") long through);
+
+  @Insert(
+      "INSERT INTO exchange.matching_replay_cancellations(sequence,command_id,body,checksum)"
+          + " VALUES(#{sequence},#{command},#{body},#{checksum})")
+  void insertCancellation(
+      @Param("sequence") long sequence,
+      @Param("command") UUID command,
+      @Param("body") String body,
+      @Param("checksum") String checksum);
+
+  @Select(
+      "SELECT body,checksum FROM exchange.matching_replay_cancellations WHERE sequence=#{sequence}")
+  Entry findCancellation(@Param("sequence") long sequence);
 }

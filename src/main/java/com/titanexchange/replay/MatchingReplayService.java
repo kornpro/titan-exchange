@@ -45,6 +45,26 @@ public class MatchingReplayService {
   public void record(
       long sequence, UUID command, LimitOrder incoming, OrderBookView book, MatchPlan plan) {
     if (!enabled) return;
+    List<LimitOrder> orders = snapshotOrders(book);
+    String body = json.writeValueAsString(new Case(incoming, book.rules(), orders, plan));
+    requireSize(body);
+    mapper.insert(sequence, command, body, checksum(body));
+  }
+
+  public record Cancellation(
+      long sequence, LimitOrder target, MarketRules rules, List<LimitOrder> orders) {}
+
+  public void recordCancellation(
+      long sequence, UUID command, LimitOrder target, OrderBookView book) {
+    if (!enabled) return;
+    String body =
+        json.writeValueAsString(
+            new Cancellation(sequence, target, book.rules(), snapshotOrders(book)));
+    requireSize(body);
+    mapper.insertCancellation(sequence, command, body, checksum(body));
+  }
+
+  private List<LimitOrder> snapshotOrders(OrderBookView book) {
     List<LimitOrder> orders = new ArrayList<>();
     for (Side side : Side.values()) {
       for (LimitOrder order : book.oppositeOrders(side)) {
@@ -52,9 +72,7 @@ public class MatchingReplayService {
         orders.add(order);
       }
     }
-    String body = json.writeValueAsString(new Case(incoming, book.rules(), orders, plan));
-    requireSize(body);
-    mapper.insert(sequence, command, body, checksum(body));
+    return orders;
   }
 
   public Comparison compare(long sequence) {
@@ -81,18 +99,22 @@ public class MatchingReplayService {
   }
 
   private Case decode(MatchingReplayMapper.Entry entry) {
-    requireSize(entry.body());
-    if (!checksum(entry.body()).equals(entry.checksum()))
-      throw new IllegalStateException("MATCHING_REPLAY_CHECKSUM_MISMATCH");
+    verify(entry);
     Case saved = json.readValue(entry.body(), Case.class);
     if (saved.orders().size() > MAX_ORDERS)
       throw new IllegalStateException("MATCHING_REPLAY_LIMIT");
     return saved;
   }
 
+  private void verify(MatchingReplayMapper.Entry entry) {
+    requireSize(entry.body());
+    if (!checksum(entry.body()).equals(entry.checksum()))
+      throw new IllegalStateException("MATCHING_REPLAY_CHECKSUM_MISMATCH");
+  }
+
   public record Chain(String status, long from, long through, int completed, Long stoppedAt) {}
 
-  /** 같은 시장의 연속 신규 주문만 재생합니다. 지원하지 않는 명령은 건너뛰지 않습니다. */
+  /** 같은 시장의 신규 주문과 활성 주문 취소를 연속 재생합니다. 지원하지 않는 명령은 건너뛰지 않습니다. */
   public Chain compareChain(long from, long through) {
     if (from < 1 || through < from || through - from >= 100)
       throw new IllegalArgumentException("MATCHING_REPLAY_RANGE_INVALID");
@@ -115,33 +137,55 @@ public class MatchingReplayService {
       long sequence = from + offset;
       if (!commands.containsKey(sequence))
         return new Chain("COMMAND_NOT_FOUND", from, through, completed, sequence);
-      if (!"ORDER_ACCEPTED".equals(commands.get(sequence)))
+      boolean cancel = "ORDER_CANCELED".equals(commands.get(sequence));
+      if (!cancel && !"ORDER_ACCEPTED".equals(commands.get(sequence)))
         return new Chain("UNSUPPORTED_COMMAND", from, through, completed, sequence);
-      var entry = mapper.find(sequence);
+      var entry = cancel ? mapper.findCancellation(sequence) : mapper.find(sequence);
       if (entry == null) return new Chain("NOT_RECORDED", from, through, completed, sequence);
       bytes += entry.body().getBytes(StandardCharsets.UTF_8).length;
       if (bytes > 20_000_000) throw new IllegalStateException("MATCHING_REPLAY_BATCH_LIMIT");
       try {
-        Case saved = decode(entry);
-        if (saved.incoming().prioritySequence() != sequence)
-          return new Chain("RECORD_INVALID", from, through, completed, sequence);
-        // 저장된 시작 상태 자체의 중복·시장 규칙·교차 가격도 먼저 검사합니다.
-        new OrderBookSnapshot(saved.rules(), saved.orders());
+        Case saved = null;
+        Cancellation cancellation = null;
+        MarketRules rules;
+        List<LimitOrder> orders;
+        if (cancel) {
+          verify(entry);
+          cancellation = json.readValue(entry.body(), Cancellation.class);
+          if (cancellation.sequence() != sequence || cancellation.orders().size() > MAX_ORDERS)
+            return new Chain("RECORD_INVALID", from, through, completed, sequence);
+          rules = cancellation.rules();
+          orders = cancellation.orders();
+        } else {
+          saved = decode(entry);
+          if (saved.incoming().prioritySequence() != sequence)
+            return new Chain("RECORD_INVALID", from, through, completed, sequence);
+          rules = saved.rules();
+          orders = saved.orders();
+        }
+        new OrderBookSnapshot(rules, orders);
         if (carried == null) {
-          carried = new IndexedOrderBook(saved.rules());
-          for (var order : saved.orders()) carried.restore(order);
+          carried = new IndexedOrderBook(rules);
+          for (var order : orders) carried.restore(order);
           carried.verifyUncrossed();
         } else {
-          if (!carried.rules().equals(saved.rules()))
+          if (!carried.rules().equals(rules))
             return new Chain("RULES_CHANGED", from, through, completed, sequence);
-          if (!sameOrders(carried, saved.orders()))
+          if (!sameOrders(carried, orders))
             return new Chain("STATE_MISMATCH", from, through, completed, sequence);
         }
-        MatchPlan actual = new MatchingEngine().plan(saved.incoming(), carried);
-        if (!samePlan(actual, saved.expected()))
-          return new Chain("MISMATCH", from, through, completed, sequence);
-        // 실제 엔진과 별개인 이 메모리 주문장에만 계산 결과를 반영합니다.
-        carried.apply(saved.incoming(), actual);
+        if (cancel) {
+          var target = carried.get(cancellation.target().id());
+          if (target == null || !normalized(target).equals(normalized(cancellation.target())))
+            return new Chain("STATE_MISMATCH", from, through, completed, sequence);
+          // 진단용 메모리 주문장에서만 제거합니다. 실제 잔고는 변경하지 않습니다.
+          carried.cancel(target, sequence);
+        } else {
+          MatchPlan actual = new MatchingEngine().plan(saved.incoming(), carried);
+          if (!samePlan(actual, saved.expected()))
+            return new Chain("MISMATCH", from, through, completed, sequence);
+          carried.apply(saved.incoming(), actual);
+        }
         completed++;
       } catch (RuntimeException invalidRecord) {
         return new Chain("RECORD_INVALID", from, through, completed, sequence);

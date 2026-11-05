@@ -15,6 +15,71 @@ class MatchingReplayDatabaseTest extends TradingDatabaseSupport {
   @Autowired MatchingReplayService replay;
 
   @Test
+  void chainReplaysPartialFillCancellationAndNextOrder() throws Exception {
+    var sell = place(SELLER_ACTOR, "cancel-sell", Side.SELL, "100", "2");
+    place(BUYER_ACTOR, "partial", Side.BUY, "100", "0.5");
+    try (var resource = new EngineResource()) {
+      var cancel = new CancelOrder(SELLER_ACTOR, "cancel", sell.orderId());
+      assertThat(resource.engine.submit(cancel).await(Duration.ofSeconds(10)).code())
+          .isEqualTo("ORDER_CANCELED");
+      resource.engine.submit(cancel).await(Duration.ofSeconds(10));
+    }
+    place(BUYER_ACTOR, "after-cancel", Side.BUY, "100", "0.5");
+    int ledger = count("ledger_entries");
+    int outbox = count("outbox");
+    var result = replay.compareChain(1, 4);
+    assertThat(result.status()).isEqualTo("MATCH");
+    assertThat(result.completed()).isEqualTo(4);
+    assertThat(replay.compareChain(3, 4).status()).isEqualTo("MATCH");
+    assertThat(count("matching_replay_cancellations")).isEqualTo(1);
+    assertThat(count("ledger_entries")).isEqualTo(ledger);
+    assertThat(count("outbox")).isEqualTo(outbox);
+    assertLedgerAndReservations();
+    sql.update(
+        "UPDATE exchange.matching_replay_cancellations SET"
+            + " body=jsonb_set(body::jsonb,'{target,remainingQuantity}','1.25'::jsonb)::text");
+    sql.update(
+        "UPDATE exchange.matching_replay_cancellations SET"
+            + " checksum=encode(sha256(convert_to(body,'UTF8')),'hex')");
+    assertThat(replay.compareChain(1, 4).status()).isEqualTo("STATE_MISMATCH");
+    assertThat(replay.compareChain(1, 4).stoppedAt()).isEqualTo(3);
+    sql.update("UPDATE exchange.matching_replay_cancellations SET checksum='damaged'");
+    assertThat(replay.compareChain(1, 4).status()).isEqualTo("RECORD_INVALID");
+    sql.update("DELETE FROM exchange.matching_replay_cancellations");
+    assertThat(replay.compareChain(1, 4).status()).isEqualTo("NOT_RECORDED");
+  }
+
+  @Test
+  void cancellationRecordingFailureRollsBackFinancialCancellation() throws Exception {
+    var sell = place(SELLER_ACTOR, "cancel-failure", Side.SELL, "100", "2");
+    int ledger = count("ledger_entries");
+    sql.execute(
+        "ALTER TABLE exchange.matching_replay_cancellations ADD CONSTRAINT"
+            + " test_cancel_record_failure CHECK(false)");
+    try (var resource = new EngineResource()) {
+      assertThatThrownBy(
+              () ->
+                  resource
+                      .engine
+                      .submit(new CancelOrder(SELLER_ACTOR, "failure", sell.orderId()))
+                      .await(Duration.ofSeconds(10)))
+          .isInstanceOf(Exception.class);
+      assertThat(count("commands")).isEqualTo(1);
+      assertThat(count("matching_replay_cancellations")).isZero();
+      assertThat(count("ledger_entries")).isEqualTo(ledger);
+      assertThat(
+              sql.queryForObject(
+                  "SELECT status FROM exchange.orders WHERE id=?", String.class, sell.orderId()))
+          .isEqualTo("OPEN");
+      assertLedgerAndReservations();
+    } finally {
+      sql.execute(
+          "ALTER TABLE exchange.matching_replay_cancellations DROP CONSTRAINT"
+              + " test_cancel_record_failure");
+    }
+  }
+
+  @Test
   void chainCarriesPartialFillsAcrossDatabaseDecimalScales() {
     place(SELLER_ACTOR, "sell-chain", Side.SELL, "100", "2");
     place(BUYER_ACTOR, "buy-chain-1", Side.BUY, "100.0", "0.5");
