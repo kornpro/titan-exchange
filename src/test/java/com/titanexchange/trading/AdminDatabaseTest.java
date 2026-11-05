@@ -90,7 +90,31 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
                 .param("from", "1")
                 .param("through", "101"))
         .andExpect(status().isBadRequest());
+    var chainPage =
+        web.perform(
+                get("/admin/replay/matching")
+                    .with(login())
+                    .param("from", "1")
+                    .param("through", "2")
+                    .param("chain", "true"))
+            .andExpect(status().isOk())
+            .andExpect(model().attributeExists("chainResult"))
+            .andReturn();
+    assertThat(chainPage.getResponse().getContentAsString()).contains("중단한 순번");
+    web.perform(
+            get("/admin/matching-replay/chain")
+                .with(login())
+                .param("from", "1")
+                .param("through", "2"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("COMMAND_NOT_FOUND"));
     sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(
+            get("/admin/matching-replay/chain")
+                .with(login())
+                .param("from", "1")
+                .param("through", "2"))
+        .andExpect(status().isForbidden());
     web.perform(get("/admin/replay/matching").with(login())).andExpect(status().isForbidden());
     web.perform(
             get("/admin/matching-replay/range")

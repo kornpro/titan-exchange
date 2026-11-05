@@ -70,19 +70,147 @@ public class MatchingReplayService {
   }
 
   private Comparison calculate(long sequence, MatchingReplayMapper.Entry entry) {
+    Case saved = decode(entry);
+    var book = new OrderBookSnapshot(saved.rules(), saved.orders());
+    MatchPlan actual = new MatchingEngine().plan(saved.incoming(), book);
+    return new Comparison(
+        samePlan(actual, saved.expected()) ? "MATCH" : "MISMATCH",
+        sequence,
+        actual.trades().size(),
+        actual.selfTradePrevented());
+  }
+
+  private Case decode(MatchingReplayMapper.Entry entry) {
     requireSize(entry.body());
     if (!checksum(entry.body()).equals(entry.checksum()))
       throw new IllegalStateException("MATCHING_REPLAY_CHECKSUM_MISMATCH");
     Case saved = json.readValue(entry.body(), Case.class);
     if (saved.orders().size() > MAX_ORDERS)
       throw new IllegalStateException("MATCHING_REPLAY_LIMIT");
-    var book = new OrderBookSnapshot(saved.rules(), saved.orders());
-    MatchPlan actual = new MatchingEngine().plan(saved.incoming(), book);
-    return new Comparison(
-        actual.equals(saved.expected()) ? "MATCH" : "MISMATCH",
-        sequence,
-        actual.trades().size(),
-        actual.selfTradePrevented());
+    return saved;
+  }
+
+  public record Chain(String status, long from, long through, int completed, Long stoppedAt) {}
+
+  /** 같은 시장의 연속 신규 주문만 재생합니다. 지원하지 않는 명령은 건너뛰지 않습니다. */
+  public Chain compareChain(long from, long through) {
+    if (from < 1 || through < from || through - from >= 100)
+      throw new IllegalArgumentException("MATCHING_REPLAY_RANGE_INVALID");
+    if (!slot.tryAcquire()) throw new IllegalStateException("MATCHING_REPLAY_BUSY");
+    try {
+      return read.execute(status -> inspectChain(from, through));
+    } finally {
+      slot.release();
+    }
+  }
+
+  private Chain inspectChain(long from, long through) {
+    Map<Long, String> commands = new HashMap<>();
+    for (var command : mapper.commands(from, through))
+      commands.put(command.sequence(), command.resultCode());
+    IndexedOrderBook carried = null;
+    long bytes = 0;
+    int completed = 0;
+    for (int offset = 0; offset <= through - from; offset++) {
+      long sequence = from + offset;
+      if (!commands.containsKey(sequence))
+        return new Chain("COMMAND_NOT_FOUND", from, through, completed, sequence);
+      if (!"ORDER_ACCEPTED".equals(commands.get(sequence)))
+        return new Chain("UNSUPPORTED_COMMAND", from, through, completed, sequence);
+      var entry = mapper.find(sequence);
+      if (entry == null) return new Chain("NOT_RECORDED", from, through, completed, sequence);
+      bytes += entry.body().getBytes(StandardCharsets.UTF_8).length;
+      if (bytes > 20_000_000) throw new IllegalStateException("MATCHING_REPLAY_BATCH_LIMIT");
+      try {
+        Case saved = decode(entry);
+        if (saved.incoming().prioritySequence() != sequence)
+          return new Chain("RECORD_INVALID", from, through, completed, sequence);
+        // 저장된 시작 상태 자체의 중복·시장 규칙·교차 가격도 먼저 검사합니다.
+        new OrderBookSnapshot(saved.rules(), saved.orders());
+        if (carried == null) {
+          carried = new IndexedOrderBook(saved.rules());
+          for (var order : saved.orders()) carried.restore(order);
+          carried.verifyUncrossed();
+        } else {
+          if (!carried.rules().equals(saved.rules()))
+            return new Chain("RULES_CHANGED", from, through, completed, sequence);
+          if (!sameOrders(carried, saved.orders()))
+            return new Chain("STATE_MISMATCH", from, through, completed, sequence);
+        }
+        MatchPlan actual = new MatchingEngine().plan(saved.incoming(), carried);
+        if (!samePlan(actual, saved.expected()))
+          return new Chain("MISMATCH", from, through, completed, sequence);
+        // 실제 엔진과 별개인 이 메모리 주문장에만 계산 결과를 반영합니다.
+        carried.apply(saved.incoming(), actual);
+        completed++;
+      } catch (RuntimeException invalidRecord) {
+        return new Chain("RECORD_INVALID", from, through, completed, sequence);
+      }
+    }
+    return new Chain("MATCH", from, through, completed, null);
+  }
+
+  private boolean sameOrders(IndexedOrderBook carried, List<LimitOrder> recorded) {
+    if (carried.size() != recorded.size()) return false;
+    for (var order : recorded) {
+      var actual = carried.get(order.id());
+      if (actual == null || !normalized(actual).equals(normalized(order))) return false;
+    }
+    return true;
+  }
+
+  private LimitOrder normalized(LimitOrder order) {
+    return new LimitOrder(
+        order.id(),
+        order.accountId(),
+        order.marketId(),
+        order.ruleVersion(),
+        order.side(),
+        order.price().stripTrailingZeros(),
+        order.originalQuantity().stripTrailingZeros(),
+        order.remainingQuantity().stripTrailingZeros(),
+        order.prioritySequence());
+  }
+
+  private boolean samePlan(MatchPlan actual, MatchPlan expected) {
+    return normalized(actual).equals(normalized(expected));
+  }
+
+  private MatchPlan normalized(MatchPlan plan) {
+    List<MatchPlan.OrderResult> makers = new ArrayList<>();
+    for (var maker : plan.makerOrders()) makers.add(normalized(maker));
+    List<MatchPlan.Trade> trades = new ArrayList<>();
+    for (var trade : plan.trades()) {
+      trades.add(
+          new MatchPlan.Trade(
+              trade.matchIndex(),
+              trade.makerOrderId(),
+              trade.takerOrderId(),
+              trade.buyerOrderId(),
+              trade.sellerOrderId(),
+              trade.makerSide(),
+              trade.price().stripTrailingZeros(),
+              trade.quantity().stripTrailingZeros(),
+              trade.quoteAmount().stripTrailingZeros(),
+              trade.buyerFee().stripTrailingZeros(),
+              trade.sellerFee().stripTrailingZeros()));
+    }
+    return new MatchPlan(
+        plan.marketId(),
+        plan.ruleVersion(),
+        normalized(plan.incomingOrder()),
+        makers,
+        trades,
+        plan.selfTradePrevented());
+  }
+
+  private MatchPlan.OrderResult normalized(MatchPlan.OrderResult order) {
+    return new MatchPlan.OrderResult(
+        order.orderId(),
+        order.filledQuantity().stripTrailingZeros(),
+        order.canceledQuantity().stripTrailingZeros(),
+        order.remainingQuantity().stripTrailingZeros(),
+        order.status());
   }
 
   public record Row(long sequence, String status, Integer trades) {}

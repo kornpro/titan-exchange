@@ -30,8 +30,29 @@ public class AdminReplayPageController {
   String matching(
       @RequestParam(required = false) Long from,
       @RequestParam(required = false) Long through,
+      @RequestParam(defaultValue = "false") boolean chain,
       Model model,
       HttpServletResponse response) {
+    model.addAttribute("chain", chain);
+    model.addAttribute(
+        "chainLabels",
+        java.util.Map.of(
+            "MATCH",
+            "연속 계산 일치",
+            "COMMAND_NOT_FOUND",
+            "명령 없음",
+            "UNSUPPORTED_COMMAND",
+            "아직 재생하지 못하는 명령",
+            "NOT_RECORDED",
+            "입력 미기록",
+            "RULES_CHANGED",
+            "시장 또는 규칙 변경",
+            "STATE_MISMATCH",
+            "다음 기록의 시작 상태와 다름",
+            "MISMATCH",
+            "체결 계산 불일치",
+            "RECORD_INVALID",
+            "기록 손상 또는 형식 오류"));
     model.addAttribute("from", from);
     model.addAttribute("through", through);
     model.addAttribute(
@@ -60,7 +81,8 @@ public class AdminReplayPageController {
       return "admin/matching-replay";
     }
     try {
-      model.addAttribute("batch", matching.compareRange(from, through));
+      if (chain) model.addAttribute("chainResult", matching.compareChain(from, through));
+      else model.addAttribute("batch", matching.compareRange(from, through));
     } catch (RuntimeException error) {
       response.setStatus(503);
       model.addAttribute(

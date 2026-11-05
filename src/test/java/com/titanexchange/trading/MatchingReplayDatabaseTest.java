@@ -15,6 +15,48 @@ class MatchingReplayDatabaseTest extends TradingDatabaseSupport {
   @Autowired MatchingReplayService replay;
 
   @Test
+  void chainCarriesPartialFillsAcrossDatabaseDecimalScales() {
+    place(SELLER_ACTOR, "sell-chain", Side.SELL, "100", "2");
+    place(BUYER_ACTOR, "buy-chain-1", Side.BUY, "100.0", "0.5");
+    place(BUYER_ACTOR, "buy-chain-2", Side.BUY, "100", "0.5");
+    int ledger = count("ledger_entries");
+    int outbox = count("outbox");
+    var result = replay.compareChain(1, 3);
+    assertThat(result.status()).isEqualTo("MATCH");
+    assertThat(result.completed()).isEqualTo(3);
+    assertThat(result.stoppedAt()).isNull();
+    assertThat(count("ledger_entries")).isEqualTo(ledger);
+    assertThat(count("outbox")).isEqualTo(outbox);
+    // 다음 기록의 상태가 바뀌면 이어 온 상태를 덮어쓰지 않고 멈춥니다.
+    sql.update(
+        "UPDATE exchange.matching_replay_cases SET"
+            + " body=jsonb_set(body::jsonb,'{orders,0,remainingQuantity}','1.75'::jsonb)::text"
+            + " WHERE sequence=2");
+    sql.update(
+        "UPDATE exchange.matching_replay_cases SET"
+            + " checksum=encode(sha256(convert_to(body,'UTF8')),'hex') WHERE sequence=2");
+    var changed = replay.compareChain(1, 3);
+    assertThat(changed.status()).isEqualTo("STATE_MISMATCH");
+    assertThat(changed.completed()).isEqualTo(1);
+    assertThat(changed.stoppedAt()).isEqualTo(2);
+  }
+
+  @Test
+  void chainStopsAtUnsupportedMissingOrDamagedInput() {
+    place(BUYER_ACTOR, "start", Side.BUY, "100", "1");
+    place(BUYER_ACTOR, "reject", Side.BUY, "100", "20");
+    assertThat(replay.compareChain(1, 2).status()).isEqualTo("UNSUPPORTED_COMMAND");
+    assertThat(replay.compareChain(1, 2).completed()).isEqualTo(1);
+    assertThat(replay.compareChain(3, 3).status()).isEqualTo("COMMAND_NOT_FOUND");
+    sql.update("UPDATE exchange.matching_replay_cases SET checksum='damaged' WHERE sequence=1");
+    assertThat(replay.compareChain(1, 2).status()).isEqualTo("RECORD_INVALID");
+    sql.update("DELETE FROM exchange.matching_replay_cases WHERE sequence=1");
+    assertThat(replay.compareChain(1, 2).status()).isEqualTo("NOT_RECORDED");
+    assertThatThrownBy(() -> replay.compareChain(1, 101))
+        .hasMessage("MATCHING_REPLAY_RANGE_INVALID");
+  }
+
+  @Test
   void rangeSeparatesRejectedCommandsMissingInputsAndFutureSequences() {
     place(BUYER_ACTOR, "accepted", Side.BUY, "100", "1");
     place(BUYER_ACTOR, "rejected", Side.BUY, "100", "20");
@@ -94,6 +136,7 @@ class MatchingReplayDatabaseTest extends TradingDatabaseSupport {
             + " checksum=encode(sha256(convert_to(body,'UTF8')),'hex')");
     assertThat(replay.compare(1).status()).isEqualTo("MISMATCH");
     assertThat(replay.compareRange(1, 1).status()).isEqualTo("MISMATCH");
+    assertThat(replay.compareChain(1, 1).status()).isEqualTo("MISMATCH");
     assertThatThrownBy(() -> replay.compare(99)).hasMessage("MATCHING_REPLAY_NOT_FOUND");
   }
 
@@ -133,6 +176,7 @@ class MatchingReplayDatabaseTest extends TradingDatabaseSupport {
     var result = replay.compare(3);
     assertThat(result.status()).isEqualTo("MATCH");
     assertThat(result.selfTradePrevented()).isTrue();
+    assertThat(replay.compareChain(1, 3).status()).isEqualTo("MATCH");
     assertThat(result.trades()).isZero();
   }
 }
