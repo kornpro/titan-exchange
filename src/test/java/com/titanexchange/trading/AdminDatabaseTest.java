@@ -60,6 +60,47 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void matchingRangePageAndApiRequireReadPermission() throws Exception {
+    web.perform(get("/admin/replay/matching")).andExpect(status().is3xxRedirection());
+    web.perform(get("/admin/replay/matching").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(model().attributeDoesNotExist("batch"));
+    var page =
+        web.perform(
+                get("/admin/replay/matching")
+                    .with(login())
+                    .param("from", "1")
+                    .param("through", "2"))
+            .andExpect(status().isOk())
+            .andReturn();
+    assertThat(page.getResponse().getContentAsString()).contains("기록 부족", "명령 없음");
+    web.perform(
+            get("/admin/matching-replay/range")
+                .with(login())
+                .param("from", "1")
+                .param("through", "2"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("INCOMPLETE"))
+        .andExpect(jsonPath("$.rows[0].sequence").value(1));
+    web.perform(get("/admin/replay/matching").with(login()).param("from", "1"))
+        .andExpect(status().isBadRequest());
+    web.perform(
+            get("/admin/matching-replay/range")
+                .with(login())
+                .param("from", "1")
+                .param("through", "101"))
+        .andExpect(status().isBadRequest());
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/replay/matching").with(login())).andExpect(status().isForbidden());
+    web.perform(
+            get("/admin/matching-replay/range")
+                .with(login())
+                .param("from", "1")
+                .param("through", "2"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
   void orderReplayRequiresOrderReadPermission() throws Exception {
     web.perform(get("/admin/order-replay")).andExpect(status().is3xxRedirection());
     web.perform(get("/admin/order-replay").with(login()))

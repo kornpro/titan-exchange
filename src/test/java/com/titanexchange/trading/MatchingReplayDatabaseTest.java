@@ -15,6 +15,38 @@ class MatchingReplayDatabaseTest extends TradingDatabaseSupport {
   @Autowired MatchingReplayService replay;
 
   @Test
+  void rangeSeparatesRejectedCommandsMissingInputsAndFutureSequences() {
+    place(BUYER_ACTOR, "accepted", Side.BUY, "100", "1");
+    place(BUYER_ACTOR, "rejected", Side.BUY, "100", "20");
+    place(SELLER_ACTOR, "missing-input", Side.SELL, "110", "1");
+    sql.update("DELETE FROM exchange.matching_replay_cases WHERE sequence=3");
+    int ledger = count("ledger_entries");
+    int outbox = count("outbox");
+    var result = replay.compareRange(1, 4);
+    assertThat(result.status()).isEqualTo("INCOMPLETE");
+    assertThat(result.rows())
+        .extracting(MatchingReplayService.Row::status)
+        .containsExactly("MATCH", "NOT_APPLICABLE", "NOT_RECORDED", "COMMAND_NOT_FOUND");
+    assertThat(replay.compareRange(2, 2).status()).isEqualTo("NO_APPLICABLE");
+    assertThat(count("ledger_entries")).isEqualTo(ledger);
+    assertThat(count("outbox")).isEqualTo(outbox);
+    sql.update("UPDATE exchange.matching_replay_cases SET checksum='damaged' WHERE sequence=1");
+    assertThat(replay.compareRange(1, 4).status()).isEqualTo("RECORD_INVALID");
+    assertThat(replay.compareRange(1, 4).rows()).hasSize(4);
+  }
+
+  @Test
+  void rangeLimitsAndLargeSequenceDoNotOverflow() {
+    assertThatThrownBy(() -> replay.compareRange(0, 1)).hasMessage("MATCHING_REPLAY_RANGE_INVALID");
+    assertThatThrownBy(() -> replay.compareRange(2, 1)).hasMessage("MATCHING_REPLAY_RANGE_INVALID");
+    assertThatThrownBy(() -> replay.compareRange(1, 101))
+        .hasMessage("MATCHING_REPLAY_RANGE_INVALID");
+    assertThat(replay.compareRange(1, 100).rows()).hasSize(100);
+    assertThat(replay.compareRange(Long.MAX_VALUE, Long.MAX_VALUE).status())
+        .isEqualTo("INCOMPLETE");
+  }
+
+  @Test
   void recordedInputsRecalculatePartialFillWithoutWritingMoney() throws Exception {
     place(SELLER_ACTOR, "sell", Side.SELL, "100", "2");
     try (var resource = new EngineResource()) {
@@ -34,6 +66,7 @@ class MatchingReplayDatabaseTest extends TradingDatabaseSupport {
     assertThat(replay.compare(1).status()).isEqualTo("MATCH");
     assertThat(replay.compare(2).status()).isEqualTo("MATCH");
     assertThat(replay.compare(2).trades()).isEqualTo(1);
+    assertThat(replay.compareRange(1, 2).status()).isEqualTo("MATCH");
     // 이후 주문이 들어와도 당시 입력으로 다시 계산합니다.
     place(BUYER_ACTOR, "later", Side.BUY, "90", "1");
     assertThat(replay.compare(2).status()).isEqualTo("MATCH");
@@ -60,6 +93,7 @@ class MatchingReplayDatabaseTest extends TradingDatabaseSupport {
         "UPDATE exchange.matching_replay_cases SET"
             + " checksum=encode(sha256(convert_to(body,'UTF8')),'hex')");
     assertThat(replay.compare(1).status()).isEqualTo("MISMATCH");
+    assertThat(replay.compareRange(1, 1).status()).isEqualTo("MISMATCH");
     assertThatThrownBy(() -> replay.compare(99)).hasMessage("MATCHING_REPLAY_NOT_FOUND");
   }
 

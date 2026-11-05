@@ -24,6 +24,19 @@ public class AdminOrderReplayController {
     this.replay = replay;
   }
 
+  @GetMapping("/admin/matching-replay/range")
+  ResponseEntity<?> matchingRange(
+      @org.springframework.web.bind.annotation.RequestParam long from,
+      @org.springframework.web.bind.annotation.RequestParam long through) {
+    if (from < 1 || through < from || through - from >= 100)
+      return ResponseEntity.badRequest().body(Map.of("status", "MATCHING_REPLAY_RANGE_INVALID"));
+    try {
+      return ResponseEntity.ok(matchingReplay.compareRange(from, through));
+    } catch (RuntimeException error) {
+      return ResponseEntity.status(503).body(Map.of("status", "MATCHING_REPLAY_UNAVAILABLE"));
+    }
+  }
+
   @GetMapping("/admin/matching-replay/{sequence}")
   ResponseEntity<?> matching(@PathVariable long sequence) {
     if (sequence < 1)

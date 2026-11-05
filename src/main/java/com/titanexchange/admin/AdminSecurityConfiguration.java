@@ -100,6 +100,7 @@ public class AdminSecurityConfiguration {
                     "/admin/order-replay",
                     "/admin/matching-replay/*",
                     "/admin/replay",
+                    "/admin/replay/matching",
                     "/admin/order-replay/snapshots",
                     "/admin/order-replay/restorations",
                     "/admin/order-replay/snapshots/*/compare")

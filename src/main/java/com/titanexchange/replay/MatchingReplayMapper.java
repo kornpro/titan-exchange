@@ -18,4 +18,11 @@ public interface MatchingReplayMapper {
 
   @Select("SELECT body,checksum FROM exchange.matching_replay_cases WHERE sequence=#{sequence}")
   Entry find(@Param("sequence") long sequence);
+
+  record Command(long sequence, String resultCode) {}
+
+  @Select(
+      "SELECT command_sequence AS sequence,result_code FROM exchange.commands WHERE"
+          + " command_sequence BETWEEN #{from} AND #{through} ORDER BY command_sequence LIMIT 100")
+  java.util.List<Command> commands(@Param("from") long from, @Param("through") long through);
 }

@@ -13,14 +13,61 @@ import org.springframework.web.bind.annotation.*;
 @ConditionalOnProperty(name = "titan.admin.enabled", havingValue = "true")
 public class AdminReplayPageController {
   private final OrderReplayService replay;
+  private final com.titanexchange.replay.MatchingReplayService matching;
 
-  public AdminReplayPageController(OrderReplayService replay) {
+  public AdminReplayPageController(
+      OrderReplayService replay, com.titanexchange.replay.MatchingReplayService matching) {
+    this.matching = matching;
     this.replay = replay;
   }
 
   @ModelAttribute("adminAccess")
   AdminAccess access(HttpServletRequest request) {
     return (AdminAccess) request.getAttribute(AdminAuthorization.REQUEST_ATTRIBUTE);
+  }
+
+  @GetMapping("/admin/replay/matching")
+  String matching(
+      @RequestParam(required = false) Long from,
+      @RequestParam(required = false) Long through,
+      Model model,
+      HttpServletResponse response) {
+    model.addAttribute("from", from);
+    model.addAttribute("through", through);
+    model.addAttribute(
+        "labels",
+        java.util.Map.of(
+            "MATCH",
+            "일치",
+            "MISMATCH",
+            "계산 불일치",
+            "INCOMPLETE",
+            "기록 부족",
+            "NO_APPLICABLE",
+            "검사 대상 없음",
+            "NOT_APPLICABLE",
+            "대상 아님",
+            "NOT_RECORDED",
+            "입력 미기록",
+            "COMMAND_NOT_FOUND",
+            "명령 없음",
+            "RECORD_INVALID",
+            "기록 손상 또는 형식 오류"));
+    if (from == null && through == null) return "admin/matching-replay";
+    if (from == null || through == null || from < 1 || through < from || through - from >= 100) {
+      response.setStatus(400);
+      model.addAttribute("problem", "시작·끝 순번을 모두 입력하세요. 1 이상, 한 번에 최대 100개 순번입니다.");
+      return "admin/matching-replay";
+    }
+    try {
+      model.addAttribute("batch", matching.compareRange(from, through));
+    } catch (RuntimeException error) {
+      response.setStatus(503);
+      model.addAttribute(
+          "problem",
+          "검사를 완료하지 못했습니다. 다른 검사 진행 여부, DB 상태 또는 전체 기록 크기 한도를 확인하세요. 범위를 줄여 다시 검사할 수 있습니다.");
+    }
+    return "admin/matching-replay";
   }
 
   @GetMapping("/admin/replay")
