@@ -21,4 +21,5 @@ docker compose -p titan-ha-local -f dev/ha/compose.yml down
 앱 두 개 모두 TRADING_ENGINE_ENABLED=true, TRADING_HA_ENABLED=true여야 합니다.
 기본 HA=false입니다. 별도 실습 DB·수수료 계정과 동일 인증 설정을 사용합니다.
 기존 사용자 앱/DB를 자동으로 재설정하지 않습니다. DB 복구 정비 전에는 두 앱을 모두 종료합니다.
-프록시도 DB도 이 로컬 구성에서는 하나입니다. 운영 전체 고가용성 완료를 의미하지 않습니다.
+프록시는 18480/18483의 두 주소입니다. 하나의 URL 자동 전환은 별도 로드밸런서가 필요합니다.
+인프라 장애 전환 실습은 [전체 안내](infrastructure/README.md)를 따릅니다. 운영 전체 고가용성 완료를 의미하지 않습니다.

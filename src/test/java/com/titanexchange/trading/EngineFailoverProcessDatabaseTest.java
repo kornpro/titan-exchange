@@ -46,14 +46,52 @@ class EngineFailoverProcessDatabaseTest extends TradingDatabaseSupport {
     exercise("before", 0);
   }
 
+  @Test
+  void populatedBookRecoversAndRetriesKeepOneHundredOrders() throws Exception {
+    Process first = start("a");
+    until(() -> ready("a") == 200);
+    start("b");
+    until(() -> ready("b") == 503);
+    for (int index = 0; index < 100; index++) {
+      request("a", "seed-" + index, "BUY", "", "1");
+      assertThat(response("a", "seed-" + index).getProperty("code")).isEqualTo("ORDER_ACCEPTED");
+    }
+    long started = System.nanoTime();
+    first.destroyForcibly();
+    assertThat(first.waitFor(15, TimeUnit.SECONDS)).isTrue();
+    until(() -> ready("b") == 200);
+    long recoveredMillis = (System.nanoTime() - started) / 1_000_000;
+    for (int index = 0; index < 100; index++) {
+      request("b", "seed-" + index, "BUY", "", "1");
+      assertThat(response("b", "seed-" + index).getProperty("code")).isEqualTo("ORDER_ACCEPTED");
+    }
+    assertThat(count("commands")).isEqualTo(100);
+    balance(BUYER, "TQUOTE", "900", "100");
+    request("b", "sell", "SELL", "", "1");
+    assertThat(response("b", "sell").getProperty("code")).isEqualTo("ORDER_ACCEPTED");
+    assertThat(count("trades")).isEqualTo(1);
+    balance(BUYER, "TQUOTE", "900", "99");
+    assertLedgerAndReservations();
+    System.out.println(
+        "HA_POPULATED_RECOVERY activeOrders=100 retryRequests=100 recoveryMillis="
+            + recoveredMillis);
+  }
+
   private void exercise(String mode, int committed) throws Exception {
     Process first = start("a");
     until(() -> ready("a") == 200);
     Process second = start("b");
     until(() -> ready("b") == 503);
     assertThat(second.isAlive()).isTrue();
+    int firstRouter = startRouter();
     int router = startRouter();
+    until(() -> route(firstRouter).equals("node_a"));
     until(() -> route(router).equals("node_a"));
+    // 진입점 하나가 꺼져도 다른 주소는 같은 담당 엔진에 연결합니다.
+    String failedRouter = routers.removeFirst();
+    docker("rm", "-f", "-v", failedRouter);
+    assertThat(route(firstRouter)).isEmpty();
+    assertThat(route(router)).isEqualTo("node_a");
     long epoch = sql.queryForObject("SELECT epoch FROM exchange.engine_state", Long.class);
     request("b", "standby-reject", "BUY", "");
     Properties rejected = response("b", "standby-reject");
@@ -204,7 +242,13 @@ class EngineFailoverProcessDatabaseTest extends TradingDatabaseSupport {
   }
 
   private void request(String node, String key, String side, String mode) throws Exception {
+    request(node, key, side, mode, "100");
+  }
+
+  private void request(String node, String key, String side, String mode, String price)
+      throws Exception {
     var properties = new Properties();
+    properties.setProperty("price", price);
     properties.setProperty("key", key);
     properties.setProperty("side", side);
     properties.setProperty("mode", mode);

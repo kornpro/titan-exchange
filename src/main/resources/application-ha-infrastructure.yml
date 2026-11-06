@@ -1,0 +1,13 @@
+# 명시적으로 선택하는 연결 구성입니다. 클러스터 생성/DB 승격은 하지 않습니다.
+# JDBC URL은 두 DB 주소와 targetServerType=primary를 포함해야 합니다.
+spring:
+  datasource:
+    url: ${HA_DB_URL}
+  data:
+    redis:
+      sentinel:
+        master: ${HA_REDIS_MASTER:titan-cache}
+        nodes: ${HA_REDIS_SENTINELS}
+titan:
+  kafka:
+    bootstrap-servers: ${HA_KAFKA_BOOTSTRAP}

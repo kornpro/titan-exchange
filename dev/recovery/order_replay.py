@@ -49,6 +49,7 @@ def main():
                             "--tests", "*FinancialReplayDatabaseTest",
                             "--tests", "*FinancialArchiveDatabaseTest",
                             "--tests", "*AdminDatabaseTest.engineTimingsRequireCurrentOrderReadPermission",
+                            "--tests", "*SharedReservationDatabaseTest",
                             "--tests", "*EngineFailoverDatabaseTest",
                             "--tests", "*EngineFailoverProcessDatabaseTest",
                             "--tests", "*AdminDatabaseTest.financialRecoveryRequiresSuperadminAndCsrf",

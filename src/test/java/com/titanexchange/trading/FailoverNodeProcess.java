@@ -84,7 +84,7 @@ public class FailoverNodeProcess {
                     properties.getProperty("key"),
                     new UUID(0, 21),
                     side,
-                    new BigDecimal("100"),
+                    new BigDecimal(properties.getProperty("price", "100")),
                     BigDecimal.ONE);
             var answer = new Properties();
             try {
