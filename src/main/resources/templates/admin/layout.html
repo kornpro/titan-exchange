@@ -47,6 +47,7 @@
       <a th:if="${adminAccess.can('OUTBOX_READ')}" th:href="@{/admin/outbox}">실패 알림</a>
       <a th:if="${adminAccess.can('DEPOSIT_READ')}" class="nav-link" th:href="@{/admin/deposits}">입금 관리</a>
       <a th:if="${adminAccess.can('WITHDRAWAL_READ')}" th:href="@{/admin/withdrawals}">출금 관리</a>
-    </nav>
+    <a th:if="${adminAccess.can('PARTNER_MANAGE')}" class="nav-link" th:href="@{/admin/partners/ui}">파트너</a>
+</nav>
   </body>
 </html>

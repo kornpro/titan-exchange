@@ -4,6 +4,7 @@
   <select id="findActor" resultType="string">
     SELECT p.id::text FROM exchange.principals p JOIN exchange.accounts a ON a.principal_id=p.id
     WHERE p.issuer=#{issuer} AND p.subject=#{subject} AND p.enabled AND p.kind='CUSTOMER' AND a.kind='CUSTOMER'
+      AND NOT EXISTS (SELECT 1 FROM exchange.partners partner WHERE partner.principal_id=p.id)
   </select>
   <select id="findMarketId" resultType="string">
     SELECT id::text FROM exchange.markets WHERE symbol=#{symbol}

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+  <head th:replace="~{admin/layout :: head('파트너 키 발급')}"></head>
+  <body>
+    <main class="container py-4">
+      <h1>API 키가 발급되었습니다</h1>
+      <p>아래 원문은 다시 조회할 수 없습니다. 비밀 저장소에 보관하고 대화·로그에 붙이지 마세요.</p>
+      <p>키 ID: <span th:text="${issued.keyId}"></span></p>
+      <p>유효기간: <span th:text="${issued.validUntil}"></span></p>
+      <textarea readonly rows="3" cols="90" th:text="${issued.token}"></textarea>
+      <p>새 키의 연결을 확인한 다음 이전 키 ID를 폐기하세요.</p>
+      <a th:href="@{/admin/partners/ui}">관리 화면으로 돌아가기</a>
+    </main>
+  </body>
+</html>

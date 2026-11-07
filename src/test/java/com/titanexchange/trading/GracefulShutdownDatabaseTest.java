@@ -156,7 +156,9 @@ class GracefulShutdownDatabaseTest extends TradingDatabaseSupport {
           .isNotNull();
       var competitor = new TradingEngine(service, dataSource, 10, false);
       try {
-        assertThatThrownBy(competitor::start).hasRootCauseMessage("ENGINE_ALREADY_OWNED");
+        assertThatThrownBy(competitor::start)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("ENGINE_ALREADY_OWNED");
       } finally {
         competitor.stop();
       }

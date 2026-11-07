@@ -58,7 +58,9 @@ class TradingShutdownDatabaseTest extends TradingDatabaseSupport {
       rejected(engine.submit(order(BUYER_ACTOR, "late-buy", Side.BUY)));
       assertThat(stopping.isDone()).isFalse();
       assertThat(active.isDone()).isFalse();
-      assertThatThrownBy(contender::start).hasRootCauseMessage("ENGINE_ALREADY_OWNED");
+      assertThatThrownBy(contender::start)
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessage("ENGINE_ALREADY_OWNED");
       // 별도 연결에서는 매수·체결이 아직 확정되어 보이지 않아야 합니다.
       assertThat(count("commands")).isEqualTo(1);
       assertThat(count("trades")).isZero();

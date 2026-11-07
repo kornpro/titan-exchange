@@ -149,6 +149,8 @@ public class AdminSecurityConfiguration {
                 .access(access.require("WITHDRAWAL_APPROVE"))
                 .requestMatchers(HttpMethod.POST, "/admin/withdrawals/*/reject")
                 .access(access.require("WITHDRAWAL_REJECT"))
+                .requestMatchers("/admin/partners", "/admin/partners/**")
+                .access(access.require("PARTNER_MANAGE"))
                 .anyRequest()
                 .denyAll());
     http.oauth2Login(

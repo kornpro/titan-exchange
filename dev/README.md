@@ -116,3 +116,8 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 
 
 담당/대기 엔진의 별도 실습은 [HA 안내](ha/README.md)를 따릅니다. 기존 HTTPS 앱을 변경하지 않습니다.
+
+## 모의 B2B 파트너 연결
+
+8단계 API·관리자·HTTPS 결과 통지는 [파트너 실습 안내](partner/README.md)를 따릅니다.
+기본값은 비활성입니다. 전용 임시 DB 검증과 직접 실행하는 수신기·호출 도구를 제공합니다.

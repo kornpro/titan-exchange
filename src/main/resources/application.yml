@@ -141,6 +141,12 @@ titan:
     queue-capacity: ${TRADING_QUEUE_CAPACITY:1000}
     fee-account-id: ${TITAN_TRADING_FEE_ACCOUNT_ID:}
     response-wait-millis: ${TRADING_RESPONSE_WAIT_MILLIS:2000}
+  partner:
+    enabled: ${PARTNER_API_ENABLED:false}
+    callbacks-enabled: ${PARTNER_CALLBACKS_ENABLED:false}
+    callback-hosts: ${PARTNER_CALLBACK_HOSTS:}
+    callback-secrets: '${PARTNER_CALLBACK_SECRETS:{}}'
+    workers: ${PARTNER_CALLBACK_WORKERS:2}
   customer-web:
     enabled: ${CUSTOMER_WEB_ENABLED:false}
     issuer: ${CUSTOMER_WEB_ISSUER:}
