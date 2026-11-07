@@ -146,3 +146,24 @@ tasks.register('traceFilterAllocation', JavaExec) {
     jvmArgs '-Xms512m', '-Xmx512m', '-XX:+UseG1GC'
     args providers.gradleProperty('traceReport').getOrElse('build/reports/trace-filter/allocation.json')
 }
+
+// Rust 실습은 제품 실행 파일과 분리합니다. 기본 build/test에는 네이티브 도구가 필요 없습니다.
+sourceSets { rustLab }
+tasks.register('rustKernelTest', Exec) {
+    workingDir 'native/fee-kernel'
+    commandLine 'cargo', 'test', '--locked'
+}
+tasks.register('rustBuild', Exec) {
+    workingDir 'native/fee-kernel'
+    commandLine 'cargo', 'build', '--release', '--locked'
+}
+tasks.register('rustVerify', JavaExec) {
+    dependsOn rustLabClasses, rustKernelTest, rustBuild
+    classpath = sourceSets.rustLab.runtimeClasspath
+    mainClass = 'com.titanexchange.rustlab.FeeVerification'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    args providers.gradleProperty('rustLibrary').getOrElse('native/fee-kernel/target/release/' +
+        (System.getProperty('os.name').toLowerCase().contains('mac') ? 'libtitan_fee_kernel.dylib' :
+         System.getProperty('os.name').toLowerCase().contains('win') ? 'titan_fee_kernel.dll' : 'libtitan_fee_kernel.so'))
+}

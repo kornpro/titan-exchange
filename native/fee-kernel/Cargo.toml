@@ -1,0 +1,11 @@
+[package]
+name = "titan-fee-kernel"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+panic = "unwind"
