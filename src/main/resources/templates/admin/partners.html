@@ -26,6 +26,7 @@
           <input type="hidden" name="partner" th:value="${partner.id}">
           <label><input type="checkbox" name="read" value="true" checked> 조회</label>
           <label><input type="checkbox" name="write" value="true"> 주문·취소</label>
+          <label><input type="checkbox" name="settle" value="true"> 외부 정산 신청·취소 (별도 정산 관리 권한 필요)</label>
           <label>유효기간(일) <input name="days" type="number" min="1" max="90" value="30" required></label>
           <input name="reason" placeholder="발급 사유" maxlength="300" required>
           <button type="submit">새 API 키 발급</button>

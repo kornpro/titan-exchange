@@ -56,12 +56,14 @@ public class PartnerAdminPage {
       @RequestParam UUID partner,
       @RequestParam(defaultValue = "false") boolean read,
       @RequestParam(defaultValue = "false") boolean write,
+      @RequestParam(defaultValue = "false") boolean settle,
       @RequestParam int days,
       @RequestParam String reason,
       Model model,
       HttpServletResponse response) {
     response.setHeader("Cache-Control", "no-store");
-    model.addAttribute("issued", service.issue(admin(access), partner, read, write, days, reason));
+    model.addAttribute(
+        "issued", service.issue(admin(access), partner, read, write, settle, days, reason));
     return "admin/partner-key";
   }
 

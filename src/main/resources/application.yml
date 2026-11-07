@@ -141,6 +141,15 @@ titan:
     queue-capacity: ${TRADING_QUEUE_CAPACITY:1000}
     fee-account-id: ${TITAN_TRADING_FEE_ACCOUNT_ID:}
     response-wait-millis: ${TRADING_RESPONSE_WAIT_MILLIS:2000}
+  settlement:
+    max-pending-per-partner: ${SETTLEMENT_MAX_PENDING_PER_PARTNER:1000}
+    enabled: ${SETTLEMENT_API_ENABLED:false}
+    worker-enabled: ${SETTLEMENT_WORKER_ENABLED:false}
+    provider-url: ${SETTLEMENT_PROVIDER_URL:}
+    key-id: ${SETTLEMENT_PROVIDER_KEY_ID:}
+    secret: ${SETTLEMENT_PROVIDER_SECRET:}
+    system-actor-id: ${SETTLEMENT_SYSTEM_ACTOR_ID:}
+    workers: ${SETTLEMENT_WORKERS:1}
   partner:
     enabled: ${PARTNER_API_ENABLED:false}
     callbacks-enabled: ${PARTNER_CALLBACKS_ENABLED:false}

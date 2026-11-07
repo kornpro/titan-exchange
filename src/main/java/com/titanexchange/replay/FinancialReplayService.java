@@ -45,6 +45,7 @@ public class FinancialReplayService {
       int responseDifferences,
       int orderDifferences,
       int withdrawalDifferences,
+      int settlementDifferences,
       boolean restorable) {}
 
   public record Restored(
@@ -58,6 +59,7 @@ public class FinancialReplayService {
     final Map<Key, Balance> balances = new LinkedHashMap<>();
     final Map<UUID, JsonNode> orders = new LinkedHashMap<>();
     final Map<UUID, JsonNode> withdrawals = new LinkedHashMap<>();
+    final Map<UUID, JsonNode> settlements = new LinkedHashMap<>();
     final Map<UUID, JsonNode> commands = new LinkedHashMap<>();
     final Map<UUID, JsonNode> responses = new LinkedHashMap<>();
   }
@@ -107,6 +109,7 @@ public class FinancialReplayService {
             requireReservations(rebuilt[0]);
             if (!rebuilt[0].orders.equals(expected.orders)
                 || !rebuilt[0].withdrawals.equals(expected.withdrawals)
+                || !rebuilt[0].settlements.equals(expected.settlements)
                 || !rebuilt[0].commands.equals(expected.commands)
                 || !rebuilt[0].responses.equals(expected.responses))
               throw new IllegalStateException("FINANCIAL_ARCHIVE_STATE_MISMATCH");
@@ -122,6 +125,7 @@ public class FinancialReplayService {
     applyOperations(rebuilt, stored.required("operations"));
     putRows(rebuilt.orders, stored.required("orders"));
     putRows(rebuilt.withdrawals, stored.required("withdrawals"));
+    if (stored.has("settlements")) putRows(rebuilt.settlements, stored.required("settlements"));
     UUID id = id(stored.required("command"), "id");
     if (rebuilt.commands.putIfAbsent(id, stored.required("command")) != null)
       throw new IllegalStateException("FINANCIAL_DUPLICATE_COMMAND");
@@ -266,7 +270,8 @@ public class FinancialReplayService {
     int responses = differences(rebuilt.responses, current.responses);
     int orders = differences(rebuilt.orders, current.orders);
     int withdrawals = differences(rebuilt.withdrawals, current.withdrawals);
-    boolean restorable = orders == 0 && withdrawals == 0;
+    int settlements = differences(rebuilt.settlements, current.settlements);
+    boolean restorable = orders == 0 && withdrawals == 0 && settlements == 0;
     boolean match = restorable && balanceDifferences == 0 && responses == 0;
     return new Inspection(
         new Report(
@@ -277,6 +282,7 @@ public class FinancialReplayService {
             responses,
             orders,
             withdrawals,
+            settlements,
             restorable),
         rebuilt,
         current,
@@ -301,6 +307,7 @@ public class FinancialReplayService {
     }
     putRows(result.orders, root.required("orders"));
     putRows(result.withdrawals, root.required("withdrawals"));
+    if (root.has("settlements")) putRows(result.settlements, root.required("settlements"));
     JsonNode responses = root.required("responses");
     limit(responses.size());
     for (JsonNode row : responses) {
@@ -360,6 +367,11 @@ public class FinancialReplayService {
       reserved.merge(
           new Key(id(withdrawal, "account_id"), withdrawal.required("asset_code").asString()),
           amount(withdrawal, "reserved_amount"),
+          BigDecimal::add);
+    for (JsonNode settlement : state.settlements.values())
+      reserved.merge(
+          new Key(id(settlement, "account_id"), settlement.required("asset_code").asString()),
+          amount(settlement, "reserved_amount"),
           BigDecimal::add);
     Set<Key> keys = new HashSet<>(reserved.keySet());
     keys.addAll(state.balances.keySet());

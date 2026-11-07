@@ -13,7 +13,7 @@ public class PartnerAdminController {
   public record Create(
       String code, int limit, String callbackUrl, String callbackKeyId, String reason) {}
 
-  public record Key(boolean read, boolean write, int days, String reason) {}
+  public record Key(boolean read, boolean write, boolean settle, int days, String reason) {}
 
   public record Change(Boolean enabled, String callbackKeyId, String reason) {}
 
@@ -62,7 +62,13 @@ public class PartnerAdminController {
         .cacheControl(CacheControl.noStore())
         .body(
             service.issue(
-                admin(access), id, body.read(), body.write(), body.days(), body.reason()));
+                admin(access),
+                id,
+                body.read(),
+                body.write(),
+                body.settle(),
+                body.days(),
+                body.reason()));
   }
 
   @PostMapping("/{id}/keys/{key}/revoke")

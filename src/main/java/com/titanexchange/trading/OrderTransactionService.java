@@ -30,6 +30,7 @@ public class OrderTransactionService {
   private final TradingMapper mapper;
   private final DepositProcessor deposits;
   private final WithdrawalProcessor withdrawals;
+  private final SettlementProcessor settlements;
   private final com.titanexchange.admin.AdminMarketMapper marketAdmin;
   private final LedgerWriter ledger;
   private final TransactionTemplate transaction;
@@ -48,6 +49,7 @@ public class OrderTransactionService {
       TradingMapper mapper,
       DepositProcessor deposits,
       WithdrawalProcessor withdrawals,
+      SettlementProcessor settlements,
       com.titanexchange.admin.AdminMarketMapper marketAdmin,
       com.titanexchange.admin.AdminAuditService audit,
       LedgerWriter ledger,
@@ -70,6 +72,7 @@ public class OrderTransactionService {
     this.mapper = mapper;
     this.deposits = deposits;
     this.withdrawals = withdrawals;
+    this.settlements = settlements;
     this.marketAdmin = marketAdmin;
     this.audit = audit;
     this.ledger = ledger;
@@ -175,6 +178,22 @@ public class OrderTransactionService {
           if (state.sequence() != expectedSequence)
             throw new IllegalStateException("ENGINE_SEQUENCE_MISMATCH");
           return withdrawals.execute(request, trace, receivedAt, state.sequence());
+        });
+  }
+
+  CommittedOrder settlementOnEngine(
+      SettlementTask request,
+      TraceContext trace,
+      Instant receivedAt,
+      EngineToken token,
+      long expectedSequence) {
+    return transaction.execute(
+        status -> {
+          var state = mapper.lockEngine();
+          verifyOwnership(state, token);
+          if (state.sequence() != expectedSequence)
+            throw new IllegalStateException("ENGINE_SEQUENCE_MISMATCH");
+          return settlements.execute(request, trace, receivedAt, state.sequence());
         });
   }
 

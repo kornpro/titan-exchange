@@ -96,7 +96,11 @@
         FROM exchange.withdrawals WHERE reserved_amount &gt; 0
         GROUP BY account_id, asset_code
       ) w ON w.account_id=b.account_id AND w.asset_code=b.asset_code
-      WHERE b.reserved &lt;&gt; COALESCE(o.amount,0) + COALESCE(w.amount,0)
+      LEFT JOIN (
+        SELECT account_id,asset_code,SUM(reserved_amount) AS amount FROM exchange.partner_settlements
+        WHERE reserved_amount&gt;0 GROUP BY account_id,asset_code
+      ) s ON s.account_id=b.account_id AND s.asset_code=b.asset_code
+      WHERE b.reserved &lt;&gt; COALESCE(o.amount,0) + COALESCE(w.amount,0) + COALESCE(s.amount,0)
     )
   </select>
   <insert id="appendFinancialJournal">

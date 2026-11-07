@@ -270,6 +270,9 @@ public class TradingEngine implements SmartLifecycle {
     if (pending.request() instanceof PlaceOrder place) {
       return service.placeOnEngine(
           place, pending.trace(), pending.receivedAt(), lease.token(), books, sequence);
+    } else if (pending.request() instanceof SettlementTask settlement) {
+      return service.settlementOnEngine(
+          settlement, pending.trace(), pending.receivedAt(), lease.token(), sequence);
     } else if (pending.request() instanceof ObserveDeposit
         || pending.request() instanceof CreditDeposit
         || pending.request() instanceof CollectSimulatedDeposit

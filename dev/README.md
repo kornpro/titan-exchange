@@ -121,3 +121,9 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 
 8단계 API·관리자·HTTPS 결과 통지는 [파트너 실습 안내](partner/README.md)를 따릅니다.
 기본값은 비활성입니다. 전용 임시 DB 검증과 직접 실행하는 수신기·호출 도구를 제공합니다.
+
+
+## T+0 파트너 정산 실습
+
+회사 잔고 예약부터 관리자 승인·HTTPS 모의 지급·부분 지급·응답 유실 복구·대사까지는 [정산 실행 안내](settlement/README.md)를 따릅니다.
+실제 자산 송금 없이 임시 DB로 먼저 확인할 수 있습니다.

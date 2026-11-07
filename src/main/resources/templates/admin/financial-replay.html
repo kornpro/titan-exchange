@@ -28,7 +28,7 @@
 <div th:if="${comparison}">
 <p>결과: <strong th:text="${comparison.status}"></strong> (MATCH: 일치 / MISMATCH: 불일치)</p>
 <p>출발 순번 <span th:text="${comparison.snapshotSequence}"></span> → 끝 순번 <span th:text="${comparison.throughSequence}"></span></p>
-<p>차이: 잔고 <span th:text="${comparison.balanceDifferences}"></span>건 / 응답 <span th:text="${comparison.responseDifferences}"></span>건 / 주문 <span th:text="${comparison.orderDifferences}"></span>건 / 출금 <span th:text="${comparison.withdrawalDifferences}"></span>건</p>
+<p>차이: 잔고 <span th:text="${comparison.balanceDifferences}"></span>건 / 응답 <span th:text="${comparison.responseDifferences}"></span>건 / 주문 <span th:text="${comparison.orderDifferences}"></span>건 / 출금 <span th:text="${comparison.withdrawalDifferences}"></span>건 / 파트너 정산 <span th:text="${comparison.settlementDifferences}"></span>건</p>
 <form th:if="${comparison.restorable and comparison.status == 'MISMATCH' and adminAccess.can('FINANCIAL_RECOVERY_WRITE')}" th:action="@{/admin/replay/financial/restore}" method="post">
 <h3 class="h5">3. 정비 중 잔고·응답 복구</h3>
 <p>서버가 다시 비교한 뒤 잔고와 저장된 재요청 응답만 고칩니다. 새로운 체결이나 송금은 만들지 않습니다. 바꾸기 전 상태와 사유를 함께 보관합니다.</p>

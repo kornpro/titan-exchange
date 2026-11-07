@@ -27,6 +27,11 @@ public class PartnerSecurityConfiguration {
                     .requestMatchers(
                         HttpMethod.POST, "/partner/v1/orders", "/partner/v1/orders/*/cancel")
                     .hasAuthority("PARTNER_WRITE")
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        "/partner/v1/settlements",
+                        "/partner/v1/settlements/*/cancel")
+                    .hasAuthority("PARTNER_SETTLE")
                     .anyRequest()
                     .denyAll());
     return http.build();

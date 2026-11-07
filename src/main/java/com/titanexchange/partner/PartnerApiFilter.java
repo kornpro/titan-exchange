@@ -64,6 +64,7 @@ final class PartnerApiFilter extends OncePerRequestFilter {
     var authorities = new ArrayList<SimpleGrantedAuthority>();
     if (credential.canRead()) authorities.add(new SimpleGrantedAuthority("PARTNER_READ"));
     if (credential.canWrite()) authorities.add(new SimpleGrantedAuthority("PARTNER_WRITE"));
+    if (credential.canSettle()) authorities.add(new SimpleGrantedAuthority("PARTNER_SETTLE"));
     var identity =
         new PartnerIdentity(
             UUID.fromString(credential.partnerId()), UUID.fromString(credential.actorId()));

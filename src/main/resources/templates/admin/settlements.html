@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('파트너 정산')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header}"></header>
+<nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4">
+  <h1>파트너 T+0 정산</h1>
+  <p>내부 체결과 외부 지급은 다릅니다. 실제 금융기관이 아닌 모의 연결입니다. 응답이 없으면 다시 지급하지 않고 같은 정산 번호로 조회합니다.</p>
+  <h2>정산 목록</h2>
+  <form method="get" th:action="@{/admin/settlements/ui}">
+    <label>시작일 <input type="date" name="from" th:value="${from}" required></label>
+    <label>종료일(미포함) <input type="date" name="to" th:value="${to}" required></label>
+    <label>파트너 ID <input name="partner" th:value="${partner}"></label>
+    <button>조회</button>
+  </form>
+  <p>날짜는 각 정산 계약의 업무일입니다. 최대 31일을 조회하고 한 번에 50개씩 읽습니다.</p>
+  <table class="table">
+    <thead><tr><th>정산 번호</th><th>업무일·자산</th><th>원금 / 누적 지급</th><th>남은 예약</th><th>상태·당일 지급</th><th>대사·기한 초과</th></tr></thead>
+    <tbody><tr th:each="row : ${page.items}">
+      <td><a th:href="@{/admin/settlements/{id}(id=${row.id})}" th:text="${row.id}"></a><br><a th:href="@{/admin/settlements/{id}/checks(id=${row.id})}">대사 이력</a></td>
+      <td th:text="${row.business_date + ' ' + row.asset_code}"></td>
+      <td th:text="${row.amount + ' / ' + row.paid}"></td>
+      <td th:text="${row.reserved_amount}"></td>
+      <td th:text="${row.status + ' / ' + row.t0}"></td>
+      <td th:text="${row.check_status + ' / ' + row.overdue}"></td>
+    </tr></tbody>
+  </table>
+  <a th:if="${page.hasNext}" th:href="@{/admin/settlements/ui(from=${from},to=${to},partner=${partner},after=${page.nextCursor})}">다음 페이지</a>
+  <h2>승인·취소·조회 재개·대사</h2>
+  <p>한 번이라도 전송을 시도했다면 임의 취소할 수 없습니다. REVIEW는 자금을 붙잡고 확인하는 상태입니다. RESUME은 조회부터 재개하며 CHECK는 확정 기록과 외부 기록을 비교합니다.</p>
+  <form method="post" th:action="@{/admin/settlements/ui/decision}">
+    <label>정산 ID <input name="id" required></label>
+    <label>요청 번호 <input name="requestId" th:value="${requestId}" required></label>
+    <select name="action"><option>APPROVE</option><option>CANCEL</option><option>RESUME</option><option>CHECK</option></select>
+    <label>조치 사유 <input name="reason" maxlength="300" required></label>
+    <button>처리</button>
+  </form>
+  <h2>회사별 정산 계약</h2>
+  <p>변경 내용은 새 신청에만 적용됩니다. 이미 예약한 금액·수수료·수취인·업무일은 고정됩니다. 이후 계약을 끄면 신규 전송을 막고 이미 시도한 지급의 확인은 계속합니다.</p>
+  <form method="post" th:action="@{/admin/settlements/ui/policy}">
+    <label>파트너 ID <input name="partner" required></label>
+    <label>자산 <input name="asset" value="TQUOTE" required></label>
+    <label>모의 수취인 <input name="beneficiary" value="sim-company-a" required></label>
+    <label>고정 수수료 <input name="fee" value="1" required></label>
+    <label>최소 원금 <input name="minimum" value="1" required></label>
+    <label>최대 원금 <input name="maximum" value="1000" required></label>
+    <label>시간대 <input name="zone" value="Asia/Seoul" required></label>
+    <label>당일 제출 마감 <input name="cutoff" value="23:00:00" required></label>
+    <label><input type="checkbox" name="enabled" value="true" checked> 신규 신청·전송 허용</label>
+    <label>변경 사유 <input name="reason" maxlength="300" required></label>
+    <button>계약 저장</button>
+  </form>
+</main>
+</body>
+</html>
