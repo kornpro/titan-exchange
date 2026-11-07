@@ -17,3 +17,5 @@
 - 공고 범위는 `titan-exchange-docs/development/performance-ha/requirements-map.md`를 따른다. 대규모 시스템 설계는 필수 범위에 포함하고 운영 경험 평가는 제외한다. 나머지 기술·업무는 개발·비교 실습·교육으로 추적한다. Rust 연동 비교 실습은 필수이며 기본 엔진 적용은 측정 후 결정한다. B2B·T+0·Ramp는 우선 모의 금융 연결로 구현한다.
 
 - 대규모 시스템 설계의 구체 범위는 `titan-exchange-docs/development/performance-ha/scale-design.md`를 따른다. 용량·상태 소유권·분할·과부하·데이터 증가·증설과 장애 영역을 개발 단계에 포함하고 설계/실습/기본 적용 상태를 구분한다.
+
+- 모듈 설명은 문서 저장소 `learning/modules/README.md`의 공통 형식을 따른다. 업무 예시·호출 순서·클래스 역할·공통/업무 경계·장애 처리·변경 위치를 설명하고, 소스 `package-info.java`와 모듈 교육 텍스트를 함께 갱신한다. 새 클래스/패키지는 모듈 범위 목록도 갱신한다.

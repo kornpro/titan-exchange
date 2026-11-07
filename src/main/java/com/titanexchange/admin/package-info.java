@@ -1,0 +1,18 @@
+/**
+ * 관리자 화면·권한·감사.
+ *
+ * <p>관리자가 주문을 취소하거나 시장을 멈추려면 로그인만으로 충분하지 않습니다. 해당 조치 권한과 사유가 있어야 하고 누가 무엇을 했는지 기록해야 합니다.
+ *
+ * <p>읽는 순서: AdminSecurityConfiguration → AdminAuthorization → AdminAccess → AdminController.
+ *
+ * <p>권한·감사 검색·화면 layout은 공통입니다. 실제 거래 변경은 trading, 점검은 reconciliation, 정산 화면은 settlement, 회사 관리는
+ * partner에 둡니다. admin 폴더만 읽으면 모든 관리자 업무가 끝나는 것은 아닙니다.
+ *
+ * <p>장애 시: 권한이 없으면 조치를 실행하지 않습니다. 금융 변경은 엔진 안에서 다시 권한/상태를 검사하는 경로를 사용합니다. 감사·사유를 생략하거나 GET 조회에 변경
+ * 부작용을 넣지 않습니다.
+ *
+ * <p>업무 예시·클래스 역할·변경 위치는 별도 문서 저장소의 <a
+ * href="https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/modules/admin.md">모듈
+ * 설명서</a>를 참고하세요.
+ */
+package com.titanexchange.admin;
