@@ -13,7 +13,8 @@ public class PartnerAdminController {
   public record Create(
       String code, int limit, String callbackUrl, String callbackKeyId, String reason) {}
 
-  public record Key(boolean read, boolean write, boolean settle, int days, String reason) {}
+  public record Key(
+      boolean read, boolean write, boolean settle, boolean ramp, int days, String reason) {}
 
   public record Change(Boolean enabled, String callbackKeyId, String reason) {}
 
@@ -67,6 +68,7 @@ public class PartnerAdminController {
                 body.read(),
                 body.write(),
                 body.settle(),
+                body.ramp(),
                 body.days(),
                 body.reason()));
   }

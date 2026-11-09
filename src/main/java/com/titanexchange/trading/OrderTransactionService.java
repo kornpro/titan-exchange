@@ -31,6 +31,7 @@ public class OrderTransactionService {
   private final DepositProcessor deposits;
   private final WithdrawalProcessor withdrawals;
   private final SettlementProcessor settlements;
+  private final RampProcessor ramps;
   private final com.titanexchange.admin.AdminMarketMapper marketAdmin;
   private final LedgerWriter ledger;
   private final TransactionTemplate transaction;
@@ -50,6 +51,7 @@ public class OrderTransactionService {
       DepositProcessor deposits,
       WithdrawalProcessor withdrawals,
       SettlementProcessor settlements,
+      RampProcessor ramps,
       com.titanexchange.admin.AdminMarketMapper marketAdmin,
       com.titanexchange.admin.AdminAuditService audit,
       LedgerWriter ledger,
@@ -73,6 +75,7 @@ public class OrderTransactionService {
     this.deposits = deposits;
     this.withdrawals = withdrawals;
     this.settlements = settlements;
+    this.ramps = ramps;
     this.marketAdmin = marketAdmin;
     this.audit = audit;
     this.ledger = ledger;
@@ -178,6 +181,22 @@ public class OrderTransactionService {
           if (state.sequence() != expectedSequence)
             throw new IllegalStateException("ENGINE_SEQUENCE_MISMATCH");
           return withdrawals.execute(request, trace, receivedAt, state.sequence());
+        });
+  }
+
+  CommittedOrder rampOnEngine(
+      RampTask request,
+      TraceContext trace,
+      Instant receivedAt,
+      EngineToken token,
+      long expectedSequence) {
+    return transaction.execute(
+        status -> {
+          var state = mapper.lockEngine();
+          verifyOwnership(state, token);
+          if (state.sequence() != expectedSequence)
+            throw new IllegalStateException("ENGINE_SEQUENCE_MISMATCH");
+          return ramps.execute(request, trace, receivedAt, state.sequence());
         });
   }
 

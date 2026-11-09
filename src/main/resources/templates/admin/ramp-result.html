@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('Ramp 처리 결과')}"></head>
+<body><main class="container py-4">
+<h1>Ramp 조치 결과</h1>
+<p th:text="${'HTTP 상태: ' + status}"></p>
+<p th:text="${'요청 번호: ' + requestId}"></p>
+<p>202는 아직 확정 결과를 기다리는 상태입니다. 새 요청 번호로 반복하지 말고 기존 Ramp 상태를 확인하세요.</p>
+<pre th:text="${result}"></pre><a th:href="@{/admin/ramps/results/{id}(id=${requestId})}">원래 요청 결과 다시 확인</a>
+<a th:href="@{/admin/ramps/ui}">Ramp 목록</a>
+</main></body></html>

@@ -35,6 +35,6 @@
   <select id="findResult" resultType="string">
     SELECT r.response_body::text FROM exchange.commands c JOIN exchange.command_results r ON r.command_id=c.id
     JOIN exchange.principals p ON p.id=c.actor_id
-    WHERE c.actor_id=#{actorId} AND c.request_id=#{requestId} AND p.enabled AND p.kind='CUSTOMER' AND c.command_type IN ('PLACE_ORDER','CANCEL_ORDER','REQUEST_SETTLEMENT','DECIDE_SETTLEMENT')
+    WHERE c.actor_id=#{actorId} AND c.request_id=#{requestId} AND p.enabled AND p.kind='CUSTOMER' AND c.command_type IN ('PLACE_ORDER','CANCEL_ORDER','REQUEST_SETTLEMENT','DECIDE_SETTLEMENT','RAMP_QUOTE','RAMP_ACCEPT','RAMP_CANCEL')
   </select>
 </mapper>

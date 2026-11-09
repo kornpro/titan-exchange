@@ -15,5 +15,7 @@
  * <p>업무 예시·클래스 역할·변경 위치는 별도 문서 저장소의 <a
  * href="https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/modules/trading.md">모듈
  * 설명서</a>를 참고하세요.
+ *
+ * <p>RampTask와 RampProcessor는 고정 견적 교환·환불·지급을 기존 엔진 순서와 원장으로 처리합니다.
  */
 package com.titanexchange.trading;

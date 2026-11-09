@@ -15,5 +15,7 @@
  * <p>업무 예시·클래스 역할·변경 위치는 별도 문서 저장소의 <a
  * href="https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/modules/partner.md">모듈
  * 설명서</a>를 참고하세요.
+ *
+ * <p>PARTNER_RAMP 권한은 주문·정산 권한과 별개이며 자기 회사의 Ramp만 처리합니다.
  */
 package com.titanexchange.partner;

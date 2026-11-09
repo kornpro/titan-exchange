@@ -55,6 +55,12 @@ public class FinancialStateReader {
     List<Row> settlements(@Param("key") String key);
 
     @Select(
+        "SELECT id::text AS key,NULL::text AS second_key,to_jsonb(r)::text AS body FROM"
+            + " exchange.ramps r WHERE (CAST(#{key} AS uuid) IS NULL OR id>CAST(#{key} AS uuid))"
+            + " ORDER BY id LIMIT 500")
+    List<Row> ramps(@Param("key") String key);
+
+    @Select(
         """
         SELECT c.command_sequence::text AS key, '' AS second_key,
           jsonb_build_object('command',to_jsonb(c),'response',r.response_body)::text AS body
@@ -67,7 +73,8 @@ public class FinancialStateReader {
   public String current() {
     var root = json.createObjectNode();
     long bytes = 0;
-    for (String name : List.of("balances", "orders", "withdrawals", "settlements", "responses")) {
+    for (String name :
+        List.of("balances", "orders", "withdrawals", "settlements", "ramps", "responses")) {
       var rows = root.putArray(name);
       // UUID 0도 누락하지 않도록 첫 조회에는 커서를 지정하지 않습니다.
       String key = null, second = "";
@@ -78,6 +85,7 @@ public class FinancialStateReader {
               case "orders" -> pages.orders(key);
               case "withdrawals" -> pages.withdrawals(key);
               case "settlements" -> pages.settlements(key);
+              case "ramps" -> pages.ramps(key);
               default -> pages.responses(key == null ? 0 : Long.parseLong(key));
             };
         if (batch.isEmpty()) break;

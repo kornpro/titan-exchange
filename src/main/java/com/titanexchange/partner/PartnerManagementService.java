@@ -66,11 +66,26 @@ public class PartnerManagementService {
       boolean settle,
       int days,
       String reason) {
+    return issue(admin, partner, read, write, settle, false, days, reason);
+  }
+
+  @Transactional
+  public Issued issue(
+      UUID admin,
+      UUID partner,
+      boolean read,
+      boolean write,
+      boolean settle,
+      boolean ramp,
+      int days,
+      String reason) {
     authorize(admin, reason);
     if (settle && !mapper.canIssueSettlement(admin))
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "SETTLEMENT_MANAGE_REQUIRED");
+    if (ramp && !mapper.canIssueRamp(admin))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "RAMP_MANAGE_REQUIRED");
     lock(partner);
-    if ((!read && !write && !settle) || days < 1 || days > 90)
+    if ((!read && !write && !settle && !ramp) || days < 1 || days > 90)
       throw new IllegalArgumentException("권한과 1~90일 유효기간이 필요합니다.");
     byte[] secret = new byte[32];
     new SecureRandom().nextBytes(secret);
@@ -79,6 +94,7 @@ public class PartnerManagementService {
     Instant until = Instant.now().plusSeconds(days * 86400L);
     mapper.insertKey(id, partner, PartnerApiFilter.hash(token), read, write, until);
     mapper.settlementScope(id, settle);
+    mapper.rampScope(id, ramp);
     mapper.audit(partner, admin, "ISSUE_KEY", reason);
     return new Issued(id, token, until);
   }

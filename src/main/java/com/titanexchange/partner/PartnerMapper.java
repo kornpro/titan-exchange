@@ -14,6 +14,7 @@ public interface PartnerMapper {
       boolean canRead,
       boolean canWrite,
       boolean canSettle,
+      boolean canRamp,
       int limit) {}
 
   record Partner(
@@ -38,7 +39,7 @@ public interface PartnerMapper {
   @Select(
       """
       SELECT p.id::text AS partnerId,p.principal_id::text AS actorId,k.token_hash AS hash,
-             k.can_read AS canRead,k.can_write AS canWrite,k.can_settle AS canSettle,p.requests_per_minute AS limit
+             k.can_read AS canRead,k.can_write AS canWrite,k.can_settle AS canSettle,k.can_ramp AS canRamp,p.requests_per_minute AS limit
       FROM exchange.partner_keys k JOIN exchange.partners p ON p.id=k.partner_id
       JOIN exchange.principals actor ON actor.id=p.principal_id
       WHERE k.id=#{id} AND k.revoked_at IS NULL AND k.valid_until>CURRENT_TIMESTAMP
@@ -112,6 +113,15 @@ public interface PartnerMapper {
       @Param("read") boolean read,
       @Param("write") boolean write,
       @Param("until") Instant until);
+
+  @Update("UPDATE exchange.partner_keys SET can_ramp=#{enabled} WHERE id=#{id}")
+  void rampScope(@Param("id") UUID id, @Param("enabled") boolean enabled);
+
+  @Select(
+      "SELECT EXISTS(SELECT 1 FROM exchange.admin_role_members m JOIN"
+          + " exchange.admin_role_permissions p ON p.role_id=m.role_id WHERE m.admin_id=#{id} AND"
+          + " p.permission_code='RAMP_MANAGE')")
+  boolean canIssueRamp(@Param("id") UUID id);
 
   @Update("UPDATE exchange.partner_keys SET can_settle=#{enabled} WHERE id=#{id}")
   void settlementScope(@Param("id") UUID id, @Param("enabled") boolean enabled);

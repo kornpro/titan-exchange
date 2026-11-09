@@ -149,6 +149,8 @@ public class AdminSecurityConfiguration {
                 .access(access.require("WITHDRAWAL_APPROVE"))
                 .requestMatchers(HttpMethod.POST, "/admin/withdrawals/*/reject")
                 .access(access.require("WITHDRAWAL_REJECT"))
+                .requestMatchers("/admin/ramps", "/admin/ramps/**")
+                .access(access.require("RAMP_MANAGE"))
                 .requestMatchers("/admin/settlements", "/admin/settlements/**")
                 .access(access.require("SETTLEMENT_MANAGE"))
                 .requestMatchers("/admin/partners", "/admin/partners/**")

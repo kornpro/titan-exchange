@@ -300,3 +300,7 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 ## Bitcoin Core regtest
 
 실제 로컬 노드·지갑 RPC와 고객별 입금 주소 발급을 지원합니다. 자산 RBTC / 네트워크 BITCOIN_REGTEST를 사용하며 기본 비활성입니다. 실행 방법과 구현 경계는 [regtest 안내](https://github.com/kornpro/titan-exchange-docs/blob/main/development/bitcoin-regtest-guide.md)를 참고하세요. 고객 페이지는 `/trade/bitcoin`입니다. regtest 입금 수집·확인·원장 반영은 별도 옵션으로 지원합니다. 실제 출금 전송은 후속입니다.
+
+### On-Off Ramp 모의 금융 연결
+
+고정 견적 → 공급자 예약 → 외부 자금 확인 → 교환 → 지급/환불 → 대사를 지원합니다. 기본 비활성화이며 실제 은행·운영 코인 연결이 아닙니다. [실행 안내](dev/ramp/README.md).

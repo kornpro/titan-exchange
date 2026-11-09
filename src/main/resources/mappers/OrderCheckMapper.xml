@@ -50,6 +50,10 @@
       + (SELECT COALESCE(SUM(reserved_amount),0) FROM exchange.withdrawals
          WHERE account_id=CAST(#{accountId} AS uuid) AND asset_code=#{asset}
            AND reserved_amount &gt; 0)
+      + (SELECT COALESCE(SUM(reserved_amount),0) FROM exchange.partner_settlements WHERE account_id=CAST(#{accountId} AS uuid) AND asset_code=#{asset})
+      + (SELECT COALESCE(SUM(input_reserved),0) FROM exchange.ramps WHERE account_id=CAST(#{accountId} AS uuid) AND input_asset=#{asset})
+      + (SELECT COALESCE(SUM(output_reserved),0) FROM exchange.ramps WHERE account_id=CAST(#{accountId} AS uuid) AND output_asset=#{asset})
+      + (SELECT COALESCE(SUM(liquidity_reserved),0) FROM exchange.ramps WHERE liquidity_account_id=CAST(#{accountId} AS uuid) AND output_asset=#{asset})
   </select>
   <select id="tradeTotals" resultMap="totals">
     <!-- 주문 ID와 생성 시각으로 범위를 줄입니다. Java로 전체 체결 목록을 가져오지 않습니다. -->

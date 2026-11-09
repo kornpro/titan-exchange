@@ -127,3 +127,7 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 
 회사 잔고 예약부터 관리자 승인·HTTPS 모의 지급·부분 지급·응답 유실 복구·대사까지는 [정산 실행 안내](settlement/README.md)를 따릅니다.
 실제 자산 송금 없이 임시 DB로 먼저 확인할 수 있습니다.
+
+### On-Off Ramp 모의 금융 연결
+
+고정 견적 → 공급자 예약 → 외부 자금 확인 → 교환 → 지급/환불 → 대사를 지원합니다. 기본 비활성화이며 실제 은행·운영 코인 연결이 아닙니다. [실행 안내](ramp/README.md).

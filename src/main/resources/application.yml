@@ -141,6 +141,15 @@ titan:
     queue-capacity: ${TRADING_QUEUE_CAPACITY:1000}
     fee-account-id: ${TITAN_TRADING_FEE_ACCOUNT_ID:}
     response-wait-millis: ${TRADING_RESPONSE_WAIT_MILLIS:2000}
+  ramp:
+    enabled: ${RAMP_API_ENABLED:false}
+    worker-enabled: ${RAMP_WORKER_ENABLED:false}
+    provider-url: ${RAMP_PROVIDER_URL:https://localhost:18448}
+    key-id: ${RAMP_PROVIDER_KEY_ID:local-ramp}
+    secret: ${RAMP_PROVIDER_SECRET:}
+    system-actor-id: ${RAMP_SYSTEM_ACTOR_ID:00000000-0000-0000-0000-000000000000}
+    workers: ${RAMP_WORKERS:1}
+    max-pending-per-partner: ${RAMP_MAX_PENDING_PER_PARTNER:1000}
   settlement:
     max-pending-per-partner: ${SETTLEMENT_MAX_PENDING_PER_PARTNER:1000}
     enabled: ${SETTLEMENT_API_ENABLED:false}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('On-Off Ramp')}"></head>
+<body><header th:replace="~{admin/layout :: header}"></header><nav th:replace="~{admin/layout :: menu}"></nav>
+<main class="container py-4">
+<h1>On-Off Ramp — 모의 자산 교환과 지급</h1>
+<p>ON은 모의 법정화폐 → 가상자산, OFF는 반대입니다. 견적 수락 시 공급자 재고를 예약하고 외부 입금 확인 뒤 교환합니다. 실제 은행·메인넷 송금이 아닙니다.</p>
+<form method="get" th:action="@{/admin/ramps/ui}">
+<label>시작일(UTC) <input type="date" name="from" th:value="${from}" required></label>
+<label>종료일(미포함) <input type="date" name="to" th:value="${to}" required></label>
+<label>파트너 ID <input name="partner" th:value="${partner}"></label><button>조회</button></form>
+<p>최대 31일, 50건씩 읽습니다. 견적만 생성하고 만료된 건은 expiredQuote로 구분합니다.</p>
+<table class="table"><thead><tr><th>번호·방향</th><th>보낼 금액 / 받을 금액</th><th>확인된 입금 / 지급 / 환불</th><th>상태·대사</th></tr></thead>
+<tbody><tr th:each="r : ${page.items}"><td><a th:href="@{/admin/ramps/{id}(id=${r.id})}" th:text="${r.id}"></a><br><span th:text="${r.direction}"></span><br><a th:href="@{/admin/ramps/{id}/checks(id=${r.id})}">진행 근거</a></td>
+<td th:text="${r.input_amount+' '+r.input_asset+' / '+r.output_amount+' '+r.output_asset}"></td>
+<td th:text="${r.funded+' / '+r.paid+' / '+r.refunded}"></td><td th:text="${r.status+' / '+r.check_status+' / 견적 만료: '+r.expiredQuote}"></td></tr></tbody></table>
+<a th:if="${page.hasNext}" th:href="@{/admin/ramps/ui(from=${from},to=${to},partner=${partner},after=${page.nextCursor})}">다음 페이지</a>
+<h2>검토한 건 조치</h2><p>RESUME은 같은 번호로 확인을 재개합니다. REFUND는 교환 전 확인된 입금만 원래 입금처로 반환합니다. 이미 교환/지급한 거래를 되돌리는 버튼은 아닙니다.</p>
+<form method="post" th:action="@{/admin/ramps/ui/decision}"><label>Ramp ID <input name="id" required></label><label>요청 번호 <input name="requestId" th:value="${requestId}" required></label>
+<select name="action"><option>RESUME</option><option>REFUND</option><option>CHECK</option><option>CANCEL</option></select><label>사유 <input name="reason" maxlength="300" required></label><button>처리</button></form>
+<h2>회사별 모의 계약</h2><p>공급자 계정은 사전 자금을 넣은 별도 고객형 계정입니다. 현재 호가창 가격 대신 여기서 정한 고정 가격으로 교환합니다. 검토 승인은 교육용 통제이며 실제 규제 심사 완료를 뜻하지 않습니다.</p>
+<form method="post" th:action="@{/admin/ramps/ui/policy}">
+<label>파트너 ID <input name="partner" required></label><label>시장 ID <input name="market" required></label><label>공급자 계정 ID <input name="liquidity" required></label>
+<label>가상자산 1개 가격 <input name="price" value="100" required></label><label>법정화폐 수수료 <input name="fee" value="1" required></label>
+<label>법정화폐 기준 최소 <input name="minimum" value="2" required></label><label>최대 <input name="maximum" value="10000" required></label>
+<label>견적 유효 초 <input name="quoteSeconds" type="number" min="10" max="300" value="60" required></label><label>수락 후 입금 대기 초 <input name="fundingSeconds" type="number" min="30" max="900" value="120" required></label>
+<label>모의 입금처 <input name="source" value="sim-source" required></label><label>모의 수취처 <input name="beneficiary" value="sim-beneficiary" required></label>
+<label><input name="approved" type="checkbox" value="true"> 회사·입금처·수취처를 검토함</label><label><input name="enabled" type="checkbox" value="true"> 신규 업무 허용</label>
+<label>근거·사유 <input name="reason" maxlength="300" required></label><button>계약 저장</button></form>
+</main></body></html>

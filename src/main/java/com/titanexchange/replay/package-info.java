@@ -16,5 +16,7 @@
  * <p>업무 예시·클래스 역할·변경 위치는 별도 문서 저장소의 <a
  * href="https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/modules/replay.md">모듈
  * 설명서</a>를 참고하세요.
+ *
+ * <p>Ramp의 예약금·단계·누적 지급도 금융 재생 상태에 포함합니다. 이전 기록의 없는 Ramp 배열은 빈 목록입니다.
  */
 package com.titanexchange.replay;

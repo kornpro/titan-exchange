@@ -32,6 +32,12 @@ public class PartnerSecurityConfiguration {
                         "/partner/v1/settlements",
                         "/partner/v1/settlements/*/cancel")
                     .hasAuthority("PARTNER_SETTLE")
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        "/partner/v1/ramps/quotes",
+                        "/partner/v1/ramps/*/accept",
+                        "/partner/v1/ramps/*/cancel")
+                    .hasAuthority("PARTNER_RAMP")
                     .anyRequest()
                     .denyAll());
     return http.build();
