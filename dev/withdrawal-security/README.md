@@ -12,3 +12,11 @@ JDK25와 Docker, 기존 로컬 인증 환경을 사용합니다. 추가 오픈�
 기본 주소 대기는24시간입니다. WITHDRAWAL_ADDRESS_WAIT_SECONDS를 폐쇄 로컬 시험에서60으로 선택할 수 있지만 이미 등록한 주소의 시각은 바뀌지 않습니다. 키를 삭제·변경하면 기존 OTP를 복호화할 수 없으므로 별도 안전한 백업이 필요합니다. 휴대전화 분실 시 우회·자동 재설정 기능은 없습니다.
 
 설명/교육: 문서 저장소 development/performance-ha/withdrawal-address-security.md, learning/modules/withdrawalsecurity.md.
+
+## 실제 실행 앱에서 확인하기
+
+기존 인증 서버를 쓰면 먼저 `python3 dev/customer_web_setup.py`를 실행합니다. 고객 로그인 설정에 `auth_time`(실제로 비밀번호 인증을 한 시각)을 전달하는 매퍼가 추가됩니다. 인증 서버는 잠시 재시작되며 기존 계정과 DB는 유지됩니다. 새 환경은 `prepare.py`에 이미 포함됩니다. 설정 후에는 다시 로그인하세요. 오래된 세션이나 인증 시각이 없는 세션으로 OTP를 등록하지 않습니다.
+
+앱을 켠 상태에서 `python3 dev/withdrawal-security/live_smoke.py`를 실행하면 로컬 모의 seller 계정으로 실제 HTTPS 로그인 → OTP 등록 확인 → 잘못된 여섯 자리 번호 거절 → 주소 등록 → 같은 번호 재사용 거절 → 24시간 대기 중 출금 거절 → 다음 번호로 시험 주소 삭제를 확인합니다. 번호가 바뀔 때까지 잠깐 기다리므로 약1분 걸립니다.
+
+seller의 OTP 등록은 유지됩니다. 검증용 설정 키는 Git 제외 `dev/runtime/seller-otp-smoke-secret.json`에 권한600으로 보관하고 출력하지 않습니다. 이 파일을 잃어버리면 검증 스크립트는 기존 OTP를 자동 초기화하지 않습니다. 테스트 주소만 삭제하며 실제 자산은 전송하지 않습니다. 결과는 `dev/runtime/withdrawal-security-live-smoke.json`입니다. 휴대전화 인증 앱을 직접 조작한 검증과는 구분합니다. 직접 체험은 별도 buyer 모의 계정으로 하세요.

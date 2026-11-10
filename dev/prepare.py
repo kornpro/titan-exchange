@@ -47,6 +47,12 @@ realm = {
          "defaultClientScopes": [s["name"] for s in scopes],
          "protocolMappers": [{"name": "subject", "protocol": "openid-connect",
              "protocolMapper": "oidc-sub-mapper", "config": {"access.token.claim": "true"}},
+             # 실제 비밀번호 인증 시각을 전달합니다. 토큰 발급 시각(iat)으로 대신하지 않습니다.
+             {"name": "auth-time", "protocol": "openid-connect",
+              "protocolMapper": "oidc-usersessionmodel-note-mapper",
+              "config": {"user.session.note": "AUTH_TIME", "claim.name": "auth_time",
+                         "jsonType.label": "long", "id.token.claim": "true",
+                         "access.token.claim": "false", "userinfo.token.claim": "false"}},
              {"name": "titan-audience", "protocol": "openid-connect",
               "protocolMapper": "oidc-audience-mapper", "config": {"included.custom.audience": "titan-api",
               "access.token.claim": "true", "id.token.claim": "false"}}]},

@@ -69,14 +69,25 @@ public class WithdrawalSecurityController {
   public String setup(Authentication user, Model model) {
     UUID actor = actor(user);
     // 최초 기기 등록에는 오래된 로그인 세션을 사용하지 않습니다.
-    if (!(user.getPrincipal() instanceof OidcUser oidc))
+    if (!(user.getPrincipal() instanceof OidcUser oidc)) {
+      org.slf4j.LoggerFactory.getLogger(getClass())
+          .info("OTP_SETUP_REAUTH_REQUIRED reason=OIDC_PRINCIPAL_MISSING");
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "FRESH_LOGIN_REQUIRED");
+    }
     Instant authenticated = oidc.getIdToken().getClaimAsInstant("auth_time");
     Instant now = Instant.now();
     if (authenticated == null
         || authenticated.isBefore(now.minusSeconds(300))
-        || authenticated.isAfter(now.plusSeconds(5)))
+        || authenticated.isAfter(now.plusSeconds(5))) {
+      org.slf4j.LoggerFactory.getLogger(getClass())
+          .info(
+              "OTP_SETUP_REAUTH_REQUIRED auth_time_present={} age_seconds={}",
+              authenticated != null,
+              authenticated == null
+                  ? null
+                  : java.time.Duration.between(authenticated, now).getSeconds());
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "FRESH_LOGIN_REQUIRED");
+    }
     model.addAttribute("enrollment", otp.begin(actor));
     return "customer/otp-setup";
   }
