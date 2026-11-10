@@ -60,9 +60,20 @@ public class CustomerWebConfiguration {
                 .permitAll()
                 .anyRequest()
                 .authenticated());
+    var resolver =
+        new org.springframework.security.oauth2.client.web
+            .DefaultOAuth2AuthorizationRequestResolver(identity.clients(), "/oauth2/authorization");
+    resolver.setAuthorizationRequestCustomizer(
+        builder ->
+            builder.additionalParameters(
+                parameters -> {
+                  parameters.put("prompt", "login");
+                  parameters.put("max_age", "0");
+                }));
     http.oauth2Login(
         login ->
             login
+                .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(resolver))
                 .clientRegistrationRepository(identity.clients())
                 .authorizedClientService(identity.authorizations())
                 .defaultSuccessUrl("/trade", true)

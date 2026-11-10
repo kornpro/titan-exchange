@@ -13,6 +13,11 @@ const stateNames = {
   CREDITED: "잔고 반영 완료", HELD: "확인 보류", DETECTED: "입금 감지·확정 대기", REVIEW_REQUIRED: "운영자 확인 필요",
 };
 const messages = {
+  WITHDRAWAL_ADDRESS_NOT_ALLOWED: "OTP·출금 허용 주소 화면에서 자산·네트워크·주소·메모를 등록해 주세요.",
+  WITHDRAWAL_ADDRESS_WAITING: "등록한 주소의 대기 시간이 끝나지 않았습니다. 주소 보안 화면에서 사용 가능 시각을 확인하세요.",
+  COMPLIANCE_IDENTITY_REQUIRED: "고객 확인 심사가 필요합니다. 승인 후 같은 요청을 다시 보내세요.",
+  COMPLIANCE_REVIEW_REQUIRED: "출금 심사가 필요합니다. 승인 후 같은 요청을 다시 보내세요.",
+  COMPLIANCE_BLOCKED: "신규 거래 접수가 보류된 계정입니다. 담당자 확인이 필요합니다.",
   WITHDRAWAL_REQUESTED: "출금 신청이 접수됐습니다. 최신 내역에서 예약 수량과 상태를 확인하세요.",
   WITHDRAWAL_CANCELED: "출금을 취소했습니다. 최신 내역과 잔고를 확인하세요.",
   WITHDRAWAL_STATE_CONFLICT: "현재 상태에서는 취소할 수 없습니다. 최신 내역을 확인하세요.",
@@ -59,6 +64,12 @@ async function send() {
     const result = await request(pending.url, pending.body);
     if (result.status === 202 || result.status >= 500) {
       show("결과 확인 중입니다. 요청 번호를 유지합니다: " + pending.body.requestId);
+    } else if (result.status === 403 && result.body.code?.startsWith("WITHDRAWAL_ADDRESS_")) {
+      // 접수 전 명시적 거절이므로 주소를 수정해 새 신청을 할 수 있습니다.
+      show(messages[result.body.code] ?? result.body.code);
+      save(null);
+    } else if (result.status === 403 && messages[result.body.code]) {
+      show(messages[result.body.code]);
     } else if (result.status === 401 || result.status === 403) {
       show("다시 로그인하거나 출금 권한을 확인하세요. 요청 번호는 유지됩니다.");
     } else if (result.status === 400) {

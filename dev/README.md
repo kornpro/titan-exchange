@@ -137,3 +137,5 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 관리자 `/admin/capacity`에서 실제 DB 통계와 가정 계산을 구분합니다. [계산 입력·검증 실행](scale/README.md).
 
 - [VASP 모의 심사 검증](compliance/README.md): 별도 DB에서 승인·보류·관리자 권한 확인.
+
+- [출금 허용 주소·OTP](withdrawal-security/README.md): 로컬 암호화 키 준비, 고객 화면, 전용 DB 검증.

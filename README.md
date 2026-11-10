@@ -308,3 +308,7 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 
 ### VASP 모의 심사
 `COMPLIANCE_ENABLED=true`로 신규 금융 접수의 신원/거래 승인을 확인합니다. 기본 false입니다. 관리자 화면은 `/admin/compliance`이며 다른 두 담당자가 자료 준비와 승인을 맡습니다. 상세 설명은 문서 저장소 `development/performance-ha/vasp-security.md`입니다. 실제 KYC/트래블룰 사업자 연결은 아닙니다.
+
+
+### 출금 허용 주소와 OTP
+고객 화면 `/trade/security`에서 OTP와 출금 주소를 관리합니다. 기본 비활성이며 [개발 실습](dev/withdrawal-security/README.md)의 설정 명령으로 다음 로컬 실행부터 켤 수 있습니다. 주소 등록 기본24시간 대기, 새 출금의 자산·네트워크·주소·메모 검사를 적용합니다. 주소 삭제는 기존 출금 취소가 아닙니다.

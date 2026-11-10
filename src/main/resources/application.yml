@@ -68,6 +68,11 @@ logging:
       console: ecs
 
 titan:
+  withdrawal-security:
+    enabled: ${WITHDRAWAL_SECURITY_ENABLED:false}
+    encryption-key: ${WITHDRAWAL_SECURITY_KEY:}
+    wait-seconds: ${WITHDRAWAL_ADDRESS_WAIT_SECONDS:86400}
+
   compliance:
     enabled: ${COMPLIANCE_ENABLED:false}
   kafka:

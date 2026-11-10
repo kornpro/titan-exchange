@@ -4,6 +4,7 @@ import com.titanexchange.admin.AdminAuditMapper;
 import com.titanexchange.admin.AdminAuditRow;
 import com.titanexchange.compliance.ComplianceGate;
 import com.titanexchange.logging.TraceContext;
+import com.titanexchange.withdrawalsecurity.WithdrawalAddressService;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -21,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class WithdrawalProcessor {
   private final ComplianceGate compliance;
+  private final WithdrawalAddressService addressSecurity;
   private final TradingMapper trading;
   private final WithdrawalTransferProcessor transfers;
   private final WithdrawalMapper withdrawals;
@@ -31,6 +33,7 @@ public class WithdrawalProcessor {
 
   public WithdrawalProcessor(
       ComplianceGate compliance,
+      WithdrawalAddressService addressSecurity,
       TradingMapper trading,
       WithdrawalTransferProcessor transfers,
       WithdrawalMapper withdrawals,
@@ -38,6 +41,7 @@ public class WithdrawalProcessor {
       AdminAuditMapper audit,
       PlatformTransactionManager manager) {
     this.compliance = compliance;
+    this.addressSecurity = addressSecurity;
     this.trading = trading;
     this.transfers = transfers;
     this.withdrawals = withdrawals;
@@ -171,6 +175,7 @@ public class WithdrawalProcessor {
     if (reserved.scale() > rule.decimalPlaces()
         || reserved.precision() - (long) reserved.scale() > 20)
       return new Result(null, null, "INVALID_WITHDRAWAL_RULE", false);
+    addressSecurity.requireAllowed(request);
     compliance.require(
         request.actorId(),
         "WITHDRAWAL",

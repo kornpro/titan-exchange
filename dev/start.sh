@@ -19,6 +19,8 @@ for attempt in {1..120}; do
 done
 ./gradlew bootJar --no-daemon
 source dev/runtime/app.env
+# 선택형 주소 보안: 암호화 키는 재시작/prepare 시에도 보존합니다.
+if [ -f dev/runtime/withdrawal-security.env ]; then source dev/runtime/withdrawal-security.env; fi
 # 이 프로세스에만 인증서를 신뢰합니다. OS/JDK의 전역 인증서 저장소는 변경하지 않습니다.
 java_demo=("$JAVA_HOME/bin/java" "-Djavax.net.ssl.trustStore=$PWD/dev/runtime/certs/trust.p12" "-Djavax.net.ssl.trustStorePassword=local-demo-only" -jar build/libs/titan-exchange-0.1.0-SNAPSHOT.jar)
 app_pid=''

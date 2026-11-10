@@ -113,6 +113,21 @@ public class WithdrawalController {
     };
   }
 
+  private static String rejectionCode(String code) {
+    // 알려진 업무 거절만 고객에게 전달하며 내부 예외 메시지는 노출하지 않습니다.
+    return switch (code) {
+      case "WITHDRAWAL_ADDRESS_NOT_ALLOWED",
+          "WITHDRAWAL_ADDRESS_WAITING",
+          "COMPLIANCE_IDENTITY_REQUIRED",
+          "COMPLIANCE_REVIEW_REQUIRED",
+          "COMPLIANCE_BLOCKED",
+          "COMPLIANCE_REQUEST_CHANGED",
+          "COMPLIANCE_BACKLOG_FULL" ->
+          code;
+      default -> "CUSTOMER_NOT_ACTIVE";
+    };
+  }
+
   private ResponseEntity<?> await(OrderTicket ticket, String key) {
     try {
       var result = ticket.await(wait);
@@ -134,7 +149,7 @@ public class WithdrawalController {
         boolean conflict = "IDEMPOTENCY_KEY_CONFLICT".equals(error.getCause().getMessage());
         throw new OrderApiException(
             conflict ? HttpStatus.CONFLICT : HttpStatus.FORBIDDEN,
-            conflict ? "IDEMPOTENCY_KEY_CONFLICT" : "CUSTOMER_NOT_ACTIVE",
+            conflict ? "IDEMPOTENCY_KEY_CONFLICT" : rejectionCode(error.getCause().getMessage()),
             key);
       }
       throw new OrderApiException(
