@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('증설·저장 용량')}"/>
+<body><header th:replace="~{admin/layout :: header}"/><nav th:replace="~{admin/layout :: menu}"/>
+<main class="container py-4">
+<h1>서버를 늘리기 전에 확인하기</h1>
+<p>아래 계산은 입력한 가정에 대한 예산 점검입니다. 실제 성능 인증이나 설정 변경이 아닙니다. 대기 앱을 늘려도 금융 쓰기 엔진은 하나입니다.</p>
+<h2>1. 실제 DB 관측</h2>
+<p th:text="|관측 시각: ${inventory.observedAt} / 상태: ${inventory.status}|"/>
+<p>앱당 30초 캐시. 추정 행수 상위 50개 물리 테이블입니다. 정확한 COUNT나 전체 DB·백업·WAL 크기가 아닙니다.</p>
+<table class="table"><thead><tr><th>테이블</th><th>추정 행수</th><th>인덱스 포함 bytes</th><th>통계 갱신</th></tr></thead>
+<tbody><tr th:each="row : ${inventory.tables}"><td th:text="${row.tableName}"/><td th:text="${row.estimatedRows}"/><td th:text="${row.totalBytes}"/><td th:text="${row.analyzedAt}"/></tr></tbody></table>
+<h2>2. 이번 달과 다음 두 달 파티션</h2>
+<p>연결 여부와 실제 범위를 함께 확인하세요. 이름이 있다고 날짜 범위까지 올바른 것은 아닙니다. 누락은 db/operations/create_partitions.sql로 사전 생성합니다. 이 화면은 생성·삭제하지 않습니다.</p>
+<table class="table"><thead><tr><th>예상 이름</th><th>부모 연결</th><th>실제 범위</th></tr></thead>
+<tbody><tr th:each="row : ${inventory.partitions}"><td th:text="${row.expectedName}"/><td th:text="${row.attached ? '연결됨 · 범위 확인' : '누락 또는 잘못된 부모'}"/><td th:text="${row.actualBound}"/></tr></tbody></table>
+<h2>3. 증설 가정 계산</h2>
+<p>dev/scale/assumptions.json의 설명용 예제를 붙여 넣고 실제 계획값으로 바꾸세요. measuredCommandsPerSecond=0이면 미측정으로 표시합니다. 입력 설명은 dev/scale/README.md에 있습니다.</p>
+<form th:action="@{/admin/capacity/calculate}" method="post">
+<label for="assumptions">용량 가정 JSON</label><textarea class="form-control" id="assumptions" name="assumptions" rows="12" maxlength="8000" required th:text="${assumptions}"></textarea>
+<button class="btn btn-primary mt-2">계산하기 — 설정은 변경하지 않음</button></form>
+<section th:if="${report != null}"><h2 th:text="|결과: ${report.status}|"/>
+<p>WITHIN_ASSUMPTION: 입력 가정 내 / EXCEEDED: 예산 초과 / UNMEASURED: 실측 필요</p>
+<table class="table"><thead><tr><th>항목</th><th>판정</th><th>예상 사용</th><th>예산</th><th>이유</th></tr></thead><tbody>
+<tr th:each="row : ${report.checks}"><td th:text="${row.area}"/><td th:text="${row.status}"/><td th:text="${row.demand}"/><td th:text="${row.limit}"/><td th:text="${row.explanation}"/></tr>
+</tbody></table></section></main></body></html>

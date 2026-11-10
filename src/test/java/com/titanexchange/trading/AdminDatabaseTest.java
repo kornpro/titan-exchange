@@ -133,6 +133,53 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void capacityPlanningRequiresCurrentPermissionAndDoesNotChangeMoney() throws Exception {
+    var before = sql.queryForList("SELECT * FROM exchange.balances ORDER BY account_id,asset_code");
+    String input =
+        java.nio.file.Files.readString(java.nio.file.Path.of("dev/scale/assumptions.json"));
+    web.perform(get("/admin/capacity")).andExpect(status().is3xxRedirection());
+    web.perform(get("/admin/capacity").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("증설 가정 계산")));
+    web.perform(get("/admin/capacity/inventory").with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("AVAILABLE"))
+        .andExpect(jsonPath("$.partitions.length()").value(18));
+    web.perform(
+            post("/admin/capacity/plan")
+                .with(login())
+                .contentType("application/json")
+                .content(input))
+        .andExpect(status().isForbidden());
+    web.perform(
+            post("/admin/capacity/plan")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(input))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("UNMEASURED"));
+    web.perform(
+            post("/admin/capacity/calculate")
+                .with(login())
+                .with(csrf())
+                .param("assumptions", input))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("1448.393 GiB")));
+    assertThat(sql.queryForList("SELECT * FROM exchange.balances ORDER BY account_id,asset_code"))
+        .isEqualTo(before);
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/capacity/inventory").with(login())).andExpect(status().isForbidden());
+    web.perform(
+            post("/admin/capacity/plan")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(input))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
   void engineTimingsRequireCurrentOrderReadPermission() throws Exception {
     web.perform(get("/admin/engine/failover")).andExpect(status().is3xxRedirection());
     web.perform(get("/admin/engine/failover").with(login()))

@@ -14,5 +14,8 @@
  * <p>업무 예시·클래스 역할·변경 위치는 별도 문서 저장소의 <a
  * href="https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/modules/admin.md">모듈
  * 설명서</a>를 참고하세요.
+ *
+ * <p>증설 점검은 AdminCapacityController에서 시작합니다. CapacityPlanner는 가정만 계산하고,
+ * CapacityInventory와 CapacityMapper는 통계·파티션을 제한 조회합니다. 금융 상태와 실행 설정은 변경하지 않습니다.
  */
 package com.titanexchange.admin;

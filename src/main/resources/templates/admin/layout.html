@@ -26,6 +26,7 @@
       </div>
     </header>
     <nav th:fragment="menu" class="d-flex flex-wrap gap-3 border-bottom px-4 py-3" aria-label="관리자 메뉴">
+      <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/capacity}">증설·저장 용량</a>
       <a th:href="@{/admin}">
         운영 홈
       </a>

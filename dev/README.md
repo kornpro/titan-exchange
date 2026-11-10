@@ -131,3 +131,7 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 ### On-Off Ramp 모의 금융 연결
 
 고정 견적 → 공급자 예약 → 외부 자금 확인 → 교환 → 지급/환불 → 대사를 지원합니다. 기본 비활성화이며 실제 은행·운영 코인 연결이 아닙니다. [실행 안내](ramp/README.md).
+
+### 증설·데이터 증가 점검
+
+관리자 `/admin/capacity`에서 실제 DB 통계와 가정 계산을 구분합니다. [계산 입력·검증 실행](scale/README.md).
