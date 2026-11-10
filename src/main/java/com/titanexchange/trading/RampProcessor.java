@@ -1,5 +1,6 @@
 package com.titanexchange.trading;
 
+import com.titanexchange.compliance.ComplianceGate;
 import com.titanexchange.logging.TraceContext;
 import com.titanexchange.ramp.*;
 import java.math.*;
@@ -15,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 고정 견적 교환의 금융 담당자. 외부 HTTP 없이 명령·원장·진행 상태를 함께 커밋합니다. */
 @Component
 public class RampProcessor {
+  private final ComplianceGate compliance;
   private final TradingMapper trading;
   private final DepositMapper identities;
   private final RampMapper ramps;
@@ -24,6 +26,7 @@ public class RampProcessor {
   private final JsonMapper json = JsonMapper.builder().build();
 
   public RampProcessor(
+      ComplianceGate compliance,
       TradingMapper trading,
       DepositMapper identities,
       RampMapper ramps,
@@ -31,6 +34,7 @@ public class RampProcessor {
       @Value("${titan.transfers.clearing-account-id:}") String clearing,
       @Value("${titan.trading.fee-account-id:}") String fee,
       @Value("${titan.ramp.max-pending-per-partner:1000}") int limit) {
+    this.compliance = compliance;
     if (limit < 1 || limit > 10000) throw new IllegalArgumentException("Ramp 대기 한도는 1~10000입니다.");
     this.trading = trading;
     this.identities = identities;
@@ -125,6 +129,7 @@ public class RampProcessor {
   }
 
   private UUID quote(RampTask.Quote q, TradingRows.Command c) {
+    compliance.identity(q.actorId(), q.requestId(), c.payloadHash());
     var p = ramps.profile(q.actorId(), q.marketId());
     require(p != null, "RAMP_PROFILE_DISABLED");
     require(ramps.pending(p.partnerId(), maxPending) < maxPending, "RAMP_BACKLOG_FULL");
@@ -185,6 +190,13 @@ public class RampProcessor {
         }
         require(ramps.allowed(r.partnerId(), r.marketId()), "RAMP_PROFILE_DISABLED");
         require(ramps.liquidity(r.liquidityAccountId()), "RAMP_LIQUIDITY_ACCOUNT_REQUIRED");
+        compliance.require(
+            d.actorId(),
+            "RAMP",
+            d.requestId(),
+            ComplianceGate.digest(json.writeValueAsString(List.of(d, r))),
+            r.inputAsset(),
+            r.inputAmount());
         var available = trading.available(r.liquidityAccountId(), r.outputAsset());
         require(
             available != null && available.compareTo(r.liquidityAmount()) >= 0,

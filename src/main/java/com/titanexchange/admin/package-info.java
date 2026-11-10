@@ -1,5 +1,7 @@
 /**
- * 관리자 화면·권한·감사.
+ * 신규 금융 접수의 모의 심사는 compliance 패키지와 연결합니다. 기존 접수 건을 자동 동결하지 않습니다.
+ *
+ * <p>관리자 화면·권한·감사.
  *
  * <p>관리자가 주문을 취소하거나 시장을 멈추려면 로그인만으로 충분하지 않습니다. 해당 조치 권한과 사유가 있어야 하고 누가 무엇을 했는지 기록해야 합니다.
  *
@@ -15,7 +17,7 @@
  * href="https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/modules/admin.md">모듈
  * 설명서</a>를 참고하세요.
  *
- * <p>증설 점검은 AdminCapacityController에서 시작합니다. CapacityPlanner는 가정만 계산하고,
- * CapacityInventory와 CapacityMapper는 통계·파티션을 제한 조회합니다. 금융 상태와 실행 설정은 변경하지 않습니다.
+ * <p>증설 점검은 AdminCapacityController에서 시작합니다. CapacityPlanner는 가정만 계산하고, CapacityInventory와
+ * CapacityMapper는 통계·파티션을 제한 조회합니다. 금융 상태와 실행 설정은 변경하지 않습니다.
  */
 package com.titanexchange.admin;

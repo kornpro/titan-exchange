@@ -2,6 +2,7 @@ package com.titanexchange.trading;
 
 import com.titanexchange.admin.AdminAuditMapper;
 import com.titanexchange.admin.AdminAuditRow;
+import com.titanexchange.compliance.ComplianceGate;
 import com.titanexchange.logging.TraceContext;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -19,6 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 출금 명령의 인증·중복 방지·결과 기록을 담당합니다. 금액 변경은 기존 거래 트랜잭션에 참여합니다. */
 @Component
 public class WithdrawalProcessor {
+  private final ComplianceGate compliance;
   private final TradingMapper trading;
   private final WithdrawalTransferProcessor transfers;
   private final WithdrawalMapper withdrawals;
@@ -28,12 +30,14 @@ public class WithdrawalProcessor {
   private final JsonMapper json = JsonMapper.builder().build();
 
   public WithdrawalProcessor(
+      ComplianceGate compliance,
       TradingMapper trading,
       WithdrawalTransferProcessor transfers,
       WithdrawalMapper withdrawals,
       LedgerWriter ledger,
       AdminAuditMapper audit,
       PlatformTransactionManager manager) {
+    this.compliance = compliance;
     this.trading = trading;
     this.transfers = transfers;
     this.withdrawals = withdrawals;
@@ -167,6 +171,13 @@ public class WithdrawalProcessor {
     if (reserved.scale() > rule.decimalPlaces()
         || reserved.precision() - (long) reserved.scale() > 20)
       return new Result(null, null, "INVALID_WITHDRAWAL_RULE", false);
+    compliance.require(
+        request.actorId(),
+        "WITHDRAWAL",
+        request.requestId(),
+        ComplianceGate.digest(json.writeValueAsString(List.of(request, rule))),
+        request.asset(),
+        request.amount());
     BigDecimal available = trading.available(customer.id(), request.asset());
     if (available == null || available.compareTo(reserved) < 0)
       return new Result(null, null, "INSUFFICIENT_BALANCE", false);

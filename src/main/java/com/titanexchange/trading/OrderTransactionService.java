@@ -1,5 +1,6 @@
 package com.titanexchange.trading;
 
+import com.titanexchange.compliance.ComplianceGate;
 import com.titanexchange.logging.*;
 import com.titanexchange.matching.*;
 import java.math.BigDecimal;
@@ -25,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 거래 큐에서 호출하는 주문 트랜잭션입니다. */
 @Service
 public class OrderTransactionService {
+  private final ComplianceGate compliance;
   private static final Logger log = LoggerFactory.getLogger(OrderTransactionService.class);
   private final com.titanexchange.admin.AdminAuditService audit;
   private final TradingMapper mapper;
@@ -47,6 +49,7 @@ public class OrderTransactionService {
   private final com.titanexchange.replay.MatchingReplayService matchingReplay;
 
   public OrderTransactionService(
+      ComplianceGate compliance,
       TradingMapper mapper,
       DepositProcessor deposits,
       WithdrawalProcessor withdrawals,
@@ -64,6 +67,7 @@ public class OrderTransactionService {
       @Value("${titan.trading.initialize-replay-snapshot:false}") boolean initializeReplaySnapshot,
       com.titanexchange.replay.MatchingReplayService matchingReplay,
       com.titanexchange.replay.BalanceDecisionService balanceDecision) {
+    this.compliance = compliance;
     this.balanceDecision = balanceDecision;
     this.matchingReplay = matchingReplay;
     this.replay = replay;
@@ -525,6 +529,8 @@ public class OrderTransactionService {
       log.info("ORDER_REPLAYED command_id={}", replay.commandId());
       return new CommittedOrder(replay, null, null, previousSequence);
     }
+
+    compliance.identity(request.actorId(), request.requestId(), payloadHash);
 
     // 재요청 결과는 위에서 반환합니다. 제한 거절은 새 명령·알림·잔고 변경을 만들지 않습니다.
     if (kafkaBacklog.full()) throw new OrderRequestException("KAFKA_BACKLOG_FULL");

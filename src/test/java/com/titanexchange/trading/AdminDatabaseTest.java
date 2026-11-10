@@ -133,6 +133,90 @@ class AdminDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void compliancePagesProtectEvidenceAndRequireSeparateReviewer() throws Exception {
+    var cases = context.getBean(com.titanexchange.compliance.ComplianceCases.class);
+    var review = context.getBean(com.titanexchange.compliance.ComplianceReviewService.class);
+    var mapper = context.getBean(com.titanexchange.compliance.ComplianceMapper.class);
+    UUID id = cases.prepare(BUYER_ACTOR, "IDENTITY", "ignored", "ignored", null, null);
+    web.perform(get("/admin/compliance").with(login())).andExpect(status().isForbidden());
+    sql.update(
+        "INSERT INTO exchange.admin_role_members SELECT ?,id FROM exchange.admin_roles WHERE"
+            + " code='COMPLIANCE_ANALYST'",
+        ADMIN);
+    web.perform(get("/admin/compliance").with(login())).andExpect(status().isOk());
+    web.perform(get("/admin/compliance/review/" + id).with(login()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("모의 확인 자료 준비")));
+    web.perform(get("/admin/compliance/cases/" + id).with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.policyVersion").value("SIM-IDENTITY-TRANSFER-v1"));
+    var proof =
+        new com.titanexchange.compliance.ComplianceReviewService.Evidence(
+            "PERSON",
+            "sim-proof",
+            null,
+            "CLEAR",
+            null,
+            "NOT_APPLICABLE",
+            null,
+            mapper.readCase(id).fingerprint());
+    String input =
+        new tools.jackson.databind.json.JsonMapper()
+            .writeValueAsString(
+                new com.titanexchange.compliance.ComplianceController.EvidenceRequest(
+                    0, proof, "모의 자료"));
+    web.perform(
+            post("/admin/compliance/cases/" + id + "/evidence")
+                .with(login())
+                .contentType("application/json")
+                .content(input))
+        .andExpect(status().isForbidden());
+    web.perform(
+            post("/admin/compliance/cases/" + id + "/evidence")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(input))
+        .andExpect(status().isOk());
+    web.perform(
+            post("/admin/compliance/cases/" + id + "/decision")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(
+                    "{\"revision\":1,\"approve\":true,\"validMinutes\":30,\"reason\":\"test\"}"))
+        .andExpect(status().isForbidden());
+    sql.update(
+        "INSERT INTO exchange.admin_role_members SELECT ?,id FROM exchange.admin_roles WHERE"
+            + " code='COMPLIANCE_REVIEWER'",
+        ADMIN);
+    web.perform(
+            post("/admin/compliance/cases/" + id + "/decision")
+                .with(login())
+                .with(csrf())
+                .contentType("application/json")
+                .content(
+                    "{\"revision\":1,\"approve\":true,\"validMinutes\":30,\"reason\":\"test\"}"))
+        .andExpect(status().isConflict());
+    assertThat(
+            sql.queryForObject(
+                "SELECT count(*) FROM exchange.compliance_audit WHERE event='EVIDENCE_VIEWED'",
+                Long.class))
+        .isGreaterThanOrEqualTo(2);
+    web.perform(get("/admin/compliance/cases/" + id + "/history").with(login()))
+        .andExpect(status().isOk());
+    web.perform(
+            get("/admin/compliance/cases")
+                .with(login())
+                .param("from", "2026-01-01T00:00:00Z")
+                .param("to", "2026-03-01T00:00:00Z"))
+        .andExpect(status().isBadRequest());
+    sql.update("DELETE FROM exchange.admin_role_members WHERE admin_id=?", ADMIN);
+    web.perform(get("/admin/compliance/cases/" + id).with(login()))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
   void capacityPlanningRequiresCurrentPermissionAndDoesNotChangeMoney() throws Exception {
     var before = sql.queryForList("SELECT * FROM exchange.balances ORDER BY account_id,asset_code");
     String input =

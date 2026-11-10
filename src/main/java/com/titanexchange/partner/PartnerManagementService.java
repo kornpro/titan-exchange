@@ -1,5 +1,6 @@
 package com.titanexchange.partner;
 
+import com.titanexchange.compliance.ComplianceGate;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.*;
@@ -15,10 +16,13 @@ public class PartnerManagementService {
 
   public record Issued(UUID keyId, String token, Instant validUntil) {}
 
+  private final ComplianceGate compliance;
   private final PartnerMapper mapper;
   private final PartnerCallbackKeys callbacks;
 
-  public PartnerManagementService(PartnerMapper mapper, PartnerCallbackKeys callbacks) {
+  public PartnerManagementService(
+      PartnerMapper mapper, PartnerCallbackKeys callbacks, ComplianceGate compliance) {
+    this.compliance = compliance;
     this.mapper = mapper;
     this.callbacks = callbacks;
   }
@@ -84,7 +88,9 @@ public class PartnerManagementService {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "SETTLEMENT_MANAGE_REQUIRED");
     if (ramp && !mapper.canIssueRamp(admin))
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "RAMP_MANAGE_REQUIRED");
-    lock(partner);
+    UUID actor = lock(partner);
+    if (write || settle || ramp)
+      compliance.identity(actor, "key-issue", ComplianceGate.digest(actor.toString()));
     if ((!read && !write && !settle && !ramp) || days < 1 || days > 90)
       throw new IllegalArgumentException("권한과 1~90일 유효기간이 필요합니다.");
     byte[] secret = new byte[32];

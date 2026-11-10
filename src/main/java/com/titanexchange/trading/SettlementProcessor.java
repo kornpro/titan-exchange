@@ -1,5 +1,6 @@
 package com.titanexchange.trading;
 
+import com.titanexchange.compliance.ComplianceGate;
 import com.titanexchange.logging.TraceContext;
 import com.titanexchange.settlement.*;
 import java.math.BigDecimal;
@@ -15,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 모든 금액 변경은 기존 엔진의 소유권·순번·원장 트랜잭션 안에서 수행합니다. */
 @Component
 public class SettlementProcessor {
+  private final ComplianceGate compliance;
   private final TradingMapper trading;
   private final DepositMapper identities;
   private final SettlementMapper settlements;
@@ -25,6 +27,7 @@ public class SettlementProcessor {
   private final JsonMapper json = JsonMapper.builder().build();
 
   public SettlementProcessor(
+      ComplianceGate compliance,
       TradingMapper trading,
       DepositMapper identities,
       SettlementMapper settlements,
@@ -32,6 +35,7 @@ public class SettlementProcessor {
       @Value("${titan.transfers.clearing-account-id:}") String clearing,
       @Value("${titan.trading.fee-account-id:}") String fee,
       @Value("${titan.settlement.max-pending-per-partner:1000}") int maxPending) {
+    this.compliance = compliance;
     if (maxPending < 1 || maxPending > 10000)
       throw new IllegalArgumentException("파트너 미완료 정산 한도는 1~10000입니다.");
     this.maxPending = maxPending;
@@ -142,6 +146,13 @@ public class SettlementProcessor {
     ZonedDateTime now = command.recordedAt().atZone(ZoneId.of(p.zoneId()));
     Instant cutoff = now.toLocalDate().atTime(p.cutoff()).atZone(now.getZone()).toInstant();
     require(command.recordedAt().isBefore(cutoff), "SETTLEMENT_CUTOFF_CLOSED");
+    compliance.require(
+        task.actorId(),
+        "SETTLEMENT",
+        task.requestId(),
+        ComplianceGate.digest(json.writeValueAsString(List.of(task, p))),
+        task.asset(),
+        task.amount());
     UUID account = UUID.fromString(p.accountId());
     BigDecimal available = trading.available(account, task.asset());
     require(available != null && available.compareTo(total) >= 0, "INSUFFICIENT_BALANCE");

@@ -151,6 +151,8 @@ public class AdminSecurityConfiguration {
                 .access(access.require("WITHDRAWAL_REJECT"))
                 .requestMatchers("/admin/capacity", "/admin/capacity/**")
                 .access(access.require("ORDER_READ"))
+                .requestMatchers("/admin/compliance", "/admin/compliance/**")
+                .access(access.require("COMPLIANCE_READ"))
                 .requestMatchers("/admin/ramps", "/admin/ramps/**")
                 .access(access.require("RAMP_MANAGE"))
                 .requestMatchers("/admin/settlements", "/admin/settlements/**")

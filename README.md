@@ -304,3 +304,7 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 ### On-Off Ramp 모의 금융 연결
 
 고정 견적 → 공급자 예약 → 외부 자금 확인 → 교환 → 지급/환불 → 대사를 지원합니다. 기본 비활성화이며 실제 은행·운영 코인 연결이 아닙니다. [실행 안내](dev/ramp/README.md).
+
+
+### VASP 모의 심사
+`COMPLIANCE_ENABLED=true`로 신규 금융 접수의 신원/거래 승인을 확인합니다. 기본 false입니다. 관리자 화면은 `/admin/compliance`이며 다른 두 담당자가 자료 준비와 승인을 맡습니다. 상세 설명은 문서 저장소 `development/performance-ha/vasp-security.md`입니다. 실제 KYC/트래블룰 사업자 연결은 아닙니다.

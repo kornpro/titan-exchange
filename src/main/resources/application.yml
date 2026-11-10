@@ -68,6 +68,8 @@ logging:
       console: ecs
 
 titan:
+  compliance:
+    enabled: ${COMPLIANCE_ENABLED:false}
   kafka:
     retention-enabled: ${KAFKA_RETENTION_ENABLED:false}
     retention-dry-run: ${KAFKA_RETENTION_DRY_RUN:true}
