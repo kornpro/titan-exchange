@@ -1,6 +1,7 @@
 package com.titanexchange.partner;
 
 import com.titanexchange.api.*;
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.matching.*;
 import com.titanexchange.trading.OrderOutcome;
 import java.time.Instant;
@@ -21,7 +22,7 @@ public class PartnerController {
   private final CustomerHistoryService history;
   private final BalanceQueryService balances;
   private final PartnerMapper partners;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public PartnerController(
       OrderGateway gateway,

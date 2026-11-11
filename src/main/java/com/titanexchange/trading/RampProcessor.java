@@ -1,5 +1,6 @@
 package com.titanexchange.trading;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.compliance.ComplianceGate;
 import com.titanexchange.logging.TraceContext;
 import com.titanexchange.ramp.*;
@@ -23,7 +24,7 @@ public class RampProcessor {
   private final LedgerWriter ledger;
   private final String clearingSetting, feeSetting;
   private final int maxPending;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public RampProcessor(
       ComplianceGate compliance,

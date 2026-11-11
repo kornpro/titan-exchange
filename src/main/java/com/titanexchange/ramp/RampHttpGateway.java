@@ -1,5 +1,7 @@
 package com.titanexchange.ramp;
 
+import com.titanexchange.common.JsonSupport;
+import com.titanexchange.common.TraceHeaders;
 import com.titanexchange.config.HttpsEndpoint;
 import com.titanexchange.logging.*;
 import com.titanexchange.partner.PartnerSignature;
@@ -18,7 +20,7 @@ public final class RampHttpGateway implements RampGateway {
   private final String key;
   private final byte[] secret;
   private final RestClient client;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public RampHttpGateway(String url, String key, byte[] secret, RestClient client) {
     base = HttpsEndpoint.require(url);
@@ -66,14 +68,13 @@ public final class RampHttpGateway implements RampGateway {
     long stamp = Instant.now().getEpochSecond();
     var trace = MdcScope.current();
     if (trace == null) trace = TraceContext.root();
+    final var requestTrace = trace;
     try {
       return client
           .method(method)
           .uri(base.resolve(path))
           .contentType(MediaType.APPLICATION_JSON)
-          .header("X-Header-Token", trace.uuid())
-          .header("X-Root-UUID", trace.rootUuid())
-          .header("X-Parent-UUID", trace.parentUuid() == null ? trace.uuid() : trace.parentUuid())
+          .headers(headers -> TraceHeaders.write(headers, requestTrace))
           .header("Idempotency-Key", id)
           .header("X-Partner-Key-Id", key)
           .header("X-Partner-Timestamp", Long.toString(stamp))

@@ -1,5 +1,6 @@
 package com.titanexchange.ramp;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.trading.*;
 import java.time.*;
 import java.util.*;
@@ -15,7 +16,7 @@ public class RampService {
   private final RampMapper mapper;
   private final TradingMapper trading;
   private final TradingEngine engine;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public RampService(RampMapper mapper, TradingMapper trading, TradingEngine engine) {
     this.mapper = mapper;

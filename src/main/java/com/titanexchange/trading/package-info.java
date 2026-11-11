@@ -1,5 +1,7 @@
 /**
- * 신규 코인 출금은 withdrawalsecurity 모듈의 허용 주소 검사를 거칩니다.
+ * 기술 공통 도구 적용 범위: titan-exchange-docs/learning/modules/common.md. 업무 규칙은 이 패키지에 남깁니다.
+ *
+ * <p>신규 코인 출금은 withdrawalsecurity 모듈의 허용 주소 검사를 거칩니다.
  *
  * <p>신규 금융 접수의 모의 심사는 compliance 패키지와 연결합니다. 기존 접수 건을 자동 동결하지 않습니다.
  *

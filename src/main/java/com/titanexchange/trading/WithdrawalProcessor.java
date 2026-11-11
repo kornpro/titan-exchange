@@ -2,6 +2,7 @@ package com.titanexchange.trading;
 
 import com.titanexchange.admin.AdminAuditMapper;
 import com.titanexchange.admin.AdminAuditRow;
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.compliance.ComplianceGate;
 import com.titanexchange.logging.TraceContext;
 import com.titanexchange.withdrawalsecurity.WithdrawalAddressService;
@@ -29,7 +30,7 @@ public class WithdrawalProcessor {
   private final LedgerWriter ledger;
   private final AdminAuditMapper audit;
   private final TransactionTemplate failureTransaction;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public WithdrawalProcessor(
       ComplianceGate compliance,

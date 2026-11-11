@@ -1,5 +1,6 @@
 package com.titanexchange.replay;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.matching.*;
 import java.math.BigDecimal;
 import java.util.*;
@@ -11,7 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class BalanceDecisionService {
   private final BalanceDecisionMapper mapper;
   private final boolean enabled;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public BalanceDecisionService(
       BalanceDecisionMapper mapper,

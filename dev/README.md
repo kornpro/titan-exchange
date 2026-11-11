@@ -139,3 +139,13 @@ regtest 입금 자동 반영은 `BITCOIN_DEPOSIT_COLLECTOR_ENABLED=true`로 켭�
 - [VASP 모의 심사 검증](compliance/README.md): 별도 DB에서 승인·보류·관리자 권한 확인.
 
 - [출금 허용 주소·OTP](withdrawal-security/README.md): 로컬 암호화 키 준비, 고객 화면, 전용 DB 검증.
+
+## 로컬 HTTPS 인증서 만료 시 갱신
+
+앱을 정상 종료한 뒤 Git 제외 경로 안에 `dev/runtime/certs`를 접근 권한을 제한하여 백업합니다. 기존 `localhost.key`를 유지한 채 다음 명령으로 인증서를 갱신합니다.
+
+```sh
+openssl req -x509 -new -key dev/runtime/certs/localhost.key -days 30 -out dev/runtime/certs/localhost.crt -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
+```
+
+기존 `trust.p12`는 백업 위치로 옮기고 `JAVA_HOME`을 JDK25로 설정한 상태에서 `./dev/prepare.sh`를 실행합니다. 새 인증서로 `server.p12`와 `trust.p12`를 생성합니다. `./dev/services.sh restart keycloak` 후 `./dev/start.sh`로 앱을 켭니다. 기존 DB·인증 계정·OTP 암호화 키는 삭제하지 않습니다. 브라우저의 로컬 인증서 신뢰 확인은 사용자가 직접 처리합니다.

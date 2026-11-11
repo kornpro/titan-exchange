@@ -1,5 +1,6 @@
 package com.titanexchange.replay;
 
+import com.titanexchange.common.JsonSupport;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
@@ -12,7 +13,7 @@ public class FinancialStateReader {
   public static final int MAX_ROWS = 100_000;
   public static final int MAX_BYTES = 64_000_000;
   private final Pages pages;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public FinancialStateReader(Pages pages) {
     this.pages = pages;

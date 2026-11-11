@@ -1,5 +1,6 @@
 package com.titanexchange.admin;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.logging.MdcScope;
 import com.titanexchange.logging.TraceContext;
 import java.time.Instant;
@@ -18,7 +19,7 @@ public class AdminOutboxService {
   private final AdminOutboxMapper mapper;
   private final AdminAuditMapper audit;
   private final TransactionTemplate transaction;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public AdminOutboxService(
       AdminOutboxMapper mapper, AdminAuditMapper audit, PlatformTransactionManager manager) {

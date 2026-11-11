@@ -78,4 +78,26 @@ class RedisMarketSnapshotIntegrationTest {
     assertThat(store.save(old)).isFalse();
     assertThat(store.read("BTC-KRW")).isEqualTo(newer);
   }
+
+  @Test
+  void commonStoreKeepsJsonTtlAndMissingPositions() throws Exception {
+    var common = new com.titanexchange.common.RedisStore(redis);
+    String key = "titan:test:common:" + java.util.UUID.randomUUID();
+    try {
+      common.putJson(
+          key, java.util.Map.of("amount", "1.000000000000000001"), Duration.ofSeconds(2));
+      assertThat(common.getJson(key, java.util.Map.class))
+          .containsEntry("amount", "1.000000000000000001");
+      assertThat(common.getMany(List.of(key, key + ":missing"))).hasSize(2).containsNull();
+      assertThat(redis.getExpire(key, java.util.concurrent.TimeUnit.MILLISECONDS))
+          .isBetween(1L, 2000L);
+      Thread.sleep(2100);
+      assertThat(common.get(key)).isNull();
+      common.put(key, "again", Duration.ofSeconds(5));
+      assertThat(common.delete(key)).isTrue();
+      assertThat(common.get(key)).isNull();
+    } finally {
+      redis.delete(key);
+    }
+  }
 }

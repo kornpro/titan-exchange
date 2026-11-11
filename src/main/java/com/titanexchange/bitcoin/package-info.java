@@ -1,5 +1,7 @@
 /**
- * Bitcoin regtest 주소·입출금·지갑 점검.
+ * 기술 공통 도구 적용 범위: titan-exchange-docs/learning/modules/common.md. 업무 규칙은 이 패키지에 남깁니다.
+ *
+ * <p>Bitcoin regtest 주소·입출금·지갑 점검.
  *
  * <p>고객에게 로컬 Bitcoin 입금 주소를 발급하고, 그 주소에 도착한 거래를 찾아 확인 횟수를 충족하면 잔고에 반영합니다. 출금은 서명본을 보관한 뒤 전파합니다.
  *

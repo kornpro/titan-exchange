@@ -1,6 +1,7 @@
 package com.titanexchange.compliance;
 
 import com.titanexchange.admin.AdminAccess;
+import com.titanexchange.common.JsonSupport;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.*;
 import java.util.*;
@@ -17,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ComplianceController {
   private final ComplianceReviewService reviews;
   private final ComplianceGate gate;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public ComplianceController(ComplianceReviewService reviews, ComplianceGate gate) {
     this.reviews = reviews;

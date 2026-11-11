@@ -1,5 +1,6 @@
 package com.titanexchange.compliance;
 
+import com.titanexchange.common.JsonSupport;
 import java.time.*;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -23,7 +24,7 @@ public class ComplianceReviewService {
 
   private final ComplianceMapper mapper;
   private final ComplianceCases cases;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public ComplianceReviewService(ComplianceMapper mapper, ComplianceCases cases) {
     this.mapper = mapper;

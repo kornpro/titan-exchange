@@ -1,6 +1,7 @@
 package com.titanexchange.admin;
 
 import com.titanexchange.api.*;
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.trading.*;
 import jakarta.servlet.http.*;
 import java.time.*;
@@ -25,7 +26,7 @@ public class AdminWithdrawalController {
   private final Duration wait;
   private final AdminWithdrawalHistoryMapper historyMapper;
   private final AdminWithdrawalHistory history;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public AdminWithdrawalController(
       TradingEngine engine,

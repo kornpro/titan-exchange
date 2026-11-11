@@ -1,5 +1,6 @@
 package com.titanexchange.ramp;
 
+import com.titanexchange.common.PollingWorkers;
 import com.titanexchange.logging.*;
 import com.titanexchange.trading.*;
 import java.time.Duration;
@@ -15,9 +16,7 @@ public class RampWorker implements SmartLifecycle {
   private final RampMapper mapper;
   private final RampGateway gateway;
   private final UUID actor;
-  private final int count;
-  private final List<Thread> threads = new ArrayList<>();
-  private volatile boolean running;
+  private final PollingWorkers workers;
 
   public RampWorker(
       TradingEngine engine, RampMapper mapper, RampGateway gateway, UUID actor, int count) {
@@ -26,7 +25,7 @@ public class RampWorker implements SmartLifecycle {
     this.mapper = mapper;
     this.gateway = gateway;
     this.actor = actor;
-    this.count = count;
+    this.workers = new PollingWorkers("ramp", count, this::runOnce, log);
   }
 
   public boolean runOnce() {
@@ -72,47 +71,14 @@ public class RampWorker implements SmartLifecycle {
   }
 
   public boolean isRunning() {
-    return running;
+    return workers.isRunning();
   }
 
-  public synchronized void start() {
-    if (running) return;
-    if (threads.stream().anyMatch(Thread::isAlive))
-      throw new IllegalStateException("이전 Ramp 작업자 종료 대기");
-    threads.clear();
-    running = true;
-    for (int i = 0; i < count; i++)
-      threads.add(
-          Thread.ofVirtual()
-              .name("ramp-" + i)
-              .start(
-                  () -> {
-                    while (running && !Thread.currentThread().isInterrupted()) {
-                      try {
-                        if (runOnce()) continue;
-                      } catch (RuntimeException e) {
-                        log.warn("RAMP_WORKER_UNAVAILABLE type={}", e.getClass().getSimpleName());
-                      }
-                      try {
-                        Thread.sleep(500);
-                      } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        return;
-                      }
-                    }
-                  }));
+  public void start() {
+    workers.start();
   }
 
-  public synchronized void stop() {
-    running = false;
-    threads.forEach(Thread::interrupt);
-    for (Thread thread : threads)
-      try {
-        thread.join(Duration.ofSeconds(10));
-        if (thread.isAlive()) throw new IllegalStateException("Ramp 종료 미확인");
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException(e);
-      }
+  public void stop() {
+    workers.stop();
   }
 }

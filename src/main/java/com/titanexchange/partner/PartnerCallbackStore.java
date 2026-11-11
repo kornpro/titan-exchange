@@ -1,5 +1,7 @@
 package com.titanexchange.partner;
 
+import com.titanexchange.common.DeliveryStatus;
+import com.titanexchange.common.RetryDelay;
 import com.titanexchange.logging.TraceContext;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -39,8 +41,8 @@ public class PartnerCallbackStore {
   }
 
   public boolean finish(Claim claim, Integer http) {
-    boolean success = http != null && http >= 200 && http < 300;
-    boolean retry = http == null || http == 408 || http == 429 || http >= 500;
+    boolean success = DeliveryStatus.fromHttp(http) == DeliveryStatus.SUCCESS;
+    boolean retry = DeliveryStatus.fromHttp(http).retryCandidate();
     int attempt = claim.job().attempts() + 1;
     String next = success ? "SUCCEEDED" : retry && attempt < 8 ? "RETRY" : "FAILED";
     return transaction.execute(
@@ -51,7 +53,7 @@ public class PartnerCallbackStore {
                   claim.owner(),
                   next,
                   http,
-                  Math.min(300, 5 << Math.min(attempt - 1, 6)));
+                  RetryDelay.seconds(attempt, 5, 300));
           if (saved == 1)
             mapper.finishAttempt(
                 UUID.fromString(claim.trace().uuid()),

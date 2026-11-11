@@ -1,5 +1,6 @@
 package com.titanexchange.bitcoin;
 
+import com.titanexchange.common.JsonSupport;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +19,7 @@ public class BitcoinRpc {
           .connectTimeout(Duration.ofSeconds(2))
           .followRedirects(HttpClient.Redirect.NEVER)
           .build();
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public BitcoinRpc(String url, Path cookie) {
     URI uri = URI.create(url);

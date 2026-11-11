@@ -1,12 +1,13 @@
 package com.titanexchange.kafka;
 
+import com.titanexchange.common.JsonSupport;
+import com.titanexchange.common.KafkaTransport;
 import com.titanexchange.logging.MdcScope;
 import com.titanexchange.logging.TraceContext;
 import com.titanexchange.trading.OrderOutcome;
 import java.sql.SQLException;
 import java.util.UUID;
 import org.apache.kafka.clients.producer.Producer;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -17,7 +18,7 @@ public class KafkaOrderPublisher {
   private static final Logger log = LoggerFactory.getLogger(KafkaOrderPublisher.class);
   private final KafkaOrderMapper mapper;
   private final KafkaOrderClients clients;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public KafkaOrderPublisher(KafkaOrderMapper mapper, KafkaOrderClients clients) {
     this.mapper = mapper;
@@ -47,8 +48,7 @@ public class KafkaOrderPublisher {
                 UUID.fromString(trace.uuid()),
                 result);
         producer.beginTransaction();
-        producer.send(
-            new ProducerRecord<>(clients.topic(), 0, "orders", json.writeValueAsString(event)));
+        KafkaTransport.send(producer, clients.topic(), 0, "orders", json.writeValueAsString(event));
         // commitTransaction은 발송 결과까지 기다립니다. 성공 확인 전 DB 완료를 찍지 않습니다.
         producer.commitTransaction();
         lease.delivered(pending.eventId());

@@ -1,5 +1,6 @@
 package com.titanexchange.replay;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.matching.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -27,7 +28,7 @@ public class MatchingReplayService {
   private final MatchingReplayMapper mapper;
   private final boolean enabled;
   private final org.springframework.transaction.support.TransactionTemplate read;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
   private final Semaphore slot = new Semaphore(1);
 
   public MatchingReplayService(

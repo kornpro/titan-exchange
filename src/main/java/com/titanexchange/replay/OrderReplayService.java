@@ -1,5 +1,6 @@
 package com.titanexchange.replay;
 
+import com.titanexchange.common.JsonSupport;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -21,7 +22,7 @@ public class OrderReplayService {
   private final TransactionTemplate replace;
   private final java.util.concurrent.Semaphore comparisonSlot =
       new java.util.concurrent.Semaphore(1);
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public record Comparison(
       String status,

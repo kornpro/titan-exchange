@@ -1,5 +1,6 @@
 package com.titanexchange.trading;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.logging.TraceContext;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -18,7 +19,7 @@ public class DepositProcessor {
   private final DepositMapper deposits;
   private final LedgerWriter ledger;
   private final String clearingSetting;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public DepositProcessor(
       TradingMapper trading,

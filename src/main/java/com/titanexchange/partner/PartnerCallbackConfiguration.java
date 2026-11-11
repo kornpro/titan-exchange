@@ -1,30 +1,24 @@
 package com.titanexchange.partner;
 
+import com.titanexchange.common.RestClients;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.web.client.RestClient;
 
 @Configuration
 @ConditionalOnProperty(name = "titan.partner.callbacks-enabled", havingValue = "true")
 public class PartnerCallbackConfiguration {
   @Bean(destroyMethod = "close")
   HttpClient partnerCallbackHttpClient() {
-    return HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(3))
-        .followRedirects(HttpClient.Redirect.NEVER)
-        .build();
+    return RestClients.transport(Duration.ofSeconds(3));
   }
 
   @Bean
   PartnerCallbackSender partnerCallbackSender(
       PartnerCallbackKeys keys, @Qualifier("partnerCallbackHttpClient") HttpClient client) {
-    var factory = new JdkClientHttpRequestFactory(client);
-    factory.setReadTimeout(Duration.ofSeconds(5));
-    return new PartnerCallbackSender(keys, RestClient.builder().requestFactory(factory).build());
+    return new PartnerCallbackSender(keys, RestClients.create(client, Duration.ofSeconds(5)));
   }
 
   @Bean

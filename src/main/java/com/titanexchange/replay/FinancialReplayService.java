@@ -1,5 +1,6 @@
 package com.titanexchange.replay;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.logging.*;
 import java.math.BigDecimal;
 import java.util.*;
@@ -18,7 +19,7 @@ public class FinancialReplayService {
   private final FinancialReplayMapper mapper;
   private final TransactionTemplate read;
   private final TransactionTemplate write;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
   private final Semaphore slot = new Semaphore(1);
 
   public FinancialReplayService(

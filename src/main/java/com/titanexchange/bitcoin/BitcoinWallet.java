@@ -1,5 +1,6 @@
 package com.titanexchange.bitcoin;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.withdrawal.*;
 import java.util.List;
 import org.springframework.transaction.*;
@@ -14,7 +15,7 @@ public class BitcoinWallet implements WalletGateway {
   private final BitcoinWithdrawalMapper mapper;
   private final WithdrawalTransferMapper withdrawals;
   private final TransactionTemplate transaction;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public BitcoinWallet(
       BitcoinRpc rpc,

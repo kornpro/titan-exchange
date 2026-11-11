@@ -1,5 +1,6 @@
 package com.titanexchange.trading;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.compliance.ComplianceGate;
 import com.titanexchange.logging.*;
 import com.titanexchange.matching.*;
@@ -37,7 +38,7 @@ public class OrderTransactionService {
   private final com.titanexchange.admin.AdminMarketMapper marketAdmin;
   private final LedgerWriter ledger;
   private final TransactionTemplate transaction;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
   private final MatchingEngine matching = new MatchingEngine();
   private final TradingMetrics metrics;
   private final boolean kafkaEnabled;

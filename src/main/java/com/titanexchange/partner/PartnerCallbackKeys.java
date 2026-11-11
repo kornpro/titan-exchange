@@ -1,11 +1,11 @@
 package com.titanexchange.partner;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.config.HttpsEndpoint;
 import java.net.URI;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class PartnerCallbackKeys {
@@ -15,7 +15,7 @@ public class PartnerCallbackKeys {
   public PartnerCallbackKeys(
       @Value("${titan.partner.callback-secrets:{}}") String settings,
       @Value("${titan.partner.callback-hosts:}") String allowedHosts) {
-    var tree = JsonMapper.builder().build().readTree(settings);
+    var tree = JsonSupport.mapper().readTree(settings);
     if (!tree.isObject()) throw new IllegalArgumentException("콜백 키 설정은 JSON 객체여야 합니다.");
     for (var property : tree.properties()) {
       byte[] key = Base64.getDecoder().decode(property.getValue().asText());

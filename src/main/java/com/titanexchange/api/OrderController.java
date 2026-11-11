@@ -1,5 +1,6 @@
 package com.titanexchange.api;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.matching.OrderStatus;
 import com.titanexchange.matching.Side;
 import com.titanexchange.trading.OrderOutcome;
@@ -30,7 +31,7 @@ public class OrderController {
   private final CustomerHistoryService history;
   private final CustomerOrderMapper mapper;
   private final OrderGateway gateway;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public OrderController(
       CustomerHistoryService history, CustomerOrderMapper mapper, OrderGateway gateway) {

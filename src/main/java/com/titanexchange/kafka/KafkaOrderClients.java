@@ -1,10 +1,9 @@
 package com.titanexchange.kafka;
 
+import com.titanexchange.common.KafkaTransport;
 import java.util.Map;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
-import org.apache.kafka.common.serialization.StringDeserializer;
-import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -32,7 +31,7 @@ public class KafkaOrderClients {
 
   public KafkaProducer<String, String> producer() {
     // 같은 DB/순서 스트림의 재시작은 같은 ID를 써야 이전 발행자를 fencing할 수 있습니다.
-    return new KafkaProducer<>(
+    return KafkaTransport.producer(
         Map.of(
             "bootstrap.servers",
             bootstrap,
@@ -53,13 +52,11 @@ public class KafkaOrderClients {
             "transaction.timeout.ms",
             10000,
             "linger.ms",
-            0),
-        new StringSerializer(),
-        new StringSerializer());
+            0));
   }
 
   public KafkaConsumer<String, String> consumer() {
-    return new KafkaConsumer<>(
+    return KafkaTransport.consumer(
         Map.of(
             "bootstrap.servers",
             bootstrap,
@@ -76,8 +73,6 @@ public class KafkaOrderClients {
             "max.poll.records",
             20,
             "default.api.timeout.ms",
-            5000),
-        new StringDeserializer(),
-        new StringDeserializer());
+            5000));
   }
 }

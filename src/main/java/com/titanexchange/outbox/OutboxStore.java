@@ -1,5 +1,7 @@
 package com.titanexchange.outbox;
 
+import com.titanexchange.common.Checks;
+import com.titanexchange.common.RetryDelay;
 import com.titanexchange.logging.TraceContext;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -74,14 +76,10 @@ public class OutboxStore {
   }
 
   private static int delay(int attempt) {
-    int seconds = 5;
-    for (int previous = 1; previous < attempt && seconds < 300; previous++) {
-      seconds = Math.min(300, seconds * 2);
-    }
-    return seconds;
+    return RetryDelay.seconds(attempt, 5, 300);
   }
 
   private static void requireOne(int rows) {
-    if (rows != 1) throw new IllegalStateException("Outbox 상태 변경 실패");
+    Checks.exactlyOne(rows, "Outbox 상태 변경 실패");
   }
 }

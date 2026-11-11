@@ -1,5 +1,7 @@
 package com.titanexchange.settlement;
 
+import com.titanexchange.common.JsonSupport;
+import com.titanexchange.common.TraceHeaders;
 import com.titanexchange.config.HttpsEndpoint;
 import com.titanexchange.partner.PartnerSignature;
 import java.net.URI;
@@ -17,7 +19,7 @@ public class SettlementHttpGateway implements SettlementGateway {
   private final String keyId;
   private final byte[] secret;
   private final RestClient client;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public SettlementHttpGateway(String url, String keyId, byte[] secret, RestClient client) {
     this.base = HttpsEndpoint.require(url);
@@ -62,14 +64,13 @@ public class SettlementHttpGateway implements SettlementGateway {
     long timestamp = Instant.now().getEpochSecond();
     var trace = com.titanexchange.logging.MdcScope.current();
     if (trace == null) trace = com.titanexchange.logging.TraceContext.root();
+    final var requestTrace = trace;
     try {
       return client
           .method(method)
           .uri(base.resolve(path))
           .contentType(MediaType.APPLICATION_JSON)
-          .header("X-Header-Token", trace.uuid())
-          .header("X-Root-UUID", trace.rootUuid())
-          .header("X-Parent-UUID", trace.parentUuid() == null ? trace.uuid() : trace.parentUuid())
+          .headers(headers -> TraceHeaders.write(headers, requestTrace))
           .header("X-Partner-Key-Id", keyId)
           .header("X-Partner-Timestamp", Long.toString(timestamp))
           .header("Idempotency-Key", row.id())

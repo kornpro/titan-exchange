@@ -1,5 +1,6 @@
 package com.titanexchange.kafka;
 
+import com.titanexchange.common.JsonSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -7,7 +8,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class KafkaOrderInbox {
   private final KafkaOrderMapper mapper;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public KafkaOrderInbox(KafkaOrderMapper mapper) {
     this.mapper = mapper;

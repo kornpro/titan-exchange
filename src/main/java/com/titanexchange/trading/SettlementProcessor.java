@@ -1,5 +1,6 @@
 package com.titanexchange.trading;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.compliance.ComplianceGate;
 import com.titanexchange.logging.TraceContext;
 import com.titanexchange.settlement.*;
@@ -24,7 +25,7 @@ public class SettlementProcessor {
   private final String clearingSetting;
   private final String feeSetting;
   private final int maxPending;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public SettlementProcessor(
       ComplianceGate compliance,

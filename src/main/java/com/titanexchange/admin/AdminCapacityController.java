@@ -1,5 +1,6 @@
 package com.titanexchange.admin;
 
+import com.titanexchange.common.JsonSupport;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Controller;
@@ -13,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnProperty(name = "titan.admin.enabled", havingValue = "true")
 public class AdminCapacityController {
   private final CapacityInventory inventory;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public AdminCapacityController(CapacityInventory inventory) {
     this.inventory = inventory;

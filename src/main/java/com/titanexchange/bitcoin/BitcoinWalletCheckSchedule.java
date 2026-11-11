@@ -1,5 +1,6 @@
 package com.titanexchange.bitcoin;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.logging.*;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -17,7 +18,7 @@ public class BitcoinWalletCheckSchedule {
   private final DataSource dataSource;
   private final TransactionTemplate transaction;
   private final int intervalSeconds;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public BitcoinWalletCheckSchedule(
       BitcoinWalletCheckService checker,

@@ -1,5 +1,7 @@
 package com.titanexchange.market;
 
+import com.titanexchange.common.JsonSupport;
+import com.titanexchange.common.RedisStore;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -15,18 +17,18 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @ConditionalOnProperty(name = "titan.market.redis-enabled", havingValue = "true")
 public class RedisMarketSnapshotStore {
-  private final StringRedisTemplate redis;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final RedisStore redis;
+  private final JsonMapper json = JsonSupport.mapper();
   private final DefaultRedisScript<Long> save = new DefaultRedisScript<>();
 
   public RedisMarketSnapshotStore(StringRedisTemplate redis) {
-    this.redis = redis;
+    this.redis = new RedisStore(redis);
     save.setLocation(new ClassPathResource("redis/market-snapshot.lua"));
     save.setResultType(Long.class);
   }
 
   public MarketSnapshotService.Snapshot read(String symbol) {
-    String value = redis.opsForValue().get(key(symbol));
+    String value = redis.get(key(symbol));
     if (value == null) return null;
     var snapshot = json.readValue(value, MarketSnapshotService.Snapshot.class);
     if (snapshot == null

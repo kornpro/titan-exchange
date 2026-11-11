@@ -1,5 +1,6 @@
 package com.titanexchange.settlement;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.trading.*;
 import java.time.*;
 import java.util.*;
@@ -15,7 +16,7 @@ public class SettlementService {
   private final SettlementMapper mapper;
   private final TradingEngine engine;
   private final DepositMapper assets;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public SettlementService(SettlementMapper mapper, TradingEngine engine, DepositMapper assets) {
     this.mapper = mapper;

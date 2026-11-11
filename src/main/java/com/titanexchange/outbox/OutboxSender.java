@@ -1,5 +1,6 @@
 package com.titanexchange.outbox;
 
+import com.titanexchange.common.TraceHeaders;
 import java.net.URI;
 import org.springframework.http.MediaType;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -29,9 +30,7 @@ public class OutboxSender {
               .uri(endpoint)
               .contentType(MediaType.APPLICATION_JSON)
               .header("Idempotency-Key", claim.job().deliveryKey())
-              .header("X-Root-UUID", claim.trace().rootUuid())
-              .header("X-Parent-UUID", claim.trace().parentUuid())
-              .header("X-Header-Token", claim.trace().uuid());
+              .headers(headers -> TraceHeaders.write(headers, claim.trace()));
       if (!token.isBlank()) request.header("Authorization", "Bearer " + token);
       int status =
           request.body(claim.job().body()).exchange((req, res) -> res.getStatusCode().value());

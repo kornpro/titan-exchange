@@ -1,5 +1,6 @@
 package com.titanexchange.partner;
 
+import com.titanexchange.common.CryptoSupport;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import java.io.IOException;
@@ -20,13 +21,7 @@ final class PartnerApiFilter extends OncePerRequestFilter {
   }
 
   static String hash(String token) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
+    return CryptoSupport.sha256(token);
   }
 
   @Override

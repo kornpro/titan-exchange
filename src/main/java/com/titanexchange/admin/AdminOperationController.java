@@ -1,5 +1,6 @@
 package com.titanexchange.admin;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.logging.MdcScope;
 import com.titanexchange.trading.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,7 +25,7 @@ public class AdminOperationController {
   private final AdminMarketMapper markets;
   private final AdminAuditMapper mapper;
   private final Duration wait;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public AdminOperationController(
       TradingEngine engine,

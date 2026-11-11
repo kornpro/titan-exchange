@@ -1,5 +1,6 @@
 package com.titanexchange.reconciliation;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.logging.*;
 import java.time.Instant;
 import java.util.*;
@@ -19,7 +20,7 @@ public class TransferBatchService {
   private final TransferCheckService checks;
   private final BalanceRunMapper permissions;
   private final TransactionTemplate transaction;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public TransferBatchService(
       TransferBatchMapper mapper,

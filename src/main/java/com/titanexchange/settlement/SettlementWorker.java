@@ -1,5 +1,6 @@
 package com.titanexchange.settlement;
 
+import com.titanexchange.common.PollingWorkers;
 import com.titanexchange.logging.*;
 import com.titanexchange.trading.*;
 import java.time.*;
@@ -15,9 +16,7 @@ public class SettlementWorker implements SmartLifecycle {
   private final SettlementMapper mapper;
   private final SettlementGateway gateway;
   private final UUID actor;
-  private final int count;
-  private final List<Thread> threads = new ArrayList<>();
-  private volatile boolean running;
+  private final PollingWorkers workers;
 
   public SettlementWorker(
       TradingEngine engine,
@@ -30,7 +29,7 @@ public class SettlementWorker implements SmartLifecycle {
     this.mapper = mapper;
     this.gateway = gateway;
     this.actor = actor;
-    this.count = count;
+    this.workers = new PollingWorkers("settlement", count, this::runOnce, log);
   }
 
   public boolean runOnce() {
@@ -79,48 +78,14 @@ public class SettlementWorker implements SmartLifecycle {
   }
 
   public boolean isRunning() {
-    return running;
+    return workers.isRunning();
   }
 
-  public synchronized void start() {
-    if (running) return;
-    if (threads.stream().anyMatch(Thread::isAlive))
-      throw new IllegalStateException("이전 정산 작업자 종료 대기");
-    threads.clear();
-    running = true;
-    for (int i = 0; i < count; i++)
-      threads.add(
-          Thread.ofVirtual()
-              .name("settlement-" + i)
-              .start(
-                  () -> {
-                    while (running && !Thread.currentThread().isInterrupted()) {
-                      try {
-                        if (runOnce()) continue;
-                      } catch (RuntimeException e) {
-                        log.warn(
-                            "SETTLEMENT_WORKER_UNAVAILABLE type={}", e.getClass().getSimpleName());
-                      }
-                      try {
-                        Thread.sleep(500);
-                      } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        return;
-                      }
-                    }
-                  }));
+  public void start() {
+    workers.start();
   }
 
-  public synchronized void stop() {
-    running = false;
-    for (Thread thread : threads) thread.interrupt();
-    for (Thread thread : threads)
-      try {
-        thread.join(Duration.ofSeconds(10));
-        if (thread.isAlive()) throw new IllegalStateException("정산 작업자 종료 미확인");
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException(e);
-      }
+  public void stop() {
+    workers.stop();
   }
 }

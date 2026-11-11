@@ -1,5 +1,6 @@
 package com.titanexchange.partner;
 
+import com.titanexchange.common.TraceHeaders;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import org.springframework.http.MediaType;
@@ -32,9 +33,7 @@ public class PartnerCallbackSender {
               "X-Partner-Signature",
               PartnerSignature.sign(
                   keys.key(job.keyId()), job.keyId(), timestamp, job.commandId(), job.body()))
-          .header("X-Root-UUID", claim.trace().rootUuid())
-          .header("X-Parent-UUID", claim.trace().parentUuid())
-          .header("X-Header-Token", claim.trace().uuid())
+          .headers(headers -> TraceHeaders.write(headers, claim.trace()))
           .body(job.body().getBytes(StandardCharsets.UTF_8))
           .exchange((request, response) -> response.getStatusCode().value());
     } catch (RestClientException error) {

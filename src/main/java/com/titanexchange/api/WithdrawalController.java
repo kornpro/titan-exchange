@@ -1,5 +1,6 @@
 package com.titanexchange.api;
 
+import com.titanexchange.common.JsonSupport;
 import com.titanexchange.logging.MdcScope;
 import com.titanexchange.trading.*;
 import java.math.BigDecimal;
@@ -25,7 +26,7 @@ public class WithdrawalController {
   private final WithdrawalQueryMapper mapper;
   private final WithdrawalQueryService query;
   private final Duration wait;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public WithdrawalController(
       TradingEngine engine,

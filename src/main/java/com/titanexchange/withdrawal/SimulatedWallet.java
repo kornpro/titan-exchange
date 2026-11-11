@@ -1,5 +1,6 @@
 package com.titanexchange.withdrawal;
 
+import com.titanexchange.common.JsonSupport;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.transaction.*;
@@ -10,7 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class SimulatedWallet implements WalletGateway {
   private final SimulatedWalletMapper mapper;
   private final TransactionTemplate transaction;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper json = JsonSupport.mapper();
 
   public SimulatedWallet(SimulatedWalletMapper mapper, PlatformTransactionManager manager) {
     this.mapper = mapper;
