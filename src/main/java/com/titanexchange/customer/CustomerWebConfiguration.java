@@ -76,10 +76,27 @@ public class CustomerWebConfiguration {
                 .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(resolver))
                 .clientRegistrationRepository(identity.clients())
                 .authorizedClientService(identity.authorizations())
-                .defaultSuccessUrl("/trade", true)
+                .defaultSuccessUrl("/trade", false)
                 .failureUrl("/trade?loginError"));
+    // 보안 화면을 직접 열면 로그인 후 원래 화면으로 돌아옵니다.
+    // JSON API와 변경 요청은 저장하거나 재실행하지 않습니다.
+    var requests = new org.springframework.security.web.savedrequest.HttpSessionRequestCache();
+    requests.setRequestMatcher(
+        request ->
+            "GET".equals(request.getMethod())
+                && "/trade/security".equals(request.getServletPath()));
+    http.requestCache(cache -> cache.requestCache(requests));
     http.exceptionHandling(
-        e -> e.authenticationEntryPoint((request, response, error) -> response.setStatus(401)));
+        e ->
+            e.authenticationEntryPoint(
+                (request, response, error) -> {
+                  if ("GET".equals(request.getMethod())
+                      && "/trade/security".equals(request.getServletPath())) {
+                    response.sendRedirect("/oauth2/authorization/customer");
+                  } else {
+                    response.setStatus(401);
+                  }
+                }));
     http.exceptionHandling(
         e -> e.accessDeniedHandler((request, response, error) -> response.setStatus(403)));
     http.logout(
