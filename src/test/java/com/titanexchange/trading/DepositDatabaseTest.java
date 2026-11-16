@@ -71,6 +71,32 @@ class DepositDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void analyticsRecordsCreditAndDurationOnce() throws Exception {
+    sql.execute("TRUNCATE exchange.analytics_outbox");
+    sql.execute("UPDATE exchange.analytics_capture_settings SET enabled=true WHERE id=1");
+    try {
+      var observed = run(observation("analytics-observe", 3));
+      run(new CreditDeposit(SYSTEM, "analytics-credit", observed.depositId()));
+      run(new CreditDeposit(SYSTEM, "analytics-credit", observed.depositId()));
+      assertThat(
+              sql.queryForObject(
+                  "SELECT count(*) FROM exchange.analytics_outbox WHERE"
+                      + " category='DEPOSIT_CREDITED'",
+                  Integer.class))
+          .isEqualTo(1);
+      assertThat(
+              sql.queryForObject(
+                  "SELECT amount FROM exchange.analytics_outbox WHERE category='DEPOSIT_DURATION'"
+                      + " AND unit='MS'",
+                  BigDecimal.class))
+          .isGreaterThanOrEqualTo(BigDecimal.ZERO);
+    } finally {
+      sql.execute("UPDATE exchange.analytics_capture_settings SET enabled=false WHERE id=1");
+      sql.execute("TRUNCATE exchange.analytics_outbox");
+    }
+  }
+
+  @Test
   void confirmationAndConcurrentReplaysCreditOnceAcrossRestart() throws Exception {
     var first = run(observation("observe-1", 1));
     assertThat(first.status()).isEqualTo("DETECTED");

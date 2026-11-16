@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Titan · 출금 주소 보안</title><link rel="stylesheet" href="/trade/assets/trade.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Titan · 출금 주소 보안</title><link rel="stylesheet" href="/trade/assets/trade.css"><meta name="csrf-token" th:content="${_csrf.token}"><meta name="csrf-header" th:content="${_csrf.headerName}"><th:block th:if="${analyticsEnabled == true}">
+<meta name="analytics-page" content="SECURITY" />
+<script src="/trade/assets/analytics.js" defer></script>
+</th:block>
+</head>
 <body>
 <header><a href="/trade/transfers">입출금으로 돌아가기</a> · <a href="/oauth2/authorization/customer">비밀번호로 다시 로그인</a></header>
 <main>

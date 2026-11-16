@@ -6,6 +6,10 @@
   <title>Titan · 입출금</title>
   <link rel="stylesheet" href="/trade/assets/trade.css">
   <script src="/trade/assets/transfers.js" defer></script>
+<th:block th:if="${analyticsEnabled == true}">
+<meta name="analytics-page" content="TRANSFERS" />
+<script src="/trade/assets/analytics.js" defer></script>
+</th:block>
 </head>
 <body th:attr="data-customer=${customerName}">
 <header><a class="brand" href="/trade">TITAN EXCHANGE</a><nav><a href="/trade">거래·잔고</a><a href="/oauth2/authorization/customer">다시 로그인</a></nav></header>

@@ -1,0 +1,7 @@
+apply from: '../build-library.gradle'
+dependencies {
+    api project(':event-core')
+    api 'org.apache.kafka:kafka-clients'
+    implementation 'tools.jackson.core:jackson-databind'
+    implementation 'org.slf4j:slf4j-api'
+}

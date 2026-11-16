@@ -136,6 +136,36 @@ class WithdrawalTransferDatabaseTest extends TradingDatabaseSupport {
   }
 
   @Test
+  void analyticsRecordsConfirmationAndDurationOnce() throws Exception {
+    sql.execute("TRUNCATE exchange.analytics_outbox");
+    sql.execute("UPDATE exchange.analytics_capture_settings SET enabled=true WHERE id=1");
+    try {
+      UUID id = approved();
+      worker(wallet).runOnce();
+      confirmed();
+      ready(id);
+      worker(wallet).runOnce();
+      worker(wallet).runOnce();
+      settled(id);
+      assertThat(
+              sql.queryForObject(
+                  "SELECT count(*) FROM exchange.analytics_outbox WHERE"
+                      + " category='WITHDRAWAL_CONFIRMED'",
+                  Integer.class))
+          .isEqualTo(1);
+      assertThat(
+              sql.queryForObject(
+                  "SELECT amount FROM exchange.analytics_outbox WHERE"
+                      + " category='WITHDRAWAL_DURATION' AND unit='MS'",
+                  BigDecimal.class))
+          .isGreaterThanOrEqualTo(BigDecimal.ZERO);
+    } finally {
+      sql.execute("UPDATE exchange.analytics_capture_settings SET enabled=false WHERE id=1");
+      sql.execute("TRUNCATE exchange.analytics_outbox");
+    }
+  }
+
+  @Test
   void acceptedThenLookupSettlesOnceAcrossRestart() throws Exception {
     UUID id = approved();
     assertThat(worker(wallet).runOnce()).isTrue();

@@ -1,0 +1,9 @@
+plugins { id 'application' }
+repositories { mavenLocal(); mavenCentral() }
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+tasks.withType(JavaCompile).configureEach { options.release = 21 }
+dependencies {
+    implementation 'com.titanexchange.analytics:event-ingestion:0.1.0-SNAPSHOT'
+}
+application { mainClass = 'example.ReuseExample' }
+dependencyLocking { lockAllConfigurations() }

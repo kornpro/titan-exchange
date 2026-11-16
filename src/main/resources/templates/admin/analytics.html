@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+  <head th:replace="~{admin/layout :: head('고객 데이터 분석')}"></head>
+  <body>
+    <header th:replace="~{admin/layout :: header}"></header>
+    <nav th:replace="~{admin/layout :: menu}"></nav>
+    <main class="container py-4">
+      <h1>고객 데이터 분석</h1>
+      <p>분석용 복사본입니다. 실제 잔고와 출금 가능 여부는 거래 원장을 확인하세요.</p>
+      <p>
+        기간은 최근 <span th:text="${hours}"></span>시간입니다.
+        1분 단위이므로 시작 경계의 일부 분은 제외됩니다.
+      </p>
+      <form method="get">
+        <label>
+          조회 시간
+          <input name="hours" type="number" min="1" max="168" th:value="${hours}">
+        </label>
+        <button>조회</button>
+      </form>
+
+      <p th:if="${unavailable}" class="alert alert-danger">
+        조회하지 못했습니다. 데이터가 없다는 뜻이 아닙니다.
+        분석 작업자와 저장소를 확인하세요.
+      </p>
+
+      <div th:unless="${unavailable}">
+        <p>
+          발송 대기: <span th:text="${pending}"></span>건
+          (10,001은 그 이상을 뜻합니다)
+        </p>
+        <p>
+          TRADE는 시장 체결을 한 번 집계합니다.
+          BUY_TRADE·SELL_TRADE를 합쳐 시장 거래대금으로 사용하지 마세요.
+          FEE는 자산별로 따로 표시합니다.
+        </p>
+        <p th:if="${rows.isEmpty()}">
+          조회 범위에 집계가 없습니다. 수집 설정·작업자·기간을 확인하세요.
+        </p>
+        <table class="table">
+          <thead>
+            <tr>
+              <th>사건</th>
+              <th>시장/화면</th>
+              <th>건수</th>
+              <th>금액</th>
+              <th>단위</th>
+              <th>평균 소요 시간(ms)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="row : ${rows}">
+              <td th:text="${row.category}"></td>
+              <td th:text="${row.dimension}"></td>
+              <td th:text="${row.event_count}"></td>
+              <td th:text="${row.amount}"></td>
+              <td th:text="${row.unit}"></td>
+              <td th:text="${row.unit == 'MS' ? row.average_amount : '—'}"></td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          최대 200개 조합을 표시합니다.
+          Kafka 재처리는 같은 분석 버전의 상태를 유지해야 합니다.
+        </p>
+      </div>
+    </main>
+  </body>
+</html>

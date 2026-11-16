@@ -312,3 +312,9 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 
 ### 출금 허용 주소와 OTP
 고객 화면 `/trade/security`에서 OTP와 출금 주소를 관리합니다. 기본 비활성이며 [개발 실습](dev/withdrawal-security/README.md)의 설정 명령으로 다음 로컬 실행부터 켤 수 있습니다. 주소 등록 기본24시간 대기, 새 출금의 자산·네트워크·주소·메모 검사를 적용합니다. 주소 삭제는 기존 출금 취소가 아닙니다.
+
+
+## 고객 데이터 분석 (선택 기능)
+독립 Gradle 모듈 7개로 수집→Kafka→Streams→ClickHouse를 연결합니다.
+[설치·실행·재사용 안내](dev/analytics/README.md).
+기본 비활성이며 금융 원장의 기준은 기존 PostgreSQL입니다.

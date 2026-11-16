@@ -159,6 +159,8 @@ public class AdminSecurityConfiguration {
                 .access(access.require("SETTLEMENT_MANAGE"))
                 .requestMatchers("/admin/partners", "/admin/partners/**")
                 .access(access.require("PARTNER_MANAGE"))
+                .requestMatchers(HttpMethod.GET, "/admin/analytics")
+                .access(access.require("ORDER_READ"))
                 .anyRequest()
                 .denyAll());
     http.oauth2Login(

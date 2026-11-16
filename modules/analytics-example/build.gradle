@@ -1,0 +1,10 @@
+apply from: '../build-library.gradle'
+dependencies {
+    implementation project(':event-streams')
+    implementation project(':event-ingestion')
+    implementation project(':analytics-clickhouse')
+    implementation project(':titan-analytics')
+    runtimeOnly 'ch.qos.logback:logback-classic'
+}
+apply plugin: 'application'
+application { mainClass = 'com.titan.analytics.example.AnalyticsExample' }

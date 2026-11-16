@@ -24,6 +24,46 @@ filebeat.inputs:
           fields: ['@timestamp', uuid, sequence, message, 'log.logger', 'process.pid']
           target_field: '@metadata._id'
           ignore_missing: true
+  - type: filestream
+    id: titan-analytics-workers
+    paths: [/logs/analytics/*.json]
+    parsers:
+      - ndjson:
+          target: ''
+          overwrite_keys: true
+          add_error_key: true
+    processors:
+      - drop_event:
+          when:
+            not:
+              has_fields: ['mdc.uuid']
+      - timestamp:
+          field: timestamp
+          layouts: ['UNIX_MS']
+      - rename:
+          fields:
+            - {from: mdc.uuid, to: uuid}
+            - {from: mdc.root_uuid, to: root_uuid}
+            - {from: mdc.parent_uuid, to: parent_uuid}
+            - {from: mdc.sequence, to: sequence}
+            - {from: level, to: log.level}
+            - {from: loggerName, to: log.logger}
+          ignore_missing: false
+          fail_on_error: true
+      - add_fields:
+          target: service
+          fields: {name: titan-exchange}
+      - add_fields:
+          target: analytics
+          fields: {worker: true}
+      - convert:
+          fields:
+            - {from: sequence, to: sequence, type: long}
+          fail_on_error: true
+      - fingerprint:
+          fields: ['@timestamp', uuid, sequence, message, 'log.logger']
+          target_field: '@metadata._id'
+          ignore_missing: false
 setup.ilm.enabled: false
 setup.template.enabled: false
 output.logstash:

@@ -1,1 +1,22 @@
 rootProject.name = 'titan-exchange'
+
+include 'event-core'
+project(':event-core').projectDir = file('modules/event-core')
+
+include 'event-ingestion'
+project(':event-ingestion').projectDir = file('modules/event-ingestion')
+
+include 'event-kafka'
+project(':event-kafka').projectDir = file('modules/event-kafka')
+
+include 'event-streams'
+project(':event-streams').projectDir = file('modules/event-streams')
+
+include 'analytics-clickhouse'
+project(':analytics-clickhouse').projectDir = file('modules/analytics-clickhouse')
+
+include 'titan-analytics'
+project(':titan-analytics').projectDir = file('modules/titan-analytics')
+
+include 'analytics-example'
+project(':analytics-example').projectDir = file('modules/analytics-example')

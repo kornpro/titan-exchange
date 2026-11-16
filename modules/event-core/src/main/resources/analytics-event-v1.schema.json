@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:titan:analytics:event:v1",
+  "title": "Analytics event version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "eventId",
+    "occurredAt",
+    "receivedAt",
+    "subject",
+    "category",
+    "dimension",
+    "unit",
+    "amount",
+    "rootUuid",
+    "parentUuid"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "receivedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/-]{1,128}$"
+    },
+    "category": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/-]{1,128}$"
+    },
+    "dimension": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/-]{1,128}$"
+    },
+    "unit": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/-]{1,128}$"
+    },
+    "amount": {
+      "type": "number",
+      "minimum": 0,
+      "exclusiveMaximum": 100000000000000000000,
+      "multipleOf": 1e-18
+    },
+    "rootUuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "parentUuid": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

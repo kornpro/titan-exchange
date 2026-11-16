@@ -68,6 +68,14 @@ logging:
       console: ecs
 
 titan:
+  analytics:
+    enabled: ${ANALYTICS_ENABLED:false}
+    bootstrap: ${ANALYTICS_KAFKA:127.0.0.1:19092}
+    pipeline: ${ANALYTICS_PREFIX:titan-analytics-v1}
+    subject-key: ${ANALYTICS_SUBJECT_KEY:}
+    clickhouse: ${ANALYTICS_CLICKHOUSE:http://127.0.0.1:18123}
+    user: ${ANALYTICS_USER:analytics}
+    password: ${ANALYTICS_PASSWORD:}
   withdrawal-security:
     enabled: ${WITHDRAWAL_SECURITY_ENABLED:false}
     encryption-key: ${WITHDRAWAL_SECURITY_KEY:}

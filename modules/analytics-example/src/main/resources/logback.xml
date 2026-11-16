@@ -1,0 +1,7 @@
+<configuration>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="ch.qos.logback.classic.encoder.JsonEncoder"/>
+  </appender>
+  <logger name="com.titan.analytics" level="INFO"/>
+  <root level="WARN"><appender-ref ref="CONSOLE"/></root>
+</configuration>

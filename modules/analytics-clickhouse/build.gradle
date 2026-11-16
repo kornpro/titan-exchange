@@ -1,0 +1,5 @@
+apply from: '../build-library.gradle'
+dependencies {
+    api project(':event-kafka')
+    implementation 'tools.jackson.core:jackson-databind'
+}

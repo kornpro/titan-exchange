@@ -54,6 +54,7 @@ services:
       - ./filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
       - ../runtime/app.log:/logs/app.log:ro
       - ../runtime/jwks-logs:/logs/jwks:ro
+      - ../runtime/analytics-logs:/logs/analytics:ro
       - collector-state:/usr/share/filebeat/data
     depends_on:
       logstash: {condition: service_healthy}

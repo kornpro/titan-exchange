@@ -26,3 +26,5 @@ out/
 /dev/staging/__pycache__/
 
 /dev/withdrawal-security/__pycache__/
+
+/dev/analytics/__pycache__/

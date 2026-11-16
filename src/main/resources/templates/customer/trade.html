@@ -8,7 +8,11 @@
     <title>Titan · 거래</title>
     <link rel="stylesheet" href="/trade/assets/trade.css" />
     <script src="/trade/assets/trade.js" defer></script>
-  </head>
+  <th:block th:if="${analyticsEnabled == true}">
+<meta name="analytics-page" content="TRADE" />
+<script src="/trade/assets/analytics.js" defer></script>
+</th:block>
+</head>
   <body
     th:attr="data-customer=${customerName},data-authenticated=${customerLoggedIn}"
   >
