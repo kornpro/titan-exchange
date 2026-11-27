@@ -48,6 +48,27 @@ class EnvironmentTest(unittest.TestCase):
             saved = json.loads((Path(folder) / "environment-secrets.json").read_text())
             self.assertEqual("existing-local-password", saved["ANALYTICS_PASSWORD"])
 
+    def test_java_25_is_selected_without_changing_global_environment(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            jdk = home / ".gradle/jdks/test/Contents/Home"
+            (jdk / "bin").mkdir(parents=True)
+            (jdk / "bin/java").touch()
+            (jdk / "release").write_text('JAVA_VERSION="25.0.3"\n')
+            with patch.object(environment.Path, "home", return_value=home), \
+                    patch.dict(environment.os.environ, {"JAVA_HOME": "/old-java-17"}), \
+                    patch.object(environment.sys, "platform", "linux"):
+                result = environment.java_environment()
+                self.assertEqual(str(jdk), result["JAVA_HOME"])
+                self.assertEqual("/old-java-17", environment.os.environ["JAVA_HOME"])
+
+    def test_local_configuration_does_not_inherit_remote_endpoints(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(environment, "RUNTIME", Path(folder)):
+            manager = self.manager(profile="full")
+            manager.env["ANALYTICS_KAFKA"] = "remote:9092"
+            manager.configure()
+            self.assertEqual("127.0.0.1:19092", manager.env["ANALYTICS_KAFKA"])
+
     def test_dry_run_has_workers_and_no_mutations(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(environment, "RUNTIME", Path(folder)), \
                 patch.object(environment.subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()) as output:

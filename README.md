@@ -1,5 +1,9 @@
 # Titan Exchange
 
+일반 개발 환경은 `./dev/env.sh up --profile full`로 실행합니다.
+상태는 `./dev/env.sh status --profile full`, 실제 연결 검사는 `./dev/env.sh verify --profile full`, 종료는 `./dev/env.sh stop --profile full`입니다.
+Docker/JDK 등 최초 준비와 기능 선택은 [한 명령 환경 안내](dev/ENVIRONMENT.md)를 보세요. 기존 데이터와 비밀번호는 보존합니다.
+
 코드를 읽을 때는 [전체 모듈의 역할·클래스·실패 처리 설명](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/learning/modules/README.md)부터 보세요. IntelliJ의 각 패키지 `package-info.java`에도 짧은 설명과 링크가 있습니다.
 
 처음 설치하는 경우 [IntelliJ 기준 개발 환경 전체 안내](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/environment/README.md)를 보세요. 설치 → IDE 설정 → 서비스 실행 → 디버깅 → 종료 순서입니다.

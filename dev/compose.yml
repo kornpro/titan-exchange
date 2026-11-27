@@ -54,6 +54,8 @@ services:
       retries: 30
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.0
+    labels:
+      titan.local.certificate: ${DEMO_CERT_SHA256:-legacy}
     command: ["start-dev", "--import-realm", "--http-enabled=false", "--https-port=18444", "--hostname=https://localhost:18444", "--https-certificate-file=/certs/localhost.crt", "--https-certificate-key-file=/certs/localhost.key"]
     ports: ["127.0.0.1:18444:18444"]
     volumes:

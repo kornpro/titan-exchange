@@ -12,4 +12,8 @@ for suffix in events metrics rejected; do
  done
 ./gradlew :analytics-example:installDist
 modules/analytics-example/build/install/analytics-example/bin/analytics-example init
-printf '%s\n' '저장소 준비 완료. streams와 sink를 별도 터미널에서 실행하세요. dev/analytics/README.md 참고.'
+if [ "${TITAN_MANAGED_ENVIRONMENT:-false}" = true ]; then
+  printf '%s\n' '분석 저장소 준비 완료. 통합 실행기가 streams와 sink를 이어서 시작합니다.'
+else
+  printf '%s\n' '저장소 준비 완료. streams와 sink를 별도 터미널에서 실행하세요. dev/analytics/README.md 참고.'
+fi
