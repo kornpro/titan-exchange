@@ -2,6 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${JAVA_HOME:?Set JAVA_HOME to JDK 25}"
+# 최초 준비 범위: 시작 연도의 1월부터 5개 연도 전체(60개월).
+# 과거 자료 복원 시 PARTITION_START_YEAR로 기준 연도를 지정할 수 있습니다.
+partition_year=${PARTITION_START_YEAR:-$(date -u +%Y)}
+if [[ ! "$partition_year" =~ ^[0-9]{4}$ ]] || (( 10#$partition_year < 1900 || 10#$partition_year > 9994 )); then
+  echo "PARTITION_START_YEAR는 1900~9994 사이의 네 자리 연도여야 합니다." >&2
+  exit 1
+fi
+month="${partition_year}-01-01"
 # 다른 실행의 포트를 사용 중이면 기존 프로세스를 건드리지 않고 종료합니다.
 python3 - <<'CHECK_PORTS'
 import socket
@@ -45,9 +53,8 @@ BITCOIN_WALLET_CHECK_ENABLED=false BITCOIN_WITHDRAWAL_ENABLED=false BITCOIN_DEPO
   "${java_demo[@]}" >>dev/runtime/app.log 2>&1 &
 app_pid=$!
 wait_app liveness
-month=$(date -u +%Y-%m-01)
 ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 \
-  -v start_month="$month" -v month_count=4 <db/operations/create_partitions.sql >/dev/null
+  -v start_month="$month" -v month_count=60 <db/operations/create_partitions.sql >/dev/null
 ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo <dev/seed.sql
 ./dev/services.sh exec -T -e PGOPTIONS='-c statement_timeout=10000 -c lock_timeout=3000' \
   postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 <dev/opening-ledger.sql
