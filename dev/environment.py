@@ -139,6 +139,33 @@ class Environment:
                 (RUNTIME / "app.log").touch(exist_ok=True)
             self.run("./dev/observability/start.sh")
 
+    def start_background(self, lock):
+        """잠금을 감독 프로세스에 넘깁니다. 터미널과 입출력·세션을 분리합니다."""
+        ready = RUNTIME / "environment.ready"
+        ready.unlink(missing_ok=True)
+        self.env["TITAN_READY_FILE"] = str(ready)
+        log_path = RUNTIME / "environment.log"
+        command = [sys.executable, str(ROOT / "dev/environment.py"), "up",
+                   "--profile", self.args.profile, "--with", self.args.with_features,
+                   "--supervisor-fd", str(lock.fileno())]
+        with log_path.open("a") as output:
+            process = subprocess.Popen(
+                command, cwd=ROOT, env=self.env, stdin=subprocess.DEVNULL,
+                stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
+                pass_fds=(lock.fileno(),))
+        print("백그라운드에서 준비 중입니다. 로그: " + str(log_path), flush=True)
+        print("이 터미널을 닫아도 준비와 실행은 계속됩니다.", flush=True)
+        for _ in range(900):
+            if process.poll() is not None:
+                raise ValueError("시작 실패. dev/runtime/environment.log를 확인하세요.")
+            if ready.exists():
+                print("개발 환경 준비 완료: https://localhost:18443/trade", flush=True)
+                print("종료: ./dev/env.sh stop --profile full", flush=True)
+                return
+            time.sleep(1)
+        raise ValueError("준비 확인 시간이 지났습니다. 백그라운드 실행은 유지됩니다. "
+                         "status와 dev/runtime/environment.log를 확인하세요.")
+
     def up(self):
         # 실행 중인 앱의 JAR를 덮어쓰거나 다른 프로세스를 종료하지 않습니다.
         if not self.args.dry_run:
@@ -179,7 +206,7 @@ class Environment:
                                            stdout=output, stderr=subprocess.STDOUT,
                                            start_new_session=True)
                 children.append((name, process))
-            print("앱 준비 중입니다. 준비 완료 메시지를 기다리세요. 종료: Ctrl+C", flush=True)
+            print("앱 준비 중입니다. 종료: ./dev/env.sh stop --profile full", flush=True)
             while True:
                 for name, process in children:
                     if process.poll() is not None:
@@ -215,6 +242,7 @@ class Environment:
                 handle.close()
             control.close()
             control_path.unlink(missing_ok=True)
+            (RUNTIME / "environment.ready").unlink(missing_ok=True)
 
     def stop_application(self):
         """PID를 추측하지 않고 이 저장소의 실행기에만 종료를 요청합니다."""
@@ -240,7 +268,8 @@ class Environment:
                     return
                 except BlockingIOError:
                     time.sleep(1)
-        raise ValueError("앱 준비 또는 종료가 진행 중입니다. 컨테이너를 중지하지 않았습니다. 실행 터미널을 확인하세요.")
+        raise ValueError("앱 준비 또는 종료가 진행 중입니다. 컨테이너를 중지하지 않았습니다. "
+                         "dev/runtime/environment.log를 확인하고 준비 후 stop을 다시 실행하세요.")
 
     def application_status(self):
         if self.args.dry_run:
@@ -278,24 +307,36 @@ def main():
     parser.add_argument("--profile", choices=["base", "full"], default="base")
     parser.add_argument("--with", dest="with_features", default="", help="추가 기능: redis,kafka,logs,analytics")
     parser.add_argument("--dry-run", action="store_true", help="실행 계획만 표시 (데이터 변경 없음)")
+    parser.add_argument("--supervisor-fd", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     manager = Environment(args)
+    if args.supervisor_fd is not None:
+        # 부모가 획득한 같은 잠금을 유지합니다. 자식 앱에는 이 FD를 전달하지 않습니다.
+        with os.fdopen(args.supervisor_fd, "a"):
+            try:
+                manager.up()
+            finally:
+                (RUNTIME / "environment.ready").unlink(missing_ok=True)
+        return
     if args.command == "doctor":
         manager.doctor()
         return
     if args.command in ("up", "infra") and not args.dry_run:
         manager.doctor()
-    manager.configure()
+    if args.command != "up":
+        manager.configure()
     if args.command == "up":
         if args.dry_run:
             manager.up()
         else:
+            RUNTIME.mkdir(parents=True, exist_ok=True)
             with (RUNTIME / "environment.lock").open("a") as lock:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError as error:
                     raise ValueError("이 저장소의 통합 실행기가 이미 실행 중입니다.") from error
-                manager.up()
+                manager.configure()
+                manager.start_background(lock)
     elif args.command == "infra":
         manager.infrastructure()
         print("인프라 준비 완료. 앱·분석 작업자는 실행하지 않았습니다. 전체 실행: ./dev/env.sh up --profile full")
@@ -322,7 +363,7 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("앱·작업자 종료. 컨테이너 종료: ./dev/env.sh stop --profile full")
+        print("명령 대기를 중단했습니다. 백그라운드 앱 종료: ./dev/env.sh stop --profile full")
         sys.exit(130)
     except (ValueError, OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         print(f"환경 구성 중단: {error}", file=sys.stderr)

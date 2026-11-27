@@ -82,5 +82,13 @@ RECONCILIATION_ENABLED=${RECONCILIATION_ENABLED:-true} "${java_demo[@]}" >>dev/r
 app_pid=$!
 wait_app
 kill -0 "$receiver_pid"
-printf '\n개발 환경 준비 완료: https://localhost:18443/trade (고객 거래)\n관리자: https://localhost:18443/admin\n실습: python3 dev/smoke.py\n종료: Ctrl+C (DB·인증 서버 종료는 dev/services.sh stop)\n'
+if [ -n "${TITAN_READY_FILE:-}" ]; then
+  touch "$TITAN_READY_FILE"
+fi
+printf '\n개발 환경 준비 완료: https://localhost:18443/trade (고객 거래)\n관리자: https://localhost:18443/admin\n실습: python3 dev/smoke.py\n'
+if [ "${TITAN_MANAGED_ENVIRONMENT:-false}" = true ]; then
+  printf '종료: ./dev/env.sh stop --profile full\n'
+else
+  printf '직접 실행 종료: Ctrl+C (DB·인증 서버 종료는 dev/services.sh stop)\n'
+fi
 wait "$app_pid"

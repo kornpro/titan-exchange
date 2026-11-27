@@ -81,6 +81,70 @@ class EnvironmentTest(unittest.TestCase):
             self.assertIn("analytics-example sink", output.getvalue())
             self.assertIn("observability/start.sh", output.getvalue())
 
+class BackgroundEnvironmentTest(unittest.TestCase):
+    manager = EnvironmentTest.manager
+    def test_detached_supervisor_keeps_lock_after_start_command_returns(self):
+        import fcntl
+        import os
+        import signal
+        import subprocess
+        import sys
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / 'dev/runtime'
+            runtime.mkdir(parents=True)
+            # 작은 감독 프로세스로 실제 세션/입출력/잠금 상속을 검사합니다.
+            (root / 'dev/environment.py').write_text('''
+import json, os, signal, sys, time
+from pathlib import Path
+fd = int(sys.argv[sys.argv.index('--supervisor-fd') + 1])
+with os.fdopen(fd, 'a'):
+    Path(os.environ['TITAN_READY_FILE']).write_text(json.dumps({
+        'pid': os.getpid(), 'session': os.getsid(0), 'stdin': sys.stdin.read()}))
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    while True: time.sleep(0.1)
+''')
+            process = None
+            real_popen = subprocess.Popen
+            def capture(*args, **kwargs):
+                nonlocal process
+                process = real_popen(*args, **kwargs)
+                return process
+            with patch.object(environment, 'ROOT', root), \
+                    patch.object(environment, 'RUNTIME', runtime), \
+                    patch.object(environment.subprocess, 'Popen', side_effect=capture):
+                manager = self.manager()
+                manager.env = os.environ.copy()
+                try:
+                    with (runtime / 'environment.lock').open('a') as lock:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        manager.start_background(lock)
+                    ready = json.loads((runtime / 'environment.ready').read_text())
+                    self.assertEqual(ready['pid'], ready['session'])
+                    self.assertNotEqual(os.getsid(0), ready['session'])
+                    self.assertEqual('', ready['stdin'])
+                    self.assertIsNone(process.poll())
+                    with (runtime / 'environment.lock').open('a') as duplicate:
+                        with self.assertRaises(BlockingIOError):
+                            fcntl.flock(duplicate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                finally:
+                    if process is not None:
+                        process.terminate()
+                        process.wait(timeout=5)
+                with (runtime / 'environment.lock').open('a') as released:
+                    fcntl.flock(released, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_failed_supervisor_is_not_reported_ready(self):
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as folder, patch.object(environment, 'RUNTIME', Path(folder)):
+            manager = self.manager()
+            failed = Mock()
+            failed.poll.return_value = 1
+            with (Path(folder) / 'environment.lock').open('a') as lock, \
+                    patch.object(environment.subprocess, 'Popen', return_value=failed):
+                with self.assertRaisesRegex(ValueError, '시작 실패'):
+                    manager.start_background(lock)
+
 
 if __name__ == "__main__":
     unittest.main()
