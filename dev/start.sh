@@ -51,6 +51,13 @@ month=$(date -u +%Y-%m-01)
 ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo <dev/seed.sql
 ./dev/services.sh exec -T -e PGOPTIONS='-c statement_timeout=10000 -c lock_timeout=3000' \
   postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 <dev/opening-ledger.sql
+# 통합 실행기에서 선택한 구성에 따라 수집을 켜거나 끕니다.
+# 예전 실행 방식은 이 변수를 주지 않으므로 기존 스위치를 유지합니다.
+if [ "${TITAN_CAPTURE_ANALYTICS:-}" = true ]; then
+  ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 <dev/analytics/capture-on.sql
+elif [ "${TITAN_CAPTURE_ANALYTICS:-}" = false ]; then
+  ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 <dev/analytics/capture-off.sql
+fi
 if [ "${WITHDRAWAL_SIMULATOR_ENABLED:-false}" = true ] || [ "${DEPOSIT_SIMULATOR_ENABLED:-false}" = true ] || [ "${BITCOIN_WITHDRAWAL_ENABLED:-false}" = true ]; then
   ./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo <dev/withdrawal-rules.sql
   export DEPOSIT_SYSTEM_ACTOR_ID=00000000-0000-0000-0000-00000000005a

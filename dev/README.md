@@ -1,3 +1,9 @@
+# 통합 실행 명령
+
+처음 시작할 때는 [한 명령으로 환경 실행하기](ENVIRONMENT.md)를 먼저 읽으세요.
+`./dev/env.sh up --profile full`로 일반 개발 서비스를 함께 시작합니다.
+아래 개별 스크립트 안내도 계속 사용할 수 있습니다.
+
 # 로컬 통합 실습
 
 새 컴퓨터 설치부터는 [IntelliJ 기준 전체 안내](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/environment/README.md)를 따릅니다. Java·Docker·보조 도구 설치, SDK·Gradle JVM, 각 서비스, 디버깅·종료를 설명합니다.
