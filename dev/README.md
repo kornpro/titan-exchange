@@ -1,6 +1,6 @@
 # 통합 실행 명령
 
-처음 시작할 때는 [한 명령으로 환경 실행하기](ENVIRONMENT.md)를 먼저 읽으세요.
+새 PC에서는 [처음 설치·로그인·거래 확인 안내](START-HERE.md)를 먼저 읽으세요. `bash dev/setup.sh --install --start`로 없는 도구 설치와 전체 시작을 이어서 실행합니다.
 `./dev/env.sh up --profile full`로 일반 개발 서비스를 백그라운드에서 함께 시작합니다. 준비 후 입력창이 돌아오며 터미널을 닫아도 유지됩니다. 종료는 `./dev/env.sh stop --profile full`입니다.
 아래 개별 스크립트 안내도 계속 사용할 수 있습니다.
 

@@ -1,5 +1,7 @@
 # Titan Exchange
 
+**새 PC에서 처음 실행한다면 [설치부터 고객·관리자 로그인까지](dev/START-HERE.md)를 먼저 읽으세요.**
+
 일반 개발 환경은 `./dev/env.sh up --profile full`로 실행합니다.
 상태는 `./dev/env.sh status --profile full`, 실제 연결 검사는 `./dev/env.sh verify --profile full`, 종료는 `./dev/env.sh stop --profile full`입니다.
 Docker/JDK 등 최초 준비와 기능 선택은 [한 명령 환경 안내](dev/ENVIRONMENT.md)를 보세요. 기존 데이터와 비밀번호는 보존합니다.
