@@ -12,7 +12,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA exchange TO titan_a
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA exchange TO titan_app;
 -- 이후 같은 소유자가 만드는 테이블·파티션에도 적용됩니다. 다른 소유자는 별도 검토합니다.
 ALTER DEFAULT PRIVILEGES IN SCHEMA exchange
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO titan_app;
+  REVOKE INSERT, UPDATE, DELETE ON TABLES FROM titan_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA exchange
+  GRANT SELECT ON TABLES TO titan_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA exchange
   GRANT USAGE, SELECT ON SEQUENCES TO titan_app;
+\set app_role titan_app
+\ir restrict_reference_writes.sql
 COMMIT;

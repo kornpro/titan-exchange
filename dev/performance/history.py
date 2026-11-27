@@ -181,6 +181,7 @@ def main(resource):
     parser.add_argument("--samples", type=int, default=5)
     parser.add_argument("--same-time", action="store_true",
                         help="실패 알림 또는 대사 이력의 저장 시각을 같게 만들어 동시각 집중을 검증합니다.")
+    parser.add_argument("--tuned", action="store_true", help="동일2GiB 자원에서 로컬 DB 튜닝 설정 적용")
     args = parser.parse_args()
     if not 10000 <= args.rows <= 1000000:
         parser.error("rows는 10000~1000000입니다.")
@@ -206,9 +207,12 @@ def main(resource):
     try:
         print(f"임시 DB 생성: {name}", flush=True)
         # 외부 DB 주소를 받지 않고 포트·네트워크·영구 볼륨을 연결하지 않습니다.
-        run([docker, "run", "-d", "--name", name, "--network", "none", "--memory", "1g",
+        run([docker, "run", "-d", "--name", name, "--network", "none", "--memory", "2g", "--shm-size", "256m",
              "--cpus", "2", "-e", "POSTGRES_USER=benchmark", "-e", "POSTGRES_DB=titan_benchmark",
-             "-e", "POSTGRES_HOST_AUTH_METHOD=trust", IMAGE])
+             "-e", "POSTGRES_HOST_AUTH_METHOD=trust", IMAGE] +
+            (["postgres"] + [argument for line in (ROOT / "dev/postgres/settings.conf").read_text().splitlines()
+                            if line and not line.startswith("#") for argument in ("-c", line)]
+             if args.tuned else []))
         for attempt in range(60):
             try:
                 # 초기화 중의 임시 Unix 소켓 서버가 아닌 최종 서버를 기다립니다.
@@ -317,8 +321,8 @@ def main(resource):
         report = {
             "image": IMAGE, "postgres": sql("SELECT version();").strip(),
             "docker": json.loads(run([docker, "info", "--format", "{{json .}}"])),
-            "container_limits": {"memory_bytes": 1073741824, "cpus": 2},
-            "resource": resource, "rows": args.rows, "target_account_rows": target_rows,
+            "container_limits": {"memory_bytes": 2147483648, "cpus": 2},
+            "tuned": args.tuned, "resource": resource, "rows": args.rows, "target_account_rows": target_rows,
             "same_time": args.same_time,
             "cursor_depth": depth, "samples": args.samples, "warmup": 1,
             "mapper_sha256": hashlib.sha256(mapper_text.encode()).hexdigest(),

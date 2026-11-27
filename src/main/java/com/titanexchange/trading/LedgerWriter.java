@@ -34,6 +34,12 @@ public class LedgerWriter {
         .isActualTransactionActive()) {
       throw new IllegalStateException("원장 기록은 반드시 DB 트랜잭션 안에서 실행해야 합니다.");
     }
+    // 외래 키 없이도 잘못된 계정/자산의 원장 기록을 업무 경계에서 거절합니다.
+    for (Entry entry : entries) {
+      if (!mapper.hasLedgerReference(entry.accountId(), entry.asset())) {
+        throw new IllegalArgumentException("원장 계정 또는 자산이 존재하지 않습니다.");
+      }
+    }
     Map<String, BigDecimal> totals = new TreeMap<>();
     for (Entry entry : entries) {
       BigDecimal amount = entry.amount().stripTrailingZeros();
@@ -44,6 +50,9 @@ public class LedgerWriter {
     }
     for (BigDecimal total : totals.values()) {
       if (total.signum() != 0) throw new IllegalStateException("자산별 원장 합계가 0이 아닙니다.");
+    }
+    if (!mapper.hasCommandReference(command)) {
+      throw new IllegalStateException("원장 명령 또는 실행 주체가 존재하지 않거나 기준 시각이 다릅니다.");
     }
     UUID transactionId = UUID.randomUUID();
     mapper.insertLedgerTransaction(command, transactionId, operationIndex, type, orderId, tradeId);

@@ -19,6 +19,8 @@ for port in (18443,18445):
 CHECK_PORTS
 ./dev/prepare.sh
 ./dev/services.sh up -d --wait
+./dev/services.sh exec -T postgres psql -U titan_demo -d titan_demo -v ON_ERROR_STOP=1 \
+  -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' >/dev/null
 for attempt in {1..120}; do
   if curl --silent --fail --cacert dev/runtime/certs/localhost.crt \
     https://localhost:18444/realms/titan-demo/.well-known/openid-configuration >/dev/null; then break; fi
@@ -49,7 +51,7 @@ wait_app() {
   echo 'Application did not become ready.'; exit 1
 }
 # Flyway가 먼저 실행된 뒤, 엔진을 시작하기 전에 개발 데이터를 등록합니다.
-BITCOIN_WALLET_CHECK_ENABLED=false BITCOIN_WITHDRAWAL_ENABLED=false BITCOIN_DEPOSIT_COLLECTOR_ENABLED=false TRANSFER_RECONCILIATION_ENABLED=false DEPOSIT_SIMULATOR_ENABLED=false WITHDRAWAL_SIMULATOR_ENABLED=false RECONCILIATION_ENABLED=false ADMIN_ENABLED=false CUSTOMER_WEB_ENABLED=false CUSTOMER_API_ENABLED=false TRADING_ENGINE_ENABLED=false OUTBOX_ENABLED=false \
+SPRING_FLYWAY_ENABLED=true REFERENCE_AUDIT_ENABLED=false BITCOIN_WALLET_CHECK_ENABLED=false BITCOIN_WITHDRAWAL_ENABLED=false BITCOIN_DEPOSIT_COLLECTOR_ENABLED=false TRANSFER_RECONCILIATION_ENABLED=false DEPOSIT_SIMULATOR_ENABLED=false WITHDRAWAL_SIMULATOR_ENABLED=false RECONCILIATION_ENABLED=false ADMIN_ENABLED=false CUSTOMER_WEB_ENABLED=false CUSTOMER_API_ENABLED=false TRADING_ENGINE_ENABLED=false OUTBOX_ENABLED=false \
   "${java_demo[@]}" >>dev/runtime/app.log 2>&1 &
 app_pid=$!
 wait_app liveness
@@ -83,6 +85,9 @@ fi
 kill "$app_pid"
 wait "$app_pid" || true
 app_pid=''
+python3 dev/postgres/application_role.py
+source dev/runtime/postgres-app.env
+export SPRING_FLYWAY_ENABLED=false
 python3 dev/receiver.py >>dev/runtime/receiver.log 2>&1 &
 receiver_pid=$!
 RECONCILIATION_ENABLED=${RECONCILIATION_ENABLED:-true} "${java_demo[@]}" >>dev/runtime/app.log 2>&1 &

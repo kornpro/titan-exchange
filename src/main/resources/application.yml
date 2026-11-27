@@ -68,6 +68,10 @@ logging:
       console: ecs
 
 titan:
+  reference-audit:
+    enabled: ${REFERENCE_AUDIT_ENABLED:true}
+    page-size: ${REFERENCE_AUDIT_PAGE_SIZE:1000}
+    delay-ms: ${REFERENCE_AUDIT_DELAY_MS:5000}
   analytics:
     enabled: ${ANALYTICS_ENABLED:false}
     bootstrap: ${ANALYTICS_KAFKA:127.0.0.1:19092}

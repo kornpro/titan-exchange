@@ -1,5 +1,6 @@
 -- 전용 테스트 DB에서만 실행한다. 테스트 데이터는 마지막에 전부 ROLLBACK한다.
--- 선행: V1 migration + 2026-10 및 2026-11 파티션.
+-- 과거 V1 전용 회귀 자료: V1 migration + 2026-10 및 2026-11 파티션에서만 실행한다.
+-- 현재 V46 이후 외래 키 없는 스키마 검증은 ReferenceIntegrityDatabaseTest/databaseTest를 사용한다.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL search_path TO exchange, public;

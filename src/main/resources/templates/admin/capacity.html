@@ -14,6 +14,10 @@
 <p>연결 여부와 실제 범위를 함께 확인하세요. 이름이 있다고 날짜 범위까지 올바른 것은 아닙니다. 누락은 db/operations/create_partitions.sql로 사전 생성합니다. 이 화면은 생성·삭제하지 않습니다.</p>
 <table class="table"><thead><tr><th>예상 이름</th><th>부모 연결</th><th>실제 범위</th></tr></thead>
 <tbody><tr th:each="row : ${inventory.partitions}"><td th:text="${row.expectedName}"/><td th:text="${row.attached ? '연결됨 · 범위 확인' : '누락 또는 잘못된 부모'}"/><td th:text="${row.actualBound}"/></tr></tbody></table>
+<h2>참조 데이터 점검</h2>
+<p>외래 키 대신 업무 검증과 별도 점검을 사용합니다. PENDING은 미점검, SCANNING은 순회 중, OK는 마지막 전체 순회 정상, BROKEN은 참조 누락, ERROR는 점검 실패입니다. 이 결과는 저장 시점의 외래 키 보장을 대신하지 않습니다. 마지막 완료 시각도 확인하세요.</p>
+<table class="table"><thead><tr><th>관계</th><th>상태</th><th>누적 점검 행</th><th>마지막 점검</th><th>마지막 순회 완료</th></tr></thead>
+<tbody><tr th:each="row : ${references}"><td th:text="${row.rule_name}"/><td th:text="${row.status}"/><td th:text="${row.checked_rows}"/><td th:text="${row.last_checked_at}"/><td th:text="${row.last_completed_at}"/></tr></tbody></table>
 <h2>3. 증설 가정 계산</h2>
 <p>dev/scale/assumptions.json의 설명용 예제를 붙여 넣고 실제 계획값으로 바꾸세요. measuredCommandsPerSecond=0이면 미측정으로 표시합니다. 입력 설명은 dev/scale/README.md에 있습니다.</p>
 <form th:action="@{/admin/capacity/calculate}" method="post">

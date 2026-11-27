@@ -4,6 +4,8 @@
 `./dev/env.sh up --profile full`로 일반 개발 서비스를 백그라운드에서 함께 시작합니다. 준비 후 입력창이 돌아오며 터미널을 닫아도 유지됩니다. 종료는 `./dev/env.sh stop --profile full`입니다.
 아래 개별 스크립트 안내도 계속 사용할 수 있습니다.
 
+외래 키 제거 후 참조 점검·앱 DB 권한·대용량 설정은 [DB 실행 안내](postgres/README.md)를 참고하세요.
+
 # 로컬 통합 실습
 
 새 컴퓨터 설치부터는 [IntelliJ 기준 전체 안내](https://github.com/kornpro/titan-exchange-docs/blob/codex/low-latency-ha/development/environment/README.md)를 따릅니다. Java·Docker·보조 도구 설치, SDK·Gradle JVM, 각 서비스, 디버깅·종료를 설명합니다.

@@ -31,6 +31,7 @@ abstract class TradingDatabaseSupport {
 
   @DynamicPropertySource
   static void database(DynamicPropertyRegistry registry) {
+    registry.add("titan.reference-audit.enabled", () -> "false");
     String url = System.getenv("TEST_DB_URL");
     if (url == null || !java.net.URI.create(url.substring(5)).getPath().equals("/titan_test")) {
       throw new IllegalStateException("전용 titan_test DB가 필요합니다.");
@@ -103,10 +104,17 @@ abstract class TradingDatabaseSupport {
     sql.execute("DROP FUNCTION IF EXISTS exchange.test_fail_audit()");
     sql.execute("DROP TRIGGER IF EXISTS test_fail_outbox ON exchange.outbox");
     sql.execute("DROP FUNCTION IF EXISTS exchange.test_fail_outbox()");
-    sql.execute(
-        "TRUNCATE exchange.order_replay_journal, exchange.order_replay_snapshot,"
-            + " exchange.kafka_order_receipts, exchange.balance_check_batches, exchange.principals,"
-            + " exchange.assets, exchange.commands CASCADE");
+    // 외래 키 CASCADE에 의존하지 않고 보존된 관계 목록으로 시험 자료의 범위를 명시합니다.
+    String cleanup = sql.queryForObject("""
+        WITH RECURSIVE affected(name) AS (
+          SELECT unnest(ARRAY['order_replay_journal','order_replay_snapshot','kafka_order_receipts',
+                             'balance_check_batches','principals','assets','commands'])
+          UNION
+          SELECT r.child_table FROM exchange.reference_rules r JOIN affected a ON r.parent_table=a.name
+        ) SELECT 'TRUNCATE '||string_agg(format('exchange.%I',name),',') FROM affected
+        """, String.class);
+    sql.execute(cleanup);
+    sql.execute("UPDATE exchange.reference_audit_state SET cursor_key=NULL,cycle_errors=0,status='PENDING',last_checked_at=NULL,last_completed_at=NULL,sample_key=NULL,error_type=NULL");
     sql.execute("UPDATE exchange.kafka_order_checkpoint SET last_sequence=0 WHERE id=1");
     sql.execute(
         "UPDATE exchange.engine_state SET last_command_sequence=0, owner_uuid=NULL WHERE id=1");

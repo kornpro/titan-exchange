@@ -3,6 +3,8 @@
  *
  * <p>주문 요청에 토큰이 붙어 있어도 서명·발급자·대상이 틀리면 받으면 안 됩니다. 외부 통신 주소도 허용한 HTTPS 형식인지 확인해야 합니다.
  *
+ * <p>ReferenceAudit는 외래 키 없이 남긴 관계 정의를 PK 커서로 점검합니다. 누락/실패를 관리자 화면과 UUID 로그로 알리며 금융 행을 자동 수정하지 않습니다.
+ *
  * <p>읽는 순서: SecurityConfiguration → CustomerJwtConfiguration → JwksRequestLoggingInterceptor →
  * HttpsEndpoint.
  *

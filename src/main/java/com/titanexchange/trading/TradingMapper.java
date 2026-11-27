@@ -76,6 +76,10 @@ public interface TradingMapper {
       @Param("buyer") UUID buyer,
       @Param("seller") UUID seller);
 
+  boolean hasCommandReference(@Param("command") TradingRows.Command command);
+
+  boolean hasLedgerReference(@Param("accountId") UUID accountId, @Param("asset") String asset);
+
   int ensureBalance(@Param("accountId") UUID accountId, @Param("asset") String asset);
 
   int moveBalance(

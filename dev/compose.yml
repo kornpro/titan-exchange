@@ -41,12 +41,18 @@ services:
       retries: 20
   postgres:
     image: postgres:18.1
+    command: ["bash", "/titan-postgres/start.sh"]
+    mem_limit: 2g
+    cpus: 2
+    shm_size: 256m
     environment:
       POSTGRES_DB: titan_demo
       POSTGRES_USER: titan_demo
       POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?Run dev/prepare.sh first}
     ports: ["127.0.0.1:55439:5432"]
-    volumes: ["demo-postgres:/var/lib/postgresql"]
+    volumes:
+      - demo-postgres:/var/lib/postgresql
+      - ./postgres:/titan-postgres:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U titan_demo -d titan_demo"]
       interval: 2s

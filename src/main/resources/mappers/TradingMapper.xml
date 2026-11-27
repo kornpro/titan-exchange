@@ -197,9 +197,24 @@
     INSERT INTO exchange.account_trades(recorded_at,trade_id,account_id,side)
     VALUES (#{command.recordedAt},#{tradeId},#{buyer},'BUY'), (#{command.recordedAt},#{tradeId},#{seller},'SELL')
   </insert>
+  <select id="hasCommandReference" resultType="boolean">
+    SELECT EXISTS (
+      SELECT 1 FROM exchange.commands c JOIN exchange.principals p ON p.id=c.actor_id
+      WHERE c.id=#{command.id} AND c.recorded_at=#{command.recordedAt}
+      FOR SHARE OF c,p
+    )
+  </select>
+  <select id="hasLedgerReference" resultType="boolean">
+    SELECT EXISTS (
+      SELECT 1 FROM exchange.accounts a JOIN exchange.assets s ON s.code=#{asset}
+      WHERE a.id=#{accountId} FOR SHARE OF a,s
+    )
+  </select>
   <insert id="ensureBalance">
     INSERT INTO exchange.balances(account_id,account_kind,asset_code)
-    SELECT id,kind,#{asset} FROM exchange.accounts WHERE id = #{accountId}
+    SELECT a.id,a.kind,s.code
+    FROM exchange.accounts a JOIN exchange.assets s ON s.code=#{asset}
+    WHERE a.id = #{accountId}
     ON CONFLICT (account_id,asset_code) DO NOTHING
   </insert>
   <update id="moveBalance">

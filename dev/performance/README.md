@@ -16,7 +16,7 @@ python3 dev/performance/batches.py --rows 1000000
 python3 dev/performance/issues.py --rows 1000000
 ```
 
-각 실행은 PostgreSQL 18.1 컨테이너를 새로 만듭니다. 외부 DB 주소를 받지 않고 네트워크·호스트 포트를 연결하지 않습니다. 컨테이너 이름은 매번 무작위이며 종료 시 해당 컨테이너와 데이터 볼륨만 삭제합니다. 기존 개발 PostgreSQL·관리자 화면·Kibana의 데이터를 사용하지 않습니다. 실행 중에는 최대 CPU 2개·메모리 1GiB와 데이터 저장 공간을 사용합니다. 강제 종료(SIGKILL)나 Docker 종료 시에는 화면에 출력한 컨테이너 이름으로 남은 자원을 확인해야 합니다.
+각 실행은 PostgreSQL 18.1 컨테이너를 새로 만듭니다. 외부 DB 주소를 받지 않고 네트워크·호스트 포트를 연결하지 않습니다. 컨테이너 이름은 매번 무작위이며 종료 시 해당 컨테이너와 데이터 볼륨만 삭제합니다. 기존 개발 PostgreSQL·관리자 화면·Kibana의 데이터를 사용하지 않습니다. 실행 중에는 최대 CPU 2개·메모리 2GiB와 데이터 저장 공간을 사용합니다. 강제 종료(SIGKILL)나 Docker 종료 시에는 화면에 출력한 컨테이너 이름으로 남은 자원을 확인해야 합니다.
 
 아래는 주문 측정 흐름입니다.
 
@@ -59,3 +59,8 @@ JDK25와 Docker 준비 후 `python3 dev/performance/trading_allocation.py`를 �
 JFR 표본과 GC 요약을 `build/reports/trading-allocation`에 저장합니다.
 원본 기록은 로컬에만 두며 재실행하면 덮어씁니다. 다른 Gradle 실행과 겹치지 마세요.
 할당 표본의 가중치는 정확한 전체 할당량이나 주문당 비용이 아닙니다.
+
+
+## 2026-11-27 동일 자원 튜닝 비교
+
+orders/trades/audit/outbox/reconciliation/batches/issues는 CPU2개·2GiB에서 기본 설정과 `--tuned` 설정을 비교합니다. 튜닝 값은 `dev/postgres/settings.conf`를 공유합니다. 예: `python3 dev/performance/trades.py --rows 1000000 --samples 5 --tuned`. 메모리 한도를 같은 값으로 맞추고 개별 실행을 순차 수행합니다. 다른 성능 검사·빌드와 동시에 실행하지 않습니다. 기준 migration은 V46 이후이며 외래 키 제거 자체의 전후 비교와 혼동하지 않습니다.

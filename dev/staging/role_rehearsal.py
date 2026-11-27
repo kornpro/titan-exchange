@@ -185,11 +185,22 @@ def main():
         if owners != "t":
             raise RuntimeError("migration 소유자가 올바르지 않습니다.")
         record("migration-owner", "titan_migrator")
-        sql(grant_sql.read_text(), "titan_migrator")
+        sql(grant_sql.read_text().replace("\\ir restrict_reference_writes.sql", (ROOT / "db/operations/restrict_reference_writes.sql").read_text()), "titan_migrator")
+        # 참조 대상의 삭제와 식별자 변경은 막고, 정상 상태 변경은 허용합니다.
+        for statement in (
+                "DELETE FROM exchange.accounts WHERE false;",
+                "UPDATE exchange.orders SET id=id WHERE false;",
+                "UPDATE exchange.reference_rules SET name=name WHERE false;"):
+            sql(statement, "titan_app", denied=True)
+        sql("UPDATE exchange.orders SET status=status WHERE false;", "titan_app")
+        record("reference-delete-and-identity-update-denied", "42501; ordinary status update allowed")
         sql(f"INSERT INTO exchange.accounts(id,kind,status) VALUES ('{FEE}','FEE','ACTIVE');",
             "titan_migrator")
-        # 새 테이블에 기본 권한이 적용되고 앱 DML은 되지만 DDL은 안 되는지 확인합니다.
+        # 새 테이블은 기본 읽기만 허용합니다. 명시적으로 쓰기를 부여한 뒤 DML을 확인합니다.
         sql("CREATE TABLE exchange.role_probe(id integer PRIMARY KEY, value text);", "titan_migrator")
+        sql("INSERT INTO exchange.role_probe VALUES (1,'denied');", "titan_app", denied=True)
+        record("new-table-default-read-only", "42501")
+        sql("GRANT INSERT,UPDATE,DELETE ON exchange.role_probe TO titan_app;", "titan_migrator")
         result = sql("INSERT INTO exchange.role_probe VALUES (1,'before'); "
                      "UPDATE exchange.role_probe SET value='after' WHERE id=1; "
                      "SELECT value FROM exchange.role_probe WHERE id=1; "
@@ -240,11 +251,16 @@ def main():
         sql(partition_sql, "titan_app", denied=True)
         record("denied-create-monthly-partitions", "42501")
         sql(partition_sql, "titan_migrator")
+        # 이미 파티션과 그 인덱스가 있는 DB에서도 권한 재적용이 성공해야 합니다.
+        restrictions = (ROOT / "db/operations/restrict_reference_writes.sql").read_text()
+        sql(grant_sql.read_text().replace("\\ir restrict_reference_writes.sql", restrictions),
+            "titan_migrator")
+        record("reference-permissions-reapplied-with-partitions", "PASS")
         partition_count = sql("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
                               "WHERE n.nspname='exchange' AND c.relispartition AND c.relkind='r' "
                               "AND pg_get_userbyid(c.relowner)='titan_migrator' "
                               "AND has_table_privilege('titan_app',c.oid,'SELECT') "
-                              "AND has_table_privilege('titan_app',c.oid,'INSERT');")
+                              "AND NOT has_table_privilege('titan_app',c.oid,'INSERT');")
         if partition_count != "12":
             raise RuntimeError("6개 테이블의 두 달 파티션 소유자·앱 권한이 올바르지 않습니다.")
         record("monthly-partitions-owner-and-app-access", 12)
