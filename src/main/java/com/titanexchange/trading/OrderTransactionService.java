@@ -658,6 +658,7 @@ public class OrderTransactionService {
       BigDecimal fees = trade.buyerFee().add(trade.sellerFee());
       mapper.insertTrade(command, market.marketId(), tradeId, trade);
       mapper.insertAccountTrades(command, tradeId, buyer.accountId(), seller.accountId());
+      mapper.insertHistoryDelivery(command, tradeId);
       ledger.post(
           command,
           ++operationIndex,

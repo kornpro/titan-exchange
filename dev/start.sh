@@ -87,6 +87,10 @@ wait "$app_pid" || true
 app_pid=''
 python3 dev/postgres/application_role.py
 source dev/runtime/postgres-app.env
+if [ "${TITAN_LARGE_DATA_ENABLED:-false}" = true ]; then
+  python3 dev/data/control.py prepare
+  source dev/runtime/data/app.env
+fi
 export SPRING_FLYWAY_ENABLED=false
 python3 dev/receiver.py >>dev/runtime/receiver.log 2>&1 &
 receiver_pid=$!

@@ -151,3 +151,8 @@ python3 dev/audit_database.py databaseTest sustainedTradingTest httpTradingLoadT
 처음 한 번 생성한 파티션은 앱을 꺼도 DB에 남습니다. 같은 기준으로 다시 실행하면 기존 것을 재사용합니다. 매달 사람이 DDL을 작성할 필요가 없습니다. 이 동작은 5년 자동 삭제나 운영 정기 스케줄러가 아닙니다. 준비 범위가 끝나기 전에 다음 기간을 관리 SQL로 추가하고, 과거 복구는 필요한 기간을 별도로 준비합니다.
 
 수동 관리 SQL은 db/operations/create_partitions.sql이며 start_month=2026-01-01, month_count=60으로 실행합니다. 관리 연결에서 수행하며 잠금을 5초 넘게 기다리면 전체 생성 작업을 롤백합니다. 원인을 확인한 뒤 같은 명령으로 재시도합니다. 거래 데이터나 기존 파티션은 삭제하지 않습니다.
+
+
+## 대용량 조회 DB 선택
+
+`full`에는 읽기 복제본·고객 이력 샤드 2대와 백그라운드 유지 관리가 포함됩니다. `--with data`로 별도 선택할 수 있습니다. 포트는 55440/55441/55442이며, 실행·복구·보관 방법은 [대용량 안내](data/README.md)를 보세요. full은 Docker 가용 메모리 14GiB 이상을 요구합니다.

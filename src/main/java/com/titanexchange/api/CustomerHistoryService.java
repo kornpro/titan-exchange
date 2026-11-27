@@ -9,10 +9,10 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class CustomerHistoryService {
-  private final CustomerHistoryMapper mapper;
+  private final com.titanexchange.history.TradeHistoryReads reads;
 
-  public CustomerHistoryService(CustomerHistoryMapper mapper) {
-    this.mapper = mapper;
+  public CustomerHistoryService(com.titanexchange.history.TradeHistoryReads reads) {
+    this.reads = reads;
   }
 
   public HistoryPage<OrderDetail> orders(
@@ -28,7 +28,7 @@ public class CustomerHistoryService {
     HistorySearch search =
         HistorySearch.create(actor, "orders", from, to, market, side, status, size, cursor);
     // 2. 전체 COUNT 없이 한 행 더 읽습니다.
-    List<OrderDetail> rows = mapper.findOrders(search);
+    List<OrderDetail> rows = reads.orders(search);
     boolean hasNext = rows.size() > size;
     List<OrderDetail> items = rows.subList(0, Math.min(size, rows.size()));
     // 3. 실제 반환한 마지막 행을 다음 페이지의 시작 위치로 사용합니다.
@@ -44,7 +44,7 @@ public class CustomerHistoryService {
       UUID actor, Instant from, Instant to, String market, Side side, int size, String cursor) {
     HistorySearch search =
         HistorySearch.create(actor, "trades", from, to, market, side, null, size, cursor);
-    List<TradeDetail> rows = mapper.findTrades(search);
+    List<TradeDetail> rows = reads.trades(search);
     boolean hasNext = rows.size() > size;
     List<TradeDetail> items = rows.subList(0, Math.min(size, rows.size()));
     String next = null;

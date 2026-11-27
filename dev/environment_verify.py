@@ -89,6 +89,17 @@ def main():
             raise RuntimeError("새 요청의 시작·종료 로그가 Logstash를 거쳐 검색되지 않습니다.")
         read("http://localhost:15601/api/status")
         checks.append("Fresh request → Filebeat → Logstash → Elasticsearch; Kibana HTTP")
+    if "data" in features:
+        from data.control import status as data_status, sql as data_sql
+        snapshot=data_status()
+        if not snapshot['primary']['replica'] or any(r['state']!='streaming' for r in snapshot['primary']['replica']):
+            raise RuntimeError("조회 복제본이 streaming 상태가 아닙니다")
+        if data_sql("SELECT pg_is_in_recovery()",'replica')!='t':
+            raise RuntimeError("조회 DB가 복제본이 아닙니다")
+        for index in range(2):
+            if data_sql("SELECT topology||':'||shard_number||':'||shard_count FROM history.node_identity",'shard'+str(index))!=f'customer-v1-2:{index}:2':
+                raise RuntimeError("이력 샤드 식별 정보 불일치")
+        checks.append("PostgreSQL streaming replica and two identified history shards")
     report = {"checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "checks": checks}
     (RUNTIME / "environment-verification.json").write_text(json.dumps(report, indent=2) + "\n")
     for check in checks:

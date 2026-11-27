@@ -68,6 +68,12 @@ logging:
       console: ecs
 
 titan:
+  history:
+    replica-url: ${HISTORY_REPLICA_URL:}
+    shard-urls: ${HISTORY_SHARD_URLS:}
+    username: ${HISTORY_DB_USER:}
+    password: ${HISTORY_DB_PASSWORD:}
+    topology: ${HISTORY_TOPOLOGY:customer-v1-2}
   reference-audit:
     enabled: ${REFERENCE_AUDIT_ENABLED:true}
     page-size: ${REFERENCE_AUDIT_PAGE_SIZE:1000}

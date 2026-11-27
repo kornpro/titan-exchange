@@ -197,6 +197,10 @@
     INSERT INTO exchange.account_trades(recorded_at,trade_id,account_id,side)
     VALUES (#{command.recordedAt},#{tradeId},#{buyer},'BUY'), (#{command.recordedAt},#{tradeId},#{seller},'SELL')
   </insert>
+  <insert id="insertHistoryDelivery">
+    INSERT INTO exchange.history_deliveries(recorded_at,trade_id,root_uuid,parent_uuid)
+    VALUES(#{command.recordedAt},#{tradeId},#{command.rootUuid},#{command.executionUuid})
+  </insert>
   <select id="hasCommandReference" resultType="boolean">
     SELECT EXISTS (
       SELECT 1 FROM exchange.commands c JOIN exchange.principals p ON p.id=c.actor_id

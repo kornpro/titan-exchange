@@ -14,7 +14,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNTIME = ROOT / "dev/runtime"
-FEATURES = {"redis", "kafka", "logs", "analytics"}
+FEATURES = {"redis", "kafka", "logs", "analytics", "data"}
 
 
 def selected_features(profile, extra):
@@ -87,10 +87,10 @@ class Environment:
         if {"logs", "analytics"} <= self.features and not self.args.dry_run:
             memory = subprocess.check_output(["docker", "info", "--format", "{{.MemTotal}}"],
                                              env=self.env, text=True, timeout=30)
-            if int(memory.strip()) < 12 * 1024 ** 3:
-                raise ValueError("full 구성은 Docker 메모리 12GB 이상이 필요합니다. Docker Desktop의 Resources > Memory를 늘리거나 base 구성을 사용하세요.")
+            if int(memory.strip()) < (14 if "data" in self.features else 12) * 1024 ** 3:
+                raise ValueError("선택 구성에 필요한 Docker 메모리가 부족합니다. full은 14GiB 이상 필요합니다. Resources > Memory에서 늘리거나 base를 사용하세요.")
         print("사용할 JDK: " + self.env["JAVA_HOME"])
-        print("필수 도구 확인 완료. full 구성은 Docker 메모리 12GB 이상을 권장합니다.")
+        print("필수 도구 확인 완료. full 구성은 Docker 메모리 14GiB 이상을 요구하며 16GB 이상 설정을 권장합니다.")
 
     def configure(self):
         if self.args.dry_run:
@@ -115,6 +115,11 @@ class Environment:
             "MARKET_REDIS_ENABLED": str("redis" in self.features).lower(),
             "ANALYTICS_ENABLED": str("analytics" in self.features).lower(),
             "TITAN_CAPTURE_ANALYTICS": str("analytics" in self.features).lower(),
+            "TITAN_LARGE_DATA_ENABLED": str("data" in self.features).lower(),
+            "HISTORY_REPLICA_URL": "",
+            "HISTORY_SHARD_URLS": "",
+            "HISTORY_DB_USER": "",
+            "HISTORY_DB_PASSWORD": "",
             "ANALYTICS_PREFIX": "titan-analytics-v1",
             "ANALYTICS_KAFKA": "127.0.0.1:19092",
             "ANALYTICS_CLICKHOUSE": "http://127.0.0.1:18123",
@@ -181,6 +186,8 @@ class Environment:
             executable = "modules/analytics-example/build/install/analytics-example/bin/analytics-example"
             commands.extend([("streams", [executable, "streams"]), ("sink", [executable, "sink"])])
         commands.append(("app", ["./dev/start.sh"]))
+        if "data" in self.features:
+            commands.append(("data-maintenance", [sys.executable, "dev/data/maintenance.py", "--loop"]))
         if self.args.dry_run:
             for _, command in commands:
                 self.run(*command)
@@ -298,6 +305,8 @@ class Environment:
             groups.append(["./dev/observability/services.sh"])
         if "analytics" in self.features:
             groups.append(["docker", "compose", "-f", "dev/analytics/compose.yml"])
+        if "data" in self.features and (self.args.dry_run or (RUNTIME / "data/compose.env").exists()):
+            groups.insert(0, ["docker", "compose", "--env-file", "dev/runtime/data/compose.env", "-f", "dev/data/compose.yml"])
         return groups
 
 
@@ -305,7 +314,7 @@ def main():
     parser = argparse.ArgumentParser(description="Titan 로컬 환경: 기본 또는 전체 구성을 한 명령으로 실행")
     parser.add_argument("command", choices=["doctor", "up", "infra", "status", "stop", "logs", "verify"])
     parser.add_argument("--profile", choices=["base", "full"], default="base")
-    parser.add_argument("--with", dest="with_features", default="", help="추가 기능: redis,kafka,logs,analytics")
+    parser.add_argument("--with", dest="with_features", default="", help="추가 기능: redis,kafka,logs,analytics,data")
     parser.add_argument("--dry-run", action="store_true", help="실행 계획만 표시 (데이터 변경 없음)")
     parser.add_argument("--supervisor-fd", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()

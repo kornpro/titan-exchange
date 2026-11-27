@@ -180,3 +180,17 @@ tasks.register('rustVerify', JavaExec) {
         (System.getProperty('os.name').toLowerCase().contains('mac') ? 'libtitan_fee_kernel.dylib' :
          System.getProperty('os.name').toLowerCase().contains('win') ? 'titan_fee_kernel.dll' : 'libtitan_fee_kernel.so'))
 }
+
+// 실제 복제 지연·샤드 중단 검사는 별도 임시 DB 도구에서만 실행합니다.
+tasks.register('historyDatabaseTest', Test) {
+    description = 'dev/data/verify.py가 준비한 PostgreSQL에서 대용량 이력 분산을 검사합니다.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'large-history' }
+    outputs.upToDateWhen { false }
+    doFirst {
+        if (!System.getenv('HISTORY_TEST_TOKEN')) {
+            throw new GradleException('python3 dev/data/verify.py 로 실행하세요.')
+        }
+    }
+}

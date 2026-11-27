@@ -76,6 +76,8 @@ public interface TradingMapper {
       @Param("buyer") UUID buyer,
       @Param("seller") UUID seller);
 
+  int insertHistoryDelivery(@Param("command") TradingRows.Command command, @Param("tradeId") UUID tradeId);
+
   boolean hasCommandReference(@Param("command") TradingRows.Command command);
 
   boolean hasLedgerReference(@Param("accountId") UUID accountId, @Param("asset") String asset);

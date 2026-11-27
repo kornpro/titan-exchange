@@ -8,8 +8,8 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 /** 커서는 마지막 행의 위치입니다. 고객 권한은 매번 SQL에서 별도로 검사합니다. */
-final class HistoryCursor {
-  record Position(Instant time, UUID id) {}
+public final class HistoryCursor {
+  public record Position(Instant time, UUID id) {}
 
   static String searchKey(
       UUID actor,

@@ -100,6 +100,7 @@ abstract class TradingDatabaseSupport {
   @AfterEach
   void clean() {
     if (sql == null) return;
+    sql.execute("TRUNCATE exchange.history_deliveries,exchange.history_topology");
     sql.execute("DROP TRIGGER IF EXISTS test_fail_audit ON exchange.admin_audit_logs");
     sql.execute("DROP FUNCTION IF EXISTS exchange.test_fail_audit()");
     sql.execute("DROP TRIGGER IF EXISTS test_fail_outbox ON exchange.outbox");

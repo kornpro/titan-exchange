@@ -19,3 +19,7 @@ SELECT format('GRANT UPDATE (%s) ON exchange.%I TO %I',columns,relname, :'app_ro
 SELECT format('REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON %s FROM %I',c.oid::regclass, :'app_role')
 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
 WHERE n.nspname='exchange' AND c.relispartition AND c.relkind IN ('r','p') \gexec
+
+-- 이력 분할 완료 표시는 운영 준비 도구만 변경합니다.
+SELECT format('REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON exchange.history_topology FROM %I', :'app_role')
+WHERE to_regclass('exchange.history_topology') IS NOT NULL \gexec

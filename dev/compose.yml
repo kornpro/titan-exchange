@@ -53,6 +53,7 @@ services:
     volumes:
       - demo-postgres:/var/lib/postgresql
       - ./postgres:/titan-postgres:ro
+      - history-cold:/titan-cold
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U titan_demo -d titan_demo"]
       interval: 2s
@@ -69,6 +70,7 @@ services:
       - ./runtime/certs:/certs:ro
       - demo-keycloak:/opt/keycloak/data
 volumes:
+  history-cold:
   demo-kafka:
   demo-postgres:
   demo-keycloak:

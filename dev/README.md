@@ -157,3 +157,8 @@ openssl req -x509 -new -key dev/runtime/certs/localhost.key -days 30 -out dev/ru
 ```
 
 기존 `trust.p12`는 백업 위치로 옮기고 `JAVA_HOME`을 JDK25로 설정한 상태에서 `./dev/prepare.sh`를 실행합니다. 새 인증서로 `server.p12`와 `trust.p12`를 생성합니다. `./dev/services.sh restart keycloak` 후 `./dev/start.sh`로 앱을 켭니다. 기존 DB·인증 계정·OTP 암호화 키는 삭제하지 않습니다. 브라우저의 로컬 인증서 신뢰 확인은 사용자가 직접 처리합니다.
+
+
+## 대용량 조회 DB 선택
+
+`full`에는 읽기 복제본·고객 이력 샤드 2대와 백그라운드 유지 관리가 포함됩니다. `--with data`로 별도 선택할 수 있습니다. 포트는 55440/55441/55442이며, 실행·복구·보관 방법은 [대용량 안내](data/README.md)를 보세요. full은 Docker 가용 메모리 14GiB 이상을 요구합니다.
