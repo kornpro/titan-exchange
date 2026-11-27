@@ -28,3 +28,6 @@ out/
 /dev/withdrawal-security/__pycache__/
 
 /dev/analytics/__pycache__/
+
+# Python helpers in any module
+__pycache__/

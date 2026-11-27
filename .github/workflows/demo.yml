@@ -2,9 +2,9 @@ name: Verify local integration demo
 on:
   workflow_dispatch:
   push:
-    paths: ['dev/**', 'src/main/**', 'build.gradle', 'gradle.lockfile', '.github/workflows/demo.yml']
+    paths: ['dev/**', 'src/main/**', 'modules/**', 'settings.gradle', 'build.gradle', 'gradle.lockfile', '.github/workflows/demo.yml']
   pull_request:
-    paths: ['dev/**', 'src/main/**', 'build.gradle', 'gradle.lockfile', '.github/workflows/demo.yml']
+    paths: ['dev/**', 'src/main/**', 'modules/**', 'settings.gradle', 'build.gradle', 'gradle.lockfile', '.github/workflows/demo.yml']
 permissions:
   contents: read
 jobs:

@@ -19,7 +19,7 @@ def run(args):
 
 
 def main(test_names=None):
-    test_names = test_names or ["BitcoinDepositDatabaseTest", "DepositDatabaseTest"]
+    test_names = test_names or ["BitcoinAddressDatabaseTest", "BitcoinDepositDatabaseTest", "DepositDatabaseTest"]
     token = uuid.uuid4().hex
     name = 'titan-bitcoin-deposit-' + token
     output = ROOT / 'dev/runtime' / name
@@ -59,7 +59,10 @@ def main(test_names=None):
         env.update(TEST_DB_URL=f'jdbc:postgresql://127.0.0.1:{db_port}/titan_test', TEST_DB_USER='titan',
             TEST_DB_PASSWORD='isolated-bitcoin-test', TEST_BITCOIN_CLI=str(BIN / 'bitcoin-cli'),
             TEST_BITCOIN_DEPOSIT_DIR=str(data), TEST_BITCOIN_DEPOSIT_PORT=str(port),
-            TEST_BITCOIN_DEPOSIT_URL=f'http://127.0.0.1:{port}/wallet/titan-test')
+            TEST_BITCOIN_DEPOSIT_URL=f'http://127.0.0.1:{port}/wallet/titan-test',
+            TEST_BITCOIN_COOKIE=str(data / 'regtest/.cookie'),
+            TEST_BITCOIN_ADDRESS_URL=f'http://127.0.0.1:{port}/wallet/titan-test',
+            TEST_BITCOIN_ADDRESS_OUTPUT=str(output / 'address.txt'))
         with (output / 'gradle.log').open('w') as log:
             subprocess.run([str(ROOT / 'gradlew'), 'databaseTest'] +
                 [arg for test in test_names for arg in ['--tests', '*' + test]] + ['--offline'], cwd=ROOT, env=env,

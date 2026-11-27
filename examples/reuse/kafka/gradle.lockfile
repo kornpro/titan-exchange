@@ -1,0 +1,11 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+at.yawk.lz4:lz4-java:1.10.1=runtimeClasspath
+com.github.luben:zstd-jni:1.5.6-10=runtimeClasspath
+com.titanexchange:foundation-kafka:0.1.0-SNAPSHOT=compileClasspath,runtimeClasspath
+org.apache.kafka:kafka-clients:4.2.1=compileClasspath,runtimeClasspath
+org.slf4j:slf4j-api:2.0.18=runtimeClasspath
+org.springframework.boot:spring-boot-dependencies:4.1.1=compileClasspath,runtimeClasspath
+org.xerial.snappy:snappy-java:1.1.10.7=runtimeClasspath
+empty=annotationProcessor

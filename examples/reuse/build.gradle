@@ -1,0 +1,27 @@
+// includeBuild나 거래소 소스 참조 없이 발행된 POM/JAR만 사용합니다.
+subprojects {
+    apply plugin: 'application'
+    java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+    repositories {
+        maven {
+            url = providers.gradleProperty('libraryRepository').getOrElse(rootProject.file('../../build/reuse-repository').absolutePath)
+            content { includeGroup 'com.titanexchange'; includeGroup 'com.titanexchange.analytics' }
+        }
+        mavenCentral { content { excludeGroup 'com.titanexchange'; excludeGroup 'com.titanexchange.analytics' } }
+    }
+    application { mainClass = 'example.Example' }
+    dependencyLocking { lockAllConfigurations() }
+    tasks.register('verifyDependencies') {
+        doLast {
+            def names = configurations.runtimeClasspath.files*.name
+            if (names.any { it.startsWith('titan-exchange-') || it.startsWith('titan-analytics-') }) {
+                throw new GradleException("거래소 앱/변환기가 포함됨: ${names}")
+            }
+            if (project.name == 'core' && names.any { it.contains('spring') || it.contains('kafka') || it.contains('jackson') }) {
+                throw new GradleException("기본 도구에 불필요한 의존성이 포함됨: ${names}")
+            }
+        }
+    }
+    tasks.named('check') { dependsOn 'run', 'verifyDependencies' }
+}
+tasks.register('check') { dependsOn subprojects.collect { it.tasks.named('check') } }

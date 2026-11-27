@@ -116,3 +116,21 @@ Docker/JDK 등 호스트 필수 도구의 설치는 최초 1회 필요합니다.
 - 포트 사용 중: 기존 up에 stop을 요청합니다. 다른 프로그램의 포트라면 해당 프로그램을 직접 확인합니다.
 - 분석 저장 오류: 로그를 확인하고 연결을 복구한 뒤 stop → up → verify 순서로 확인합니다. 데이터 볼륨이나 비밀 파일을 삭제해서 해결하지 않습니다.
 - 종료가 60초 이상 걸림: 컨테이너를 먼저 끄지 않고 오류로 알립니다. 실행 터미널과 로그를 확인합니다.
+
+## 기능 전체를 따로 점검하려면
+
+현재 개발 데이터를 장애 실험에 쓰지 않습니다. 다음 명령은 새 PostgreSQL을 만들어 검사하고 이번 실행의 컨테이너만 정리합니다.
+
+```sh
+python3 dev/audit_database.py databaseTest
+# 지속 주문·실제 HTTP·고정 도착률·2분 반복 검사도 함께 실행
+python3 dev/audit_database.py databaseTest sustainedTradingTest httpTradingLoadTest fixedRateHttpTradingTest soakTradingTest
+```
+
+결과와 실행 로그·검사 XML은 `dev/runtime/full-audit/<실행번호>`에 남습니다. 실패와 생략을 구분해서 읽으세요. Bitcoin·Redis·Kafka가 있어야 실행되는 조건부 검사는 각각의 전용 도구로 별도 확인합니다. 시간 초과/중단은 성공으로 처리하지 않습니다.
+
+켜진 앱의 관리자 조회 링크는 `python3 dev/admin_pages_smoke.py`로 확인합니다. 실제 로그인과 조회 요청을 사용하며, 주문 취소 같은 변경 버튼은 누르지 않습니다. 전체 점검 범위와 결과는 문서 저장소의 `development/full-feature-audit.md`에 설명합니다.
+
+## 공통 라이브러리만 확인
+
+`python3 dev/verify_reuse.py`는 기술 경계 검사·단위 검사·로컬 Maven 발행 후 저장소 밖의 독립 소비자9개를 실행합니다. JDK25/Python3와 최초 의존성 다운로드가 필요하며 Docker는 필요 없습니다. 결과: `dev/runtime/full-audit/reuse`. 사용 예제와 의존성은 `examples/reuse/README.md`를 보세요.

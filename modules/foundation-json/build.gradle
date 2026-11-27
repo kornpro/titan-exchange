@@ -1,0 +1,5 @@
+apply from: '../build-library.gradle'
+group = 'com.titanexchange'
+dependencies {
+    api 'tools.jackson.core:jackson-databind'
+}

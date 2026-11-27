@@ -1,0 +1,6 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+com.titanexchange:foundation-core:0.1.0-SNAPSHOT=compileClasspath,runtimeClasspath
+org.springframework.boot:spring-boot-dependencies:4.1.1=compileClasspath,runtimeClasspath
+empty=annotationProcessor

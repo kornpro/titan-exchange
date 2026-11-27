@@ -62,7 +62,7 @@ def main():
             raise RuntimeError('실제 regtest 수신량 불일치')
         result = {'status':'PASS', 'addressReuseAndRollback':'PASS', 'concurrentIssuance':'PASS',
                   'customerIsolation':'PASS', 'regtestTransaction':txid,
-                  'receivedDelta':'0.125', 'exchangeBalanceCredit':'NOT_IMPLEMENTED'}
+                  'receivedDelta':'0.125', 'exchangeBalanceCredit':'NOT_TESTED_BY_THIS_CHECK'}
         (output / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
         print('실제 regtest 주소 발급·DB 롤백 복구·동시 요청·0.125 RBTC 온체인 수신: PASS')
         print('검증 기록: ' + str(output / 'result.json'))

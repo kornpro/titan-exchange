@@ -26,3 +26,11 @@ python3 dev/observability/summarize_soak.py \
 지정 시간보다 관측이 짧거나 시각이 증가하지 않으면 실패합니다. GC 값 -1은 미지원이므로 증가량을 null로 표시합니다. 누적 지표가 감소하면 오류로 처리합니다. 이 도구는 누수·안정성·운영 합격 여부를 자동 판정하지 않습니다.
 
 [공개키 로그의 Filebeat 수집·Kibana 검증](https://github.com/kornpro/titan-exchange-docs/blob/main/development/jwks-kibana-guide.md): `python3 dev/observability/verify_jwks.py dev/runtime/staging/roles-검증ID`로 완료된 검증 로그를 수집하고 UUID·숫자 순서·최종 응답을 대조합니다.
+
+## 앱과 분석 작업자가 같은 UUID 흐름에 있을 때
+
+`verify.py`는 `app.log`의 ECS 로그와 `analytics-logs/*.json`의 MDC 로그를 함께 원본으로 읽습니다. 두 형식에서 uuid·sequence·message를 같은 모양으로 맞춘 뒤 Elasticsearch 결과와 건수까지 비교합니다. 집합으로 중복을 없애거나 분석 로그를 검색에서 빼지 않습니다. 먼저 `python3 dev/smoke.py`로 새 실습 흐름을 만들고 확인하세요. 원본/색인 보관 기간이 다른 오래된 실습 대신 최신 흐름을 기준으로 합니다.
+
+`python3 -m unittest discover -s dev/observability -p 'test_*.py'`는 혼합 로그, 앱만 있는 환경, 누락·중복·내용 변경의 탐지를 확인합니다.
+
+분석 로그는 늦게 추가될 수 있으므로 검사 중에도 양쪽을 다시 읽습니다. 1초 간격으로 일치하는 동일 결과를 3회 확인한 뒤 완료하며, 90회 안에 일치하지 않으면 실패합니다. 이는 완료된 실습의 현재 수집 범위를 확인하는 검사이며 앞으로 발생할 모든 로그가 끝났다는 신호는 아닙니다.

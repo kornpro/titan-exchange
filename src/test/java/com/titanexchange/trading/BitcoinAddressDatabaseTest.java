@@ -23,7 +23,8 @@ class BitcoinAddressDatabaseTest extends TradingDatabaseSupport {
             + " CONFLICT(code) DO UPDATE SET enabled=TRUE");
     var rpc =
         new BitcoinRpc(
-            "http://127.0.0.1:18453/wallet/titan-regtest",
+            System.getenv().getOrDefault(
+                "TEST_BITCOIN_ADDRESS_URL", "http://127.0.0.1:18453/wallet/titan-regtest"),
             Path.of(System.getenv("TEST_BITCOIN_COOKIE")));
     var service = new BitcoinAddressService(addresses, rpc);
     var transaction = new TransactionTemplate(transactionManager);

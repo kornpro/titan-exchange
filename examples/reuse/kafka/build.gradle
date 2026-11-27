@@ -1,0 +1,3 @@
+dependencies {
+    implementation 'com.titanexchange:foundation-kafka:0.1.0-SNAPSHOT'
+}

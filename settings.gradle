@@ -20,3 +20,27 @@ project(':titan-analytics').projectDir = file('modules/titan-analytics')
 
 include 'analytics-example'
 project(':analytics-example').projectDir = file('modules/analytics-example')
+
+include 'foundation-core'
+project(':foundation-core').projectDir = file('modules/foundation-core')
+
+include 'foundation-json'
+project(':foundation-json').projectDir = file('modules/foundation-json')
+
+include 'foundation-logging'
+project(':foundation-logging').projectDir = file('modules/foundation-logging')
+
+include 'foundation-workers'
+project(':foundation-workers').projectDir = file('modules/foundation-workers')
+
+include 'foundation-http'
+project(':foundation-http').projectDir = file('modules/foundation-http')
+
+include 'foundation-redis'
+project(':foundation-redis').projectDir = file('modules/foundation-redis')
+
+include 'foundation-kafka'
+project(':foundation-kafka').projectDir = file('modules/foundation-kafka')
+
+include 'foundation-servlet'
+project(':foundation-servlet').projectDir = file('modules/foundation-servlet')

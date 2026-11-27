@@ -18,7 +18,9 @@ public final class EventIngestion {
     if (eventsPerSecond < 1) throw new IllegalArgumentException("Positive rate required");
     this.publisher = Objects.requireNonNull(publisher);
     this.allowedCategories = Set.copyOf(allowedCategories);
-    this.clock = clock;
+    this.clock = Objects.requireNonNull(clock, "Event clock is required");
+    if (this.allowedCategories.isEmpty())
+      throw new IllegalArgumentException("At least one event category is required");
     this.eventsPerSecond = eventsPerSecond;
   }
 

@@ -1,0 +1,10 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+com.fasterxml.jackson.core:jackson-annotations:2.21=compileClasspath,runtimeClasspath
+com.titanexchange:foundation-json:0.1.0-SNAPSHOT=compileClasspath,runtimeClasspath
+org.springframework.boot:spring-boot-dependencies:4.1.1=compileClasspath,runtimeClasspath
+tools.jackson.core:jackson-core:3.1.5=compileClasspath,runtimeClasspath
+tools.jackson.core:jackson-databind:3.1.5=compileClasspath,runtimeClasspath
+tools.jackson:jackson-bom:3.1.5=compileClasspath,runtimeClasspath
+empty=annotationProcessor

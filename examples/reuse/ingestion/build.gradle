@@ -1,0 +1,3 @@
+dependencies {
+    implementation 'com.titanexchange.analytics:event-ingestion:0.1.0-SNAPSHOT'
+}

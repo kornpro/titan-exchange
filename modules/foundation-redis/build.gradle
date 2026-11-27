@@ -1,0 +1,6 @@
+apply from: '../build-library.gradle'
+group = 'com.titanexchange'
+dependencies {
+    api project(':foundation-json')
+    api 'org.springframework.data:spring-data-redis'
+}

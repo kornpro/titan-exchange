@@ -9,6 +9,15 @@ java {
 }
 repositories { mavenCentral() }
 dependencies {
+    implementation project(':foundation-servlet')
+    implementation project(':foundation-core')
+    implementation project(':foundation-json')
+    implementation project(':foundation-logging')
+    implementation project(':foundation-workers')
+    implementation project(':foundation-http')
+    implementation project(':foundation-redis')
+    implementation project(':foundation-kafka')
+
     implementation project(':event-ingestion')
     implementation project(':event-kafka')
     implementation project(':titan-analytics')

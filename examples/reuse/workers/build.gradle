@@ -1,0 +1,3 @@
+dependencies {
+    implementation 'com.titanexchange:foundation-workers:0.1.0-SNAPSHOT'
+}

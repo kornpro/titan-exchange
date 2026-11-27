@@ -7,6 +7,8 @@
  *
  * <p>관리자가 주문을 취소하거나 시장을 멈추려면 로그인만으로 충분하지 않습니다. 해당 조치 권한과 사유가 있어야 하고 누가 무엇을 했는지 기록해야 합니다.
  *
+ * <p>AdminNavigationAdvice는 기능 설정을 화면에 전달합니다. 메뉴는 기능 활성화와 사용자 권한을 함께 확인하며, 서버 권한 검사는 그대로 유지합니다.
+ *
  * <p>읽는 순서: AdminSecurityConfiguration → AdminAuthorization → AdminAccess → AdminController.
  *
  * <p>권한·감사 검색·화면 layout은 공통입니다. 실제 거래 변경은 trading, 점검은 reconciliation, 정산 화면은 settlement, 회사 관리는

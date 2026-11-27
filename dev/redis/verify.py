@@ -54,7 +54,8 @@ def main():
                            TEST_DB_USER="titan", TEST_DB_PASSWORD="isolated-test-only")
         for label, arguments in [
             ("redis", ["redisTest", "--tests", "*RedisMarketSnapshotIntegrationTest"]),
-            ("database", ["databaseTest", "--tests", "*MarketSnapshotDatabaseTest"]),
+            ("database", ["databaseTest", "--tests", "*MarketSnapshotDatabaseTest",
+                          "--tests", "*RedisMarketSnapshotDatabaseTest"]),
         ]:
             with (output / f"{label}.log").open("w") as log:
                 subprocess.run([str(ROOT / "gradlew"), *arguments, "--console=plain"],

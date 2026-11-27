@@ -1,0 +1,5 @@
+apply from: '../build-library.gradle'
+group = 'com.titanexchange'
+dependencies {
+    api 'org.apache.kafka:kafka-clients'
+}

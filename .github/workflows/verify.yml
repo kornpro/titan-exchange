@@ -22,6 +22,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Verify independently reusable libraries
+        run: python3 dev/verify_reuse.py
       - name: Verify deployment review tools
         run: python3 -m unittest discover -s dev/recovery -p 'test_*.py'
       - name: Verify staging settings checker

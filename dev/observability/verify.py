@@ -33,6 +33,52 @@ def signature(row):
     return row["uuid"], int(row["sequence"]), row["message"]
 
 
+def source_documents(root, runtime=RUNTIME):
+    """앱 ECS 로그와 분석 작업자의 MDC 로그를 같은 실행 필드로 읽습니다."""
+    rows = []
+    paths = [runtime / "app.log", *sorted((runtime / "analytics-logs").glob("*.json"))]
+    for path in paths:
+        with path.open() as lines:
+            for line in lines:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue  # Spring 시작 배너 등 JSON이 아닌 줄
+                if not isinstance(row, dict):
+                    continue
+                trace = row.get("mdc") if path.name != "app.log" else row
+                if not isinstance(trace, dict):
+                    continue
+                if trace.get("root_uuid") == root and "sequence" in trace:
+                    rows.append({**trace, "message": row["message"]})
+    return rows
+
+
+def assert_same_logs(source, indexed):
+    # 집합으로 비교하면 중복을 놓칩니다. 건수까지 유지한 목록을 대조합니다.
+    assert sorted(map(signature, indexed)) == sorted(map(signature, source)), "원본과 색인 로그 불일치"
+
+
+def wait_matching_documents(root, attempts=90):
+    # 분석 작업자가 뒤늦게 원본을 추가할 수 있어 최초 건수만 기다리지 않습니다.
+    previous = None
+    stable = 0
+    for _ in range(attempts):
+        source = source_documents(root)
+        indexed = documents(root)
+        current = sorted(map(signature, source))
+        if current and current == sorted(map(signature, indexed)):
+            stable = stable + 1 if current == previous else 0
+            previous = current
+            if stable >= 2:
+                return source, indexed
+        else:
+            previous = None
+            stable = 0
+        time.sleep(1)
+    raise AssertionError("원본/색인 일치 대기 시간 초과: " + root)
+
+
 def discover_link(query, grouped):
     # 저장된 뷰를 덮어쓰지 않고, 검색어·열·정렬을 링크에 담습니다.
     columns = "!('@timestamp',uuid,parent_uuid,sequence,log.level,message)"
@@ -47,17 +93,8 @@ def main():
         raise SystemExit("먼저 python3 dev/smoke.py를 실행하세요.")
     report = json.loads(report_path.read_text())
     root = report["retryTradeRootUuid"]
-    source = []
-    for line in (RUNTIME / "app.log").read_text().splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if row.get("root_uuid") == root and "sequence" in row:
-            source.append(row)
-    assert source, "실습 로그가 없습니다. smoke.py를 다시 실행하세요."
-    rows = wait_documents(root, len(source))
-    assert sorted(map(signature, rows)) == sorted(map(signature, source)), "원본과 색인 로그 불일치"
+    source, rows = wait_matching_documents(root)
+    assert_same_logs(source, rows)
     groups = defaultdict(list)
     for row in rows:
         assert isinstance(row["sequence"], int), "sequence는 숫자여야 합니다."
@@ -70,17 +107,9 @@ def main():
     print(f"PASS: 재시도 흐름 {len(rows)}개 로그, {len(groups)}개 실행 UUID, 숫자 순서·부모 연결·원본 내용 일치")
 
     batch_root = report["balanceBatchRootUuid"]
-    batch_source = []
-    for line in (RUNTIME / "app.log").read_text().splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if row.get("root_uuid") == batch_root and "sequence" in row:
-            batch_source.append(row)
+    batch_source, batch_rows = wait_matching_documents(batch_root)
     assert any(row["message"].startswith("BALANCE_BATCH_COMPLETED") for row in batch_source)
-    batch_rows = wait_documents(batch_root, len(batch_source))
-    assert sorted(map(signature, batch_rows)) == sorted(map(signature, batch_source))
+    assert_same_logs(batch_source, batch_rows)
     batch_groups = defaultdict(list)
     for row in batch_rows:
         assert isinstance(row["sequence"], int)

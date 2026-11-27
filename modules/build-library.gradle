@@ -16,3 +16,12 @@ tasks.withType(JavaCompile).configureEach { options.release = 21 }
 tasks.withType(Test).configureEach { useJUnitPlatform() }
 dependencyLocking { lockAllConfigurations() }
 publishing { publications { library(MavenPublication) { from components.java } } }
+// 독립 예제는 소스 프로젝트 참조 없이 이 저장소의 POM/JAR만 소비합니다.
+publishing {
+    repositories {
+        maven {
+            name = 'reuse'
+            url = rootProject.layout.buildDirectory.dir('reuse-repository')
+        }
+    }
+}
