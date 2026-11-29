@@ -1,7 +1,7 @@
 filebeat.inputs:
   - type: filestream
     id: titan-local-app
-    paths: [/logs/app.log, /logs/jwks/*.log]
+    paths: [/logs/app/app.log, /logs/jwks/*.log]
     parsers:
       - ndjson:
           target: ''

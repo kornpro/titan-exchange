@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+./dev/prepare-app-log.sh
 : "${JAVA_HOME:?Set JAVA_HOME to JDK 25}"
 # 최초 준비 범위: 시작 연도의 1월부터 5개 연도 전체(60개월).
 # 과거 자료 복원 시 PARTITION_START_YEAR로 기준 연도를 지정할 수 있습니다.

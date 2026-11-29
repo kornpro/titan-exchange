@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+./dev/prepare-app-log.sh
 if [ ! -f dev/runtime/app.log ]; then
   echo '먼저 ./dev/start.sh로 개발 거래 서버를 실행하세요.'
   exit 1
