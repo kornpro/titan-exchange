@@ -1,0 +1,29 @@
+{
+  "name": "skylens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build",
+    "start": "node server/index.mjs",
+    "dev": "vite --host 0.0.0.0",
+    "test": "node --test tests/*.test.mjs",
+    "cert": "node scripts/cert.mjs"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "lucide-vue-next": "^0.468.0",
+    "pinia": "^3.0.0",
+    "qrcode": "^1.5.4",
+    "vue": "^3.5.0",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.5",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.0",
+    "vue-tsc": "^3.1.0"
+  }
+}
