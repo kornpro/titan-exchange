@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { seed, transition } from "./state.mjs";
+import { createAuth } from "./auth.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runtime = process.env.SKYLENS_RUNTIME || path.join(root, ".runtime");
 fs.mkdirSync(path.join(runtime, "media"), { recursive: true });
@@ -13,7 +14,8 @@ const stateFile = path.join(runtime, "state.json");
 let state = fs.existsSync(stateFile)
   ? JSON.parse(fs.readFileSync(stateFile, "utf8"))
   : seed();
-const clients = new Set();
+const clients = new Map();
+const auth = createAuth(runtime);
 const app = express();
 app.disable("x-powered-by");
 app.use((req, res, next) => {
@@ -28,14 +30,33 @@ app.use((req, res, next) => {
   next();
 });
 app.use("/api", express.json({ limit: "1mb" }));
+app.post("/api/auth/login", auth.login);
+app.get("/api/auth/me", (req, res) =>
+  res.json({ user: auth.session(req)?.user || null }),
+);
+app.post("/api/auth/logout", (req, res) => {
+  const id = auth.logout(req, res);
+  for (const [client, session] of clients)
+    if (session.id === id) {
+      client.end();
+      clients.delete(client);
+    }
+  res.json({ ok: true });
+});
+app.use(["/api", "/media"], auth.requireSession);
 app.get("/api/state", (_, res) => res.json(state));
 app.get("/api/events", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.flushHeaders();
   res.write(`data: ${JSON.stringify(state)}\n\n`);
-  clients.add(res);
-  const timer = setInterval(() => res.write(": keepalive\n\n"), 15000);
+  clients.set(res, req.auth);
+  const timer = setInterval(() => {
+    if (!auth.active(req.auth)) {
+      res.end();
+      clients.delete(res);
+    } else res.write(": keepalive\n\n");
+  }, 15000);
   req.on("close", () => {
     clients.delete(res);
     clearInterval(timer);
@@ -43,6 +64,17 @@ app.get("/api/events", (req, res) => {
 });
 app.post("/api/actions", (req, res) => {
   try {
+    const user = req.auth.user;
+    const action = req.body;
+    const task = state.tasks.find((t) => t.id === action.taskId);
+    if (
+      action.type === "submit"
+        ? user.role !== "field" || task?.assignee !== user.name
+        : !["lead", "admin"].includes(user.role)
+    )
+      return res
+        .status(403)
+        .json({ error: "이 작업을 처리할 권한이 없습니다." });
     const next = transition(structuredClone(state), req.body);
     for (const media of req.body.media || [])
       if (!/^\/media\/[a-f0-9-]+\.(jpg|webm|mp4|ogg)$/.test(media))
@@ -50,8 +82,9 @@ app.post("/api/actions", (req, res) => {
     fs.writeFileSync(stateFile + ".tmp", JSON.stringify(next));
     fs.renameSync(stateFile + ".tmp", stateFile);
     state = next;
-    for (const client of clients)
-      client.write(`data: ${JSON.stringify(state)}\n\n`);
+    for (const [client, session] of clients)
+      if (auth.active(session))
+        client.write(`data: ${JSON.stringify(state)}\n\n`);
     res.json(state);
   } catch (e) {
     res.status(400).json({ error: e.message });
@@ -59,6 +92,7 @@ app.post("/api/actions", (req, res) => {
 });
 app.post(
   "/api/media",
+  auth.allow("field"),
   express.raw({
     type: ["image/jpeg", "audio/webm", "audio/mp4", "audio/ogg"],
     limit: "20mb",

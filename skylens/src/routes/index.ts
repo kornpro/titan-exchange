@@ -33,7 +33,18 @@ const router = createRouter({
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });
-router.beforeEach((to) => {
-  if (to.path != "/login" && !useWorkspace().role) return "/login";
+router.beforeEach(async (to) => {
+  const store = useWorkspace();
+  try {
+    await store.restore();
+  } catch {
+    return to.path === "/login" ? true : "/login";
+  }
+  if (!store.user) return to.path === "/login" ? true : "/login";
+  if (to.path === "/login") return store.home;
+  if (store.role === "field" && ["/review", "/dashboard"].includes(to.path))
+    return "/tasks";
+  if (store.role !== "field" && ["/tasks", "/live"].includes(to.path))
+    return store.home;
 });
 export default router;

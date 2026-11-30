@@ -49,10 +49,14 @@ function draft() {
     <section class="card task-list">
       <div class="card-heading">
         <h2>배정 작업</h2>
-        <span class="muted">{{ s.state.tasks.length }}건</span>
+        <span class="muted"
+          >{{
+            s.state.tasks.filter((t) => t.assignee === s.user?.name).length
+          }}건</span
+        >
       </div>
       <button
-        v-for="t in s.state.tasks"
+        v-for="t in s.state.tasks.filter((t) => t.assignee === s.user?.name)"
         :key="t.id"
         :class="['task-choice', { selected: s.task?.id === t.id }]"
         @click="s.selected = t.id"

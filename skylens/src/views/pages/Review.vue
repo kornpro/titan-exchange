@@ -62,7 +62,7 @@ function assign(taskId: string, event: Event) {
     <ShieldCheck :size="40" />
     <h2>새로운 현장 기록을 기다립니다</h2>
     <p>휴대폰의 점검 작업에서 검토를 요청하면 이곳에 나타납니다.</p>
-    <RouterLink class="btn primary" to="/tasks">점검 기록 작성</RouterLink>
+    <p class="muted">정비사 계정에서 기록을 제출해 주세요.</p>
   </div>
   <section v-for="r in s.state.records" :key="r.id" class="card review-card">
     <div class="card-heading">

@@ -29,12 +29,19 @@ const navs = [
   ["knowledge", "매뉴얼 라이브러리", BookOpen],
   ["devices", "기기 · 접속", Glasses],
 ] as const;
+const visibleNavs = computed(() =>
+  navs.filter(([key]) =>
+    s.role === "field"
+      ? !["dashboard", "review"].includes(key)
+      : !["tasks", "live"].includes(key),
+  ),
+);
 const title = computed(
   () => navs.find((n) => route.path === "/" + n[0])?.[1] || "SkyLens",
 );
-function logout() {
-  s.logout();
-  router.push("/login");
+async function logout() {
+  await s.logout();
+  location.assign("/login");
 }
 </script>
 <template>
@@ -50,7 +57,7 @@ function logout() {
       <span class="nav-label">WORKSPACE</span>
       <nav>
         <RouterLink
-          v-for="[key, label, Icon] in navs"
+          v-for="[key, label, Icon] in visibleNavs"
           :key="key"
           :to="'/' + key"
           @click="menu = false"
@@ -70,10 +77,8 @@ function logout() {
         <button class="profile" @click="logout">
           <span class="avatar">{{
             s.role === "field" ? "김" : s.role === "lead" ? "박" : "운"
-          }}</span
-          ><span
-            >{{ s.role ? roleNames[s.role] : ""
-            }}<small>역할 변경 / 로그아웃</small></span
+          }}</span><span
+            >{{ s.role ? roleNames[s.role] : "" }}<small>로그아웃</small></span
           ><LogOut :size="17" />
         </button>
       </div>

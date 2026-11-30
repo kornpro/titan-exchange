@@ -44,7 +44,7 @@ const stats = computed(() => [
 ]);
 function select(t: Task) {
   s.selected = t.id;
-  router.push("/tasks");
+  router.push("/review");
 }
 </script>
 <template>
@@ -104,8 +104,7 @@ function select(t: Task) {
         <div v-for="e in s.state.events.slice(0, 5)" :key="e.id" class="event">
           <span class="event-dot" />
           <div>
-            <strong>{{ e.text }}</strong
-            ><small>{{
+            <strong>{{ e.text }}</strong><small>{{
               new Date(e.time).toLocaleTimeString("ko-KR", {
                 hour: "2-digit",
                 minute: "2-digit",
@@ -118,14 +117,14 @@ function select(t: Task) {
         <span class="eyebrow">FIELD NOTE</span>
         <h3>좋은 기록이<br />다음 점검의 근거가 됩니다.</h3>
         <p>촬영부터 검토까지,<br />하나의 작업 안에서 연결하세요.</p>
-        <RouterLink to="/tasks">점검 작업 보기</RouterLink>
+        <RouterLink to="/review">팀 작업 확인</RouterLink>
       </div>
     </section>
   </div>
   <section class="card">
     <div class="card-heading">
       <h2>오늘의 점검 작업</h2>
-      <RouterLink class="text-btn" to="/tasks">전체 보기</RouterLink>
+      <RouterLink class="text-btn" to="/review">전체 보기</RouterLink>
     </div>
     <div class="table-scroll">
       <table>
@@ -141,8 +140,7 @@ function select(t: Task) {
         <tbody>
           <tr v-for="t in s.state.tasks" :key="t.id">
             <td>
-              <strong>{{ t.aircraft }}</strong
-              ><small>{{ t.title }}</small>
+              <strong>{{ t.aircraft }}</strong><small>{{ t.title }}</small>
             </td>
             <td>{{ t.assignee }}</td>
             <td>

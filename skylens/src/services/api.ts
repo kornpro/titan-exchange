@@ -1,3 +1,4 @@
+import type { User, Role } from "../stores/workspace";
 export type Task = {
   id: string;
   aircraft: string;
@@ -29,6 +30,18 @@ async function json(response: Response) {
   return data;
 }
 export const api = {
+  me: (): Promise<{ user: User | null }> => fetch("/api/auth/me").then(json),
+  login: (
+    username: string,
+    password: string,
+    role: Role,
+  ): Promise<{ user: User }> =>
+    fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password, role }),
+    }).then(json),
+  logout: () => fetch("/api/auth/logout", { method: "POST" }).then(json),
   action: (body: object): Promise<SharedState> =>
     fetch("/api/actions", {
       method: "POST",
