@@ -14,6 +14,7 @@ test("real HTTP: two clients share changes through SSE, upload and persisted rel
       env: {
         ...process.env,
         PORT: "18443",
+        SKYLENS_PROFILE: "local",
         SKYLENS_RUNTIME: runtime,
         SKYLENS_HTTP_ONLY: "1",
         SKYLENS_HTTP_PREVIEW: "0",

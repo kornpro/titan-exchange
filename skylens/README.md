@@ -1,10 +1,10 @@
 # SkyLens
 
-항공 현장의 사진·음성·관찰 기록을 정비 책임자의 검토 화면으로 연결하는 로컬 시연용 목업입니다.
+항공 현장의 사진·음성·관찰 기록을 정비 책임자의 검토 화면으로 연결하는 로컬·클라우드 시연용 목업입니다.
 
 ## 시작하기
 
-Node.js 22.12 이상과 OpenSSL이 필요합니다. 최초 설치만 인터넷이 필요하며 실행 중 외부 CDN/API를 호출하지 않습니다.
+Node.js 22.12 이상과 OpenSSL이 필요합니다. local 프로파일은 최초 설치 후 실행 중 외부 API가 필요 없습니다. staging/production은 Supabase 연결을 위해 인터넷이 필요합니다.
 
 ```sh
 cd /Users/david/IdeaProjects/titanproject/skylens
@@ -42,7 +42,7 @@ SKYLENS_HTTP_PREVIEW=1 npm start
 - `src/stores`: 서버 공유 상태와 기기별 작업 초안·첨부
 - `src/services`: API 호출과 자료형
 - `src/components`: 항공기 도식·상태·첨부 공통 UI
-- `server`: Node.js 로컬 시연 서버, 파일 저장, SSE 상태 알림
+- `server`: Node.js 시연 서버, 환경별 파일/Supabase 저장, SSE 상태 알림
 - `scripts/cert.mjs`: 로컬 CA와 IP SAN 인증서 생성
 
 기존 Titan Gradle 빌드에 포함하지 않은 독립 실행 프로젝트입니다. 소스는 현재 상위 저장소의 `codex/low-latency-ha`에서 관리합니다. 별도 원격 저장소는 아직 생성하지 않았습니다. Java 25/Gradle 업무 서버는 후속 단계이며 이 버전의 서버는 Node.js입니다.
@@ -66,7 +66,15 @@ npm test
 - 정비 책임자: 팀 작업 배정, 보완 요청, 기록 검토 완료. 로그인 후 검토 화면으로 이동합니다.
 - 운영 관리자: 전체 대시보드와 배정/검토. 로그인 후 대시보드로 이동합니다.
 - 로그인 탭과 계정 역할이 다르면 인증되지 않습니다. 비로그인 API/첨부 접근도 차단합니다.
-- HttpOnly/SameSite 쿠키 세션은 8시간이며 HTTPS에서 Secure 속성을 사용합니다. 로그아웃·서버 재시작 시 세션은 폐기됩니다.
+- HttpOnly/SameSite 쿠키 세션은 8시간이며 HTTPS에서 Secure 속성을 사용합니다. 로그아웃 시 세션은 폐기됩니다. 로컬 서버 재시작은 세션을 폐기하지만 클라우드에서는 Supabase에 보관하여 만료 전까지 유지합니다.
 - 같은 브라우저의 같은 주소 탭들은 쿠키를 공유합니다. 서로 다른 역할을 동시에 시연하려면 다른 기기 또는 브라우저 프로필을 사용합니다.
 
 이 버전은 센터 전체 읽기 자료를 로그인 사용자에게 공유합니다. 역할별 쓰기 권한을 검사하지만 고객사별 자료 격리·계정 관리·비밀번호 변경/복구·MFA는 아직 없습니다. 로컬 시연 계정 체계이며 운영용 인증 완성을 의미하지 않습니다.
+
+## 실행 프로파일
+
+- `npm run start:local`: 노트북 파일 저장과 LAN 시연 (기본 `npm start`도 local).
+- `npm run start:staging`: 스테이징 Supabase DB/비공개 파일 저장소.
+- `npm run start:production`: 별도 운영 Supabase. 운영 업무 완성을 의미하지 않습니다.
+
+[가입·설정·자료 이전·배포 안내](docs/deployment.md)에 전체 순서가 있습니다. 실제 외부 배포는 아직 수행하지 않았습니다. `.env.*.example`은 예시이며 비밀 설정 `.env.local/.env.staging/.env.production`은 Git에 포함하지 않습니다.

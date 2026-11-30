@@ -54,6 +54,6 @@ export const api = {
       headers: { "Content-Type": blob.type.split(";")[0] },
       body: blob,
     }).then(json),
-  connect: (): Promise<{ secure: boolean; urls: string[] }> =>
+  connect: (): Promise<{ secure: boolean; cloud: boolean; urls: string[] }> =>
     fetch("/api/connect").then(json),
 };

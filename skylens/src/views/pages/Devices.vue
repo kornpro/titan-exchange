@@ -48,8 +48,18 @@ async function retry() {
       </div>
       <div class="detail-body connection-guide">
         <img :src="qr" alt="휴대폰 접속 QR 코드" />
-        <h3>같은 Wi-Fi에서 스캔하세요</h3>
-        <p>노트북과 휴대폰을 같은 공유기에 연결하세요.</p>
+        <h3>
+          {{
+            s.connect.cloud ? "QR로 접속하세요" : "같은 Wi-Fi에서 스캔하세요"
+          }}
+        </h3>
+        <p>
+          {{
+            s.connect.cloud
+              ? "인터넷에 연결된 휴대폰이나 태블릿에서 접속할 수 있습니다."
+              : "노트북과 휴대폰을 같은 공유기에 연결하세요."
+          }}
+        </p>
         <label
           >접속 주소<select v-model="address">
             <option
@@ -64,12 +74,18 @@ async function retry() {
           현재 HTTP 실행 중입니다. 휴대폰 촬영·녹음에는 인증서 준비 후 HTTPS
           재시작이 필요합니다.
         </div>
-        <p class="muted">
+        <p v-if="!s.connect.cloud" class="muted">
           아이폰 Chrome: 인증서 설치 후 전체 신뢰 활성화.<br />안드로이드
           Chrome: 시연용 CA 인증서 설치.<br />최초 카메라·마이크 권한을
           허용하세요.
         </p>
-        <span class="badge">인증서 설치는 기기 소유자가 직접 진행</span>
+        <span v-if="!s.connect.cloud" class="badge"
+          >인증서 설치는 기기 소유자가 직접 진행</span
+        >
+        <p v-else class="muted">
+          별도 인증서 설치 없이 접속합니다. 촬영·녹음 시 카메라와 마이크 권한을
+          허용하세요.
+        </p>
       </div>
     </section>
     <section class="card">
@@ -104,7 +120,7 @@ async function retry() {
         </button>
         <div class="callout">
           로그인한 계정만 접속할 수 있으며, 계정 역할에 따라 작업 권한이
-          달라집니다. 시연용 사설 네트워크에서 가상 데이터만 사용하세요.
+          달라집니다. 이 목업에서는 가상 데이터만 사용하세요.
         </div>
       </div>
     </section>

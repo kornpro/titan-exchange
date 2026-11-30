@@ -8,7 +8,11 @@
     "start": "node server/index.mjs",
     "dev": "vite --host 0.0.0.0",
     "test": "node --test tests/*.test.mjs",
-    "cert": "node scripts/cert.mjs"
+    "cert": "node scripts/cert.mjs",
+    "start:local": "node scripts/start.mjs local",
+    "start:staging": "node scripts/start.mjs staging",
+    "start:production": "node scripts/start.mjs production",
+    "cloud:init": "node scripts/init-cloud.mjs"
   },
   "dependencies": {
     "express": "^5.1.0",
@@ -25,5 +29,8 @@
     "typescript": "^5.9.3",
     "vite": "^7.2.0",
     "vue-tsc": "^3.1.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

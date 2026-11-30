@@ -2,3 +2,5 @@ node_modules/
 dist/
 .runtime/
 certs/
+.env*
+!.env.*.example

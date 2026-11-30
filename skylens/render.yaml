@@ -1,0 +1,23 @@
+# In Render: New Blueprint, select this repository/branch and this Blueprint path.
+services:
+  - type: web
+    name: skylens-staging
+    branch: codex/low-latency-ha
+    runtime: node
+    plan: free
+    rootDir: skylens
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:staging
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SKYLENS_PUBLIC_URL
+        sync: false

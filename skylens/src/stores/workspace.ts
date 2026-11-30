@@ -35,8 +35,9 @@ export const useWorkspace = defineStore("workspace", () => {
   const waiting = computed(
     () => state.value.records.filter((r) => r.status === "검토 대기").length,
   );
-  const connect = ref<{ secure: boolean; urls: string[] }>({
+  const connect = ref<{ secure: boolean; cloud: boolean; urls: string[] }>({
     secure: false,
+    cloud: false,
     urls: [],
   });
   let events: EventSource | undefined;

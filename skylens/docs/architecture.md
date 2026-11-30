@@ -13,9 +13,9 @@
 
 ## 실제 동작
 
-Vue page → Pinia action → services/api.ts → server/index.mjs → state.mjs 순서로 실행됩니다. 서버는 상태 전환을 검증하고 임시 파일에 쓴 뒤 이름을 교체하여 저장합니다. 저장 후 SSE로 모든 연결에 전체 상태를 보냅니다. 서버 재시작 시 저장한 JSON을 읽습니다. 여러 서버를 동시에 실행해 같은 저장소를 쓰는 방식은 지원하지 않습니다.
+Vue page → Pinia action → services/api.ts → server/index.mjs → state.mjs 순서로 실행됩니다. 서버는 상태 전환을 검증하고 프로파일별 저장소에 저장합니다. local은 임시 파일에 쓴 뒤 이름을 교체하고, staging/production은 Supabase DB에서 버전 조건부 갱신합니다. 저장 후 SSE로 모든 연결에 전체 상태를 보냅니다. 서버 재시작 시 선택한 저장소에서 상태를 읽습니다. local은 단일 서버만 지원합니다. 클라우드는 DB 버전 검사와 3초 폴링으로 인스턴스 사이 상태를 공유하지만 로그인 실패 제한은 아직 인스턴스별입니다.
 
-사진·녹음은 API 업로드로 `.runtime/media`에 저장하고 기록에는 URL을 연결합니다. 녹음·촬영은 사용자가 버튼을 눌렀을 때만 시작하며 화면 이탈 시 장치 사용을 종료합니다. AI 버튼은 정해진 예문을 제공하며 근거 문서는 데모라고 표시합니다.
+사진·녹음은 API 업로드로 local에서는 `.runtime/media`, 클라우드에서는 비공개 Supabase Storage에 저장하고 기록에는 URL을 연결합니다. 녹음·촬영은 사용자가 버튼을 눌렀을 때만 시작하며 화면 이탈 시 장치 사용을 종료합니다. AI 버튼은 정해진 예문을 제공하며 근거 문서는 데모라고 표시합니다.
 
 ## 경계와 장애
 
@@ -33,3 +33,5 @@ Vue page → Pinia action → services/api.ts → server/index.mjs → state.mjs
 - HTTPS: scripts/cert.mjs, server/index.mjs
 
 참고한 sky-hub-agent-front는 Vue SFC, Pinia, Router, 공통 레이아웃, services 경계의 기준입니다. 게임·계정 데이터, 외부 인증 키, 기존 화면 자산은 복사하지 않았습니다.
+
+환경 설정·세션 보관·배포와 장애 처리는 [프로파일/배포](deployment.md)를 참조하세요. Supabase Auth로 전환한 것이 아니라 기존 로그인 저장소를 Supabase DB로 옮겼습니다.
