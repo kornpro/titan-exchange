@@ -3,7 +3,7 @@
 use anyhow::Result;
 use ballista::prelude::SessionContextExt;
 pub use datafusion::arrow::datatypes::{DataType, Field, Schema};
-use datafusion::prelude::{CsvReadOptions, SessionContext};
+use datafusion::prelude::{CsvReadOptions, ParquetReadOptions, SessionContext};
 use serde_json::Value;
 
 pub struct ComputeSession {
@@ -20,6 +20,14 @@ impl ComputeSession {
     pub async fn register_csv(&self, name: &str, path: &str, schema: &Schema) -> Result<()> {
         let options = CsvReadOptions::new().schema(schema).has_header(true);
         self.context.register_csv(name, path, options).await?;
+        Ok(())
+    }
+
+    /// Parquet scans read only requested columns. All workers see the same snapshot.
+    pub async fn register_parquet(&self, name: &str, path: &str, schema: &Schema) -> Result<()> {
+        self.context
+            .register_parquet(name, path, ParquetReadOptions::default().schema(schema))
+            .await?;
         Ok(())
     }
 

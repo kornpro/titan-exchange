@@ -1,0 +1,13 @@
+[package]
+name = "dataset-snapshot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+fs2 = "0.4"
+[dev-dependencies]
+tempfile = "3"

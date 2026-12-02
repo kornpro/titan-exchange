@@ -1,4 +1,6 @@
-//! HTTP boundary: validate -> admit -> compute -> return. No DB or Kafka writes.
+//! HTTP boundary: synchronous preview and persistent asynchronous jobs.
+mod jobs;
+mod worker;
 use axum::{
     Json, Router,
     extract::State,
@@ -11,7 +13,12 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 use tracing::Instrument;
 
-struct AppState {
+pub(crate) struct AppState {
+    store: Arc<job_store::JobStore>,
+    snapshot_root: String,
+    imports: Arc<Semaphore>,
+    max_input_bytes: u64,
+    worker_enabled: bool,
     endpoint: String,
     data_root: String,
     permits: Arc<Semaphore>,
@@ -99,17 +106,49 @@ async fn main() -> anyhow::Result<()> {
     let address: SocketAddr = std::env::var("HTTP_ADDRESS")
         .unwrap_or("127.0.0.1:18080".into())
         .parse()?;
+    let storage = std::env::var("STATE_ROOT")?;
+    let snapshot_root = std::env::var("SNAPSHOT_ROOT")?;
+    std::fs::create_dir_all(&storage)?;
+    std::fs::create_dir_all(&snapshot_root)?;
+    let owner = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(std::path::Path::new(&storage).join("owner.lock"))?;
+    fs2::FileExt::try_lock_exclusive(&owner)?; // Hold until process exits. Second API must fail to start.
+    let store = Arc::new(job_store::JobStore::open(
+        &std::path::Path::new(&storage).join("jobs.db"),
+    )?);
+    let interrupted = store.recover_interrupted()?;
+    tracing::info!(interrupted, "durable job store opened");
     let state = Arc::new(AppState {
+        store,
+        snapshot_root,
+        imports: Arc::new(Semaphore::new(1)),
+        max_input_bytes: std::env::var("MAX_INPUT_BYTES")
+            .unwrap_or("10737418240".into())
+            .parse()?,
+        worker_enabled: std::env::var("WORKER_ENABLED")
+            .unwrap_or("true".into())
+            .parse()?,
         endpoint,
         data_root,
         permits: Arc::new(Semaphore::new(1)),
     });
+    if state.worker_enabled {
+        tokio::spawn(worker::run(state.clone()));
+    }
     let app = Router::new()
         .route(
             "/health",
             get(|| async { Json(json!({"status":"UP","scope":"http-process"})) }),
         )
         .route("/v1/reports/market-summary", post(report))
+        .route("/v1/jobs", post(jobs::submit).get(jobs::list))
+        .route("/v1/jobs/{id}", get(jobs::get))
+        .route("/v1/jobs/{id}/result", get(jobs::result))
+        .route("/v1/jobs/{id}/retry", post(jobs::retry))
         .with_state(state);
     let listener = tokio::net::TcpListener::bind(address).await?;
     tracing::info!(%address, "analytics API started");

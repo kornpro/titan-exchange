@@ -1,3 +1,7 @@
 target/
 .runtime/
 .env
+
+# Local analytical inputs must never be committed.
+data/*
+!data/demo/

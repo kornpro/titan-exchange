@@ -17,6 +17,8 @@ Usage: ./dev.sh COMMAND
   status    Show this application's containers
   logs      Follow bounded Docker logs (Ctrl-C does not stop services)
   verify    Check two executors and exact sample report totals
+  generate NAME ROWS FORMAT  Generate split CSV/Parquet input (default: generated-large 1000000 parquet)
+  verify-jobs  Verify durable jobs and generated data
   test      Run Rust tests, formatting and reusable-module example build
   reuse     Run the independent, non-exchange SQL example
   cargo ... Run Cargo inside the isolated Linux toolchain container
@@ -40,7 +42,7 @@ setup() {
   # Lockfile is checked in. Dependency upgrades must be deliberate.
   cargo_run build --locked --workspace --bins --examples
   docker run --rm -v "$ROOT/.runtime/bin:/out" -v titan-rust-build:/build "$TOOLS" \
-    sh -ec 'cp /build/debug/analytics-api /build/debug/scheduler /build/debug/executor /build/debug/examples/reuse /out/'
+    sh -ec 'cp /build/debug/analytics-api /build/debug/scheduler /build/debug/executor /build/debug/sample-generator /build/debug/examples/reuse /out/'
   docker build -t titan-rust-analytics:local .
 }
 verify() {
@@ -77,6 +79,13 @@ case "${1:-help}" in
   logs) check; "${COMPOSE[@]}" logs --tail 100 -f ;;
   verify) check; mkdir -p .runtime; verify ;;
   test) check; cargo_run fmt --all -- --check; cargo_run test --locked --workspace; cargo_run build --locked -p compute-ballista --example reuse ;;
+  generate)
+    check
+    name="${2:-generated-large}"
+    [[ "$name" =~ ^generated-[a-zA-Z0-9_-]+$ ]] || { echo 'Use a dataset name beginning with generated-'; exit 2; }
+    docker run --rm --init --cpus=1 --memory=1g --user "$(id -u):$(id -g)" -v "$ROOT/data:/out" titan-rust-analytics:local sample-generator "/out/$name" "${3:-1000000}" "${4:-parquet}"
+    ;;
+  verify-jobs) check; python3 scripts/verify_jobs.py ;;
   reuse) check; "${COMPOSE[@]}" exec -T api /usr/local/bin/reuse ;;
   cargo) check; shift; cargo_run "$@" ;;
   *) help; exit 2 ;;

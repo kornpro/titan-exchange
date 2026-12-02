@@ -7,6 +7,7 @@ x-common: &common
     TOKIO_WORKER_THREADS: "2"
   volumes:
     - ./data:/data:ro
+    - snapshots:/snapshots:ro
   logging:
     driver: json-file
     options:
@@ -15,6 +16,12 @@ x-common: &common
   networks: [analytics]
 
 services:
+  storage-init:
+    image: titan-rust-analytics:local
+    user: "0:0"
+    command: [sh, -ec, "chown 10001:10001 /state /snapshots; chmod 700 /state; chmod 755 /snapshots"]
+    volumes: ["state:/state", "snapshots:/snapshots"]
+    restart: "no"
   scheduler:
     <<: *common
     command: [scheduler, --bind-host, 0.0.0.0, --external-host, scheduler, --bind-port, "50050"]
@@ -47,11 +54,20 @@ services:
       BALLISTA_ENDPOINT: df://scheduler:50050
       DATA_ROOT: /data
       HTTP_ADDRESS: 0.0.0.0:18080
+      STATE_ROOT: /state
+      SNAPSHOT_ROOT: /snapshots
+      WORKER_ENABLED: "${WORKER_ENABLED:-true}"
+      MAX_INPUT_BYTES: "${MAX_INPUT_BYTES:-10737418240}"
+    volumes:
+      - ./data:/data:ro
+      - snapshots:/snapshots
+      - state:/state
     ports: ["127.0.0.1:${ANALYTICS_PORT:-18080}:18080"]
     cpus: 1
     mem_limit: 1g
     depends_on:
       scheduler: {condition: service_healthy}
+      storage-init: {condition: service_completed_successfully}
     healthcheck:
       test: [CMD, curl, -fsS, http://localhost:18080/health]
       interval: 5s
@@ -59,3 +75,7 @@ services:
       retries: 30
 networks:
   analytics: {}
+
+volumes:
+  state: {}
+  snapshots: {}
