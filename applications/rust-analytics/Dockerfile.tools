@@ -1,0 +1,5 @@
+FROM mirror.gcr.io/library/rust:1.94.1-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler clang lld cmake && rm -rf /var/lib/apt/lists/*
+RUN rustup component add rustfmt
+ENV CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/build
+WORKDIR /workspace

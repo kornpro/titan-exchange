@@ -1,0 +1,3 @@
+trade_id,market,quote_amount,fee
+t1,BTC-KRW,100.10000000,0.10000000
+t2,ETH-KRW,200.00000000,0.20000000

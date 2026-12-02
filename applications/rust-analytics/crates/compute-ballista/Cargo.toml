@@ -1,0 +1,15 @@
+[package]
+name = "compute-ballista"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ballista.workspace = true
+datafusion.workspace = true
+serde_json.workspace = true
+arrow-json = "58.3"
+
+[dev-dependencies]
+tokio.workspace = true

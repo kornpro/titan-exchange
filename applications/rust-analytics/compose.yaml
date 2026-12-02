@@ -1,0 +1,61 @@
+name: titan-rust-analytics
+x-common: &common
+  image: titan-rust-analytics:local
+  init: true
+  restart: unless-stopped
+  environment:
+    TOKIO_WORKER_THREADS: "2"
+  volumes:
+    - ./data:/data:ro
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+  networks: [analytics]
+
+services:
+  scheduler:
+    <<: *common
+    command: [scheduler, --bind-host, 0.0.0.0, --external-host, scheduler, --bind-port, "50050"]
+    cpus: 1
+    mem_limit: 1g
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:50050/api/state]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  executor-1:
+    <<: *common
+    command: [executor, --scheduler-host, scheduler, --external-host, executor-1, --concurrent-tasks, "1", --memory-pool-size, 1GiB, --scheduler-connect-timeout-seconds, "60", --work-dir, /tmp/ballista]
+    cpus: 1
+    mem_limit: 2g
+    depends_on:
+      scheduler: {condition: service_healthy}
+  executor-2:
+    <<: *common
+    command: [executor, --scheduler-host, scheduler, --external-host, executor-2, --concurrent-tasks, "1", --memory-pool-size, 1GiB, --scheduler-connect-timeout-seconds, "60", --work-dir, /tmp/ballista]
+    cpus: 1
+    mem_limit: 2g
+    depends_on:
+      scheduler: {condition: service_healthy}
+  api:
+    <<: *common
+    command: [analytics-api]
+    environment:
+      TOKIO_WORKER_THREADS: "2"
+      BALLISTA_ENDPOINT: df://scheduler:50050
+      DATA_ROOT: /data
+      HTTP_ADDRESS: 0.0.0.0:18080
+    ports: ["127.0.0.1:${ANALYTICS_PORT:-18080}:18080"]
+    cpus: 1
+    mem_limit: 1g
+    depends_on:
+      scheduler: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:18080/health]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+networks:
+  analytics: {}

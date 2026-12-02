@@ -324,3 +324,7 @@ DB 역할 리허설은 이제 JDBC verify-full·앱 HTTPS·설정 검사를 결�
 독립 Gradle 모듈 7개로 수집→Kafka→Streams→ClickHouse를 연결합니다.
 [설치·실행·재사용 안내](dev/analytics/README.md).
 기본 비활성이며 금융 원장의 기준은 기존 PostgreSQL입니다.
+
+## 독립 Rust 분석 애플리케이션
+
+[Ballista 기반 Rust 앱 실행·모듈 설명](applications/rust-analytics/README.md). 기존 Java 앱과 Kafka Streams 없이 별도 실행합니다.
