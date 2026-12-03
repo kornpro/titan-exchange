@@ -1,5 +1,7 @@
 # Titan Exchange
 
+새 계정이나 새 PC로 작업을 이어갈 때는 [AI 인수인계 안내](AI-HANDOFF.md)를 먼저 읽으세요.
+
 **새 PC에서 처음 실행한다면 [설치부터 고객·관리자 로그인까지](dev/START-HERE.md)를 먼저 읽으세요.**
 
 일반 개발 환경은 `./dev/env.sh up --profile full`로 실행합니다.
