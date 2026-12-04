@@ -7,3 +7,5 @@
 로컬 개발 환경에서는 AGENTS.md → 상세 인수인계 → 문서 development/performance-ha/progress.md 순서로 읽으세요.
 
 코드·문서는 Git으로 이동하지만 DB·지갑·Docker 볼륨·로컬 분석 결과는 자동 이전되지 않습니다. 자세한 내용은 상세 원본의 새 PC 안내를 따르세요.
+
+실제 데이터 이전은 [DB·지갑·분석 결과 이사 안내](titan-exchange-docs/development/environment/06-move-computer.md)를 따릅니다. 문서 작성과 실제 복원 검증은 별개입니다.
