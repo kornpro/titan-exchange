@@ -9,6 +9,7 @@ import java.util.Set;
 import dev.starterkit.core.api.ApiResponse;
 import dev.starterkit.core.api.ErrorCode;
 import dev.starterkit.core.runtime.RequestIds;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,6 +24,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.DispatcherTypeRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -66,14 +70,18 @@ public class SessionSecurityConfiguration {
     }
 
     @Bean
-    SecurityFilterChain sessionFilterChain(HttpSecurity http, JsonMapper mapper, CorsConfigurationSource starterCors)
+    SecurityFilterChain sessionFilterChain(HttpSecurity http, JsonMapper mapper, CorsConfigurationSource starterCors,
+            @Value("${spring.web.error.path:${error.path:/error}}") String errorPath)
             throws Exception {
+        var errorDispatch = new AndRequestMatcher(new DispatcherTypeRequestMatcher(DispatcherType.ERROR),
+                PathPatternRequestMatcher.withDefaults().matcher(errorPath));
         // To add stateless auth, register an ordered chain with its own path matcher and credentials policy.
         http
                 .cors(cors -> cors.configurationSource(starterCors))
                 .csrf(Customizer.withDefaults())
                 .requestCache(cache -> cache.disable())
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(errorDispatch).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

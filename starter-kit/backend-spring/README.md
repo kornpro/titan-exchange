@@ -30,6 +30,8 @@ docker compose up -d --wait postgres
 
 쿠키를 보내는 브라우저 요청은 `credentials: "include"`를 사용합니다. CORS에는 실제 프론트엔드 출처를 정확히 넣습니다. 인증 실패는 401, 권한이나 CSRF 검증 실패는 403입니다. 허용되지 않은 브라우저 출처는 CORS 단계에서 거절됩니다.
 
+서블릿 오류 경로에서도 HTTP 상태를 보존하고 공통 `ApiResponse`로 응답합니다. [실제 HTTP 검증과 오류 처리 복사 가이드](docs/ERROR_HANDLING.md)
+
 | 요청 | 본문 또는 매개변수 |
 | --- | --- |
 | `POST /api/projects` | `{"name":"고객 포털"}` |
@@ -49,6 +51,6 @@ docker compose up -d --wait postgres
 4. 필요한 연동만 켭니다. 외부 호출에 쓰는 주소·권한·시간 제한과 결과가 불명확할 때의 재처리 방식을 업무 코드에서 정합니다.
 5. 고객사 도메인에 맞춰 샘플 계정·테이블·API를 교체하고, 테스트와 Flyway 마이그레이션을 함께 갱신합니다.
 
-[업무별 코드 복사와 실습 가이드](docs/USAGE_GUIDE.md) · [외부 연동별 설정·호출 예제](docs/INTEGRATIONS.md) · [읽기·쓰기 DB, 요청 추적과 중복 처리](docs/INTERFACE_PATTERNS.md)
+[업무별 코드 복사와 실습 가이드](docs/USAGE_GUIDE.md) · [외부 연동별 설정·호출 예제](docs/INTEGRATIONS.md) · [읽기·쓰기 DB, 요청 추적과 중복 처리](docs/INTERFACE_PATTERNS.md) · [후속 백엔드 레퍼런스](docs/NEXT_REFERENCES.md)
 
 상위 `starter-kit`에서는 같은 PostgreSQL 설정에 Redis를 함께 올릴 수 있습니다. 루트에서 `docker compose up -d --wait postgres redis`를 실행하세요. `STARTER_DB_PASSWORD`는 먼저 환경에 내보냅니다. 백엔드 자체 테스트는 PostgreSQL이 필요하고 Redis 테스트는 `STARTER_TEST_REDIS_PORT`를 지정할 때 실행됩니다.

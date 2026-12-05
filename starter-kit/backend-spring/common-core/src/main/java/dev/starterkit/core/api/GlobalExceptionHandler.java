@@ -1,7 +1,6 @@
 package dev.starterkit.core.api;
 
 import java.util.List;
-
 import java.util.concurrent.RejectedExecutionException;
 
 import org.slf4j.Logger;
@@ -53,18 +52,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception exception, @Nullable Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        ErrorCode code = switch (status.value()) {
-            case 400 -> exception instanceof HandlerMethodValidationException
-                    ? ErrorCode.VALIDATION_FAILED : ErrorCode.BAD_REQUEST;
-            case 401 -> ErrorCode.UNAUTHORIZED;
-            case 403 -> ErrorCode.FORBIDDEN;
-            case 404 -> ErrorCode.NOT_FOUND;
-            case 409 -> ErrorCode.CONFLICT;
-            case 413 -> ErrorCode.PAYLOAD_TOO_LARGE;
-            case 415 -> ErrorCode.UNSUPPORTED_MEDIA_TYPE;
-            case 503 -> ErrorCode.SERVICE_UNAVAILABLE;
-            default -> status.is5xxServerError() ? ErrorCode.INTERNAL_ERROR : ErrorCode.HTTP_ERROR;
-        };
+        ErrorCode code = status.value() == 400 && exception instanceof HandlerMethodValidationException
+                ? ErrorCode.VALIDATION_FAILED : ErrorCode.fromHttpStatus(status.value());
         return super.handleExceptionInternal(exception, ApiResponse.failure(code), headers, status, request);
     }
 }
