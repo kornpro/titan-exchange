@@ -1,0 +1,3 @@
+rootProject.name = 'starter-backend'
+include 'common-core', 'persistence-jpa', 'persistence-mybatis', 'security-session', 'sample-app'
+include 'integration-support'

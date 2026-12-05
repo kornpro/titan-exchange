@@ -1,0 +1,11 @@
+dependencies {
+    api 'org.springframework:spring-webmvc'
+    api 'jakarta.validation:jakarta.validation-api'
+    api 'jakarta.persistence:jakarta.persistence-api'
+    api 'tools.jackson.core:jackson-databind'
+    compileOnly 'jakarta.servlet:jakarta.servlet-api'
+    testRuntimeOnly 'jakarta.servlet:jakarta.servlet-api'
+    testRuntimeOnly 'ch.qos.logback:logback-classic'
+    implementation 'org.slf4j:slf4j-api'
+    testImplementation 'org.hibernate.validator:hibernate-validator'
+}

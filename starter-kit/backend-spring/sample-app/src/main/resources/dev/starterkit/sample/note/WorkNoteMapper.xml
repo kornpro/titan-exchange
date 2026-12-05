@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.starterkit.sample.note.WorkNoteMapper">
+    <resultMap id="note" type="dev.starterkit.sample.note.WorkNote">
+        <constructor>
+            <idArg column="id" javaType="java.util.UUID" typeHandler="dev.starterkit.sample.note.UuidTypeHandler"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findById" resultMap="note">
+        SELECT id, title, status FROM work_notes
+        WHERE id = #{id,typeHandler=dev.starterkit.sample.note.UuidTypeHandler}
+    </select>
+    <select id="findAll" resultMap="note">
+        SELECT id, title, status FROM work_notes ORDER BY id
+    </select>
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM work_notes
+    </select>
+    <insert id="insert">
+        INSERT INTO work_notes(id, title, status)
+        VALUES (#{entity.id,typeHandler=dev.starterkit.sample.note.UuidTypeHandler}, #{entity.title}, #{entity.status})
+    </insert>
+    <update id="update">
+        UPDATE work_notes SET title = #{entity.title}, status = #{entity.status}
+        WHERE id = #{entity.id,typeHandler=dev.starterkit.sample.note.UuidTypeHandler}
+    </update>
+    <delete id="deleteById">
+        DELETE FROM work_notes WHERE id = #{id,typeHandler=dev.starterkit.sample.note.UuidTypeHandler}
+    </delete>
+    <select id="findPage" resultMap="note">
+        SELECT id, title, status FROM work_notes ORDER BY id LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="search" resultMap="note">
+        SELECT id, title, status FROM work_notes
+        <where>
+            <if test="status != null">status = #{status}</if>
+        </where>
+        ORDER BY id LIMIT #{limit}
+    </select>
+    <insert id="insertBatch">
+        INSERT INTO work_notes(id, title, status) VALUES
+        <foreach collection="notes" item="note" separator=",">
+            (#{note.id,typeHandler=dev.starterkit.sample.note.UuidTypeHandler}, #{note.title}, #{note.status})
+        </foreach>
+    </insert>
+</mapper>
