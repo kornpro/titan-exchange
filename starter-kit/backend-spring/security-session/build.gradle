@@ -1,5 +1,0 @@
-dependencies {
-    api project(':common-core')
-    api 'org.springframework.boot:spring-boot-starter-security'
-    compileOnly 'jakarta.servlet:jakarta.servlet-api'
-}
