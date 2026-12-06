@@ -6,10 +6,12 @@ from pathlib import Path
 
 if sys.argv[1] == '--executors':
     payload = json.loads(Path(sys.argv[2]).read_text())
-    entries = payload if isinstance(payload, list) else payload.get('executors', [])
-    if len(entries) < 2:
-        raise SystemExit('Waiting for two executors')
-    print('Two executors registered')
+    from executor_health import check
+    healthy, messages = check(payload)
+    print('\n'.join(messages))
+    if not healthy:
+        raise SystemExit('Waiting for fresh heartbeats from both expected executors')
+
 else:
     payload = json.loads(Path(sys.argv[1]).read_text())
     rows = {row['market']: row for row in payload['markets']}

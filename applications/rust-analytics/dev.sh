@@ -8,7 +8,7 @@ TOOLS=titan-rust-analytics-tools:local
 
 help() {
   cat <<'EOF'
-Usage: ./dev.sh COMMAND
+Usage: ./dev.sh COMMAND [--keep-awake for up/restart on macOS]
   doctor    Check Docker, Compose and available resources
   setup     Build Rust toolchain image, locked binaries and runtime image
   up        Prepare missing image, start detached services, verify sample report
@@ -53,17 +53,31 @@ verify() {
   # Python is used only by this assertion script, not the service/runtime.
   python3 scripts/verify.py .runtime/report.json
 }
+# Reject invalid flags before starting or stopping any service.
+if [[ "${1:-}" == up || "${1:-}" == restart ]]; then
+  [[ $# -le 2 && ( -z "${2:-}" || "${2:-}" == --keep-awake ) ]] || { echo 'Expected up/restart [--keep-awake]'; exit 2; }
+  if [[ "${2:-}" == --keep-awake && "$(uname -s)" != Darwin ]]; then
+    echo '--keep-awake is supported only on macOS'; exit 2
+  fi
+fi
 case "${1:-help}" in
   help|--help|-h) help ;;
   doctor) check; docker info --format 'Docker memory: {{.MemTotal}} bytes; CPUs: {{.NCPU}}'; "${COMPOSE[@]}" config --quiet; echo 'Runtime limit: 6 GiB total; build limit: 6 GiB / 2 CPUs. Host port defaults to 18080.' ;;
   setup) setup ;;
   up)
+    # Any failed startup releases our optional guard, but never removes data.
+    trap 'code=$?; if [[ $code -ne 0 ]]; then python3 scripts/keep_awake.py stop || true; fi' EXIT
     bash scripts/bootstrap.sh
     check
     command -v python3 >/dev/null || { echo 'Install Python 3 for verification.' >&2; exit 1; }
     if ! docker image inspect titan-rust-analytics:local >/dev/null 2>&1; then setup; fi
     mkdir -p .runtime
     "${COMPOSE[@]}" up -d --wait --wait-timeout 180
+    if [[ "${2:-}" == --keep-awake ]]; then
+      python3 scripts/keep_awake.py start
+    else
+      python3 scripts/keep_awake.py stop
+    fi
     ready=0
     for i in $(seq 1 60); do
       if "${COMPOSE[@]}" exec -T api curl --max-time 5 -fsS http://scheduler:50050/api/executors > .runtime/executors.json && python3 scripts/verify.py --executors .runtime/executors.json; then ready=1; break; fi
@@ -73,12 +87,25 @@ case "${1:-help}" in
     verify
     echo "API: http://localhost:${ANALYTICS_PORT:-18080}; stop: ./dev.sh stop"
     ;;
-  stop) check; "${COMPOSE[@]}" down --timeout 30 ;;
-  restart) "$0" stop; "$0" up ;;
-  status) check; "${COMPOSE[@]}" ps -a ;;
+  stop) python3 scripts/keep_awake.py stop; check; "${COMPOSE[@]}" down --timeout 30 ;;
+  restart) "$0" stop; shift; "$0" up "$@" ;;
+  status)
+    python3 scripts/keep_awake.py status
+    check
+    "${COMPOSE[@]}" ps -a
+    for service in executor-1 executor-2; do
+      id=$("${COMPOSE[@]}" ps -a -q "$service")
+      if [[ -n "$id" ]]; then
+        docker inspect "$id" --format '{{.Name}} restarts={{.RestartCount}} state={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} finished={{.State.FinishedAt}}'
+      fi
+    done
+    mkdir -p .runtime
+    "${COMPOSE[@]}" exec -T api curl --max-time 5 -fsS http://scheduler:50050/api/executors > .runtime/executors.json
+    python3 scripts/verify.py --executors .runtime/executors.json
+    ;;
   logs) check; "${COMPOSE[@]}" logs --tail 100 -f ;;
   verify) check; mkdir -p .runtime; verify ;;
-  test) check; cargo_run fmt --all -- --check; cargo_run test --locked --workspace; cargo_run build --locked -p compute-ballista --example reuse ;;
+  test) python3 -m unittest discover -s scripts -p 'test_executor_health.py'; check; cargo_run fmt --all -- --check; cargo_run test --locked --workspace; cargo_run build --locked -p compute-ballista --example reuse ;;
   generate)
     check
     name="${2:-generated-large}"
