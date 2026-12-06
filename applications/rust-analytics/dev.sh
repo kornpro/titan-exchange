@@ -9,6 +9,9 @@ TOOLS=titan-rust-analytics-tools:local
 help() {
   cat <<'EOF'
 Usage: ./dev.sh COMMAND [--keep-awake for up/restart on macOS]
+  backup DIR  Stop/copy/verify Rust data, then restore previous running state
+  verify-backup DIR  Check all saved files and SQLite without Docker
+  restore BACKUP NEW_DIR  Restore into a new folder and verify using an isolated API
   doctor    Check Docker, Compose and available resources
   setup     Build Rust toolchain image, locked binaries and runtime image
   up        Prepare missing image, start detached services, verify sample report
@@ -62,6 +65,7 @@ if [[ "${1:-}" == up || "${1:-}" == restart ]]; then
 fi
 case "${1:-help}" in
   help|--help|-h) help ;;
+  backup|verify-backup|restore) python3 scripts/backup.py "$@" ;;
   doctor) check; docker info --format 'Docker memory: {{.MemTotal}} bytes; CPUs: {{.NCPU}}'; "${COMPOSE[@]}" config --quiet; echo 'Runtime limit: 6 GiB total; build limit: 6 GiB / 2 CPUs. Host port defaults to 18080.' ;;
   setup) setup ;;
   up)
@@ -105,7 +109,7 @@ case "${1:-help}" in
     ;;
   logs) check; "${COMPOSE[@]}" logs --tail 100 -f ;;
   verify) check; mkdir -p .runtime; verify ;;
-  test) python3 -m unittest discover -s scripts -p 'test_executor_health.py'; check; cargo_run fmt --all -- --check; cargo_run test --locked --workspace; cargo_run build --locked -p compute-ballista --example reuse ;;
+  test) python3 -m unittest discover -s scripts -p 'test_backup.py'; python3 -m unittest discover -s scripts -p 'test_executor_health.py'; check; cargo_run fmt --all -- --check; cargo_run test --locked --workspace; cargo_run build --locked -p compute-ballista --example reuse ;;
   generate)
     check
     name="${2:-generated-large}"
