@@ -1,0 +1,13 @@
+services:
+  db:
+    image: ${PORTAL_POSTGRES_IMAGE:-postgres:18}
+    environment:
+      POSTGRES_DB: board_portal_example
+      POSTGRES_USER: portal
+      POSTGRES_PASSWORD: ${PORTAL_DB_PASSWORD:?Set PORTAL_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:15487:5432"
+    volumes:
+      - spring-host-data:/var/lib/postgresql
+volumes:
+  spring-host-data:

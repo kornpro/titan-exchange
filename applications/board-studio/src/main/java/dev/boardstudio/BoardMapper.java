@@ -28,6 +28,4 @@ interface BoardMapper {
     void acceptAnswer(long questionId, long answerId, String acceptedBy);
     void removeAcceptance(long id);
 
-    Account account(String username);
-    int createAccount(String username, String passwordHash, boolean admin);
 }

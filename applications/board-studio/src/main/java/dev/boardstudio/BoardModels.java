@@ -52,8 +52,5 @@ final class BoardModels {
     record PostPage(List<PostView> posts, List<PostView> pinned, Integer page, Long totalPages,
                     String nextCursor) {}
     record Replies(List<PostView> posts, String nextCursor) {}
-    record Account(String username, String passwordHash, boolean admin) {}
-    record Credentials(String username, String password) {}
-
     private BoardModels() {}
 }

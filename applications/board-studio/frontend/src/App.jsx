@@ -7,7 +7,7 @@ import { BoardAdmin } from './BoardAdmin.jsx';
 import { BoardList } from './BoardList.jsx';
 import { PostDetail } from './PostDetail.jsx';
 
-export function App() {
+export function App({ allowRegistration = true }) {
   const [session, setSession] = useState(null);
   const [error, setError] = useState('');
   const initial = useLoad(api.session, 'session');
@@ -39,7 +39,7 @@ export function App() {
       {(initial.error || error) && <p role="alert">{initial.error || error}</p>}
       {user ? <Routes key={user.username || 'guest'}>
         <Route path="/" element={<Home admin={user.admin} />} />
-        <Route path="/login" element={<Login session={user} onSession={setSession} />} />
+        <Route path="/login" element={<Login session={user} onSession={setSession} allowRegistration={allowRegistration} />} />
         <Route path="/admin" element={user.admin ? <BoardAdmin session={user} /> : <p>관리자 로그인이 필요합니다.</p>} />
         <Route path="/boards/:slug" element={<BoardList session={user} />} />
         <Route path="/boards/:slug/posts/:id" element={<PostDetail session={user} />} />
@@ -65,7 +65,7 @@ function Home({ admin }) {
   </>;
 }
 
-function Login({ session, onSession }) {
+function Login({ session, onSession, allowRegistration }) {
   const navigate = useNavigate();
   const [register, setRegister] = useState(false);
   const [error, setError] = useState('');
@@ -96,8 +96,8 @@ function Login({ session, onSession }) {
     {error && <p role="alert">{error}</p>}
     <div className="actions">
       <button className="primary" disabled={pending}>{register ? '가입하기' : '로그인'}</button>
-      <button type="button" className="quiet" disabled={pending}
-        onClick={() => { setRegister(!register); setError(''); }}>{register ? '로그인 화면' : '회원가입'}</button>
+      {allowRegistration && <button type="button" className="quiet" disabled={pending}
+        onClick={() => { setRegister(!register); setError(''); }}>{register ? '로그인 화면' : '회원가입'}</button>}
     </div>
   </form>;
 }

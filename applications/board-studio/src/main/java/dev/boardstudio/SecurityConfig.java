@@ -11,7 +11,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import static dev.boardstudio.BoardModels.Account;
+import dev.boardstudio.StandaloneAccounts.Account;
 
 @Configuration
 class SecurityConfig {
@@ -34,7 +34,7 @@ class SecurityConfig {
     }
 
     @Bean
-    UserDetailsService userDetailsService(BoardMapper mapper) {
+    UserDetailsService userDetailsService(StandaloneAccounts mapper) {
         return username -> {
             Account account = mapper.account(username);
             if (account == null) {
@@ -51,7 +51,7 @@ class SecurityConfig {
     }
 
     @Bean
-    ApplicationRunner firstAdmin(BoardMapper mapper, PasswordEncoder encoder,
+    ApplicationRunner firstAdmin(StandaloneAccounts mapper, PasswordEncoder encoder,
                                  @Value("${BOARD_ADMIN_USER:admin}") String username,
                                  @Value("${BOARD_ADMIN_PASSWORD:}") String password) {
         return args -> {

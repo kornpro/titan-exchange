@@ -24,7 +24,9 @@ session에는 username, admin, csrfHeader, csrfToken이 들어갑니다. 기존 
 
 ## 방법 3. 기존 Spring Boot 앱에 서버 기능 연결
 
-1. BoardModels, BoardService, BoardController, BoardMapper와 XML을 가져옵니다. 패키지를 바꾸면 XML의 namespace와 resultType도 변경합니다. MyBatis가 새 XML을 읽는 경로를 확인합니다.
+[실행 예제와 따라 하기](SPRING-HOST.md)에서 정확한 복사 목록, 기존 사용자 연결, React 주소 설정을 확인할 수 있습니다.
+
+1. BoardModels, BoardService, BoardController, BoardApiErrors, AccountDirectory, BoardMapper와 XML을 가져옵니다. 패키지를 바꾸면 XML의 namespace와 resultType도 변경합니다. MyBatis가 새 XML을 읽는 경로를 확인합니다.
 2. 대상 앱 Flyway 버전 체계에 맞춰 새 마이그레이션을 추가합니다. 이미 accounts나 posts 테이블이 있으면 사용자 키·테이블 이름을 먼저 맞춥니다.
 3. 현재 인증의 Authentication.getName()과 사용자 키를 연결합니다. ROLE_ADMIN과 게시판별 운영자 판정을 대상 권한에 연결합니다.
 4. 기존 보안 설정에서 관리자 API를 관리자만 호출하게 합니다. 앱에서 이미 계정을 발급한다면 기존 발급 방식을 사용하고 React에 필요한 세션 값을 연결합니다.

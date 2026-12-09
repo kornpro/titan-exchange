@@ -1,0 +1,67 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.1.1'
+}
+
+group = 'dev.portalexample'
+version = '0.1.0'
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation platform('org.springframework.boot:spring-boot-dependencies:4.1.1')
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+    runtimeOnly 'org.postgresql:postgresql'
+}
+
+// This list is also the manual copy checklist. The demo stays synchronized with the real app.
+def boardRoot = layout.projectDirectory.dir('../..')
+def boardJava = layout.buildDirectory.dir('generated/board-java')
+def communityWeb = layout.buildDirectory.dir('community-web')
+
+tasks.register('copyBoardJava', Sync) {
+    from(boardRoot.dir('src/main/java')) {
+        include 'dev/boardstudio/AccountDirectory.java',
+                'dev/boardstudio/BoardApiErrors.java',
+                'dev/boardstudio/BoardController.java',
+                'dev/boardstudio/BoardMapper.java',
+                'dev/boardstudio/BoardModels.java',
+                'dev/boardstudio/BoardService.java',
+                'dev/boardstudio/package-info.java'
+    }
+    into boardJava
+}
+
+sourceSets.main.java.srcDir(boardJava)
+
+tasks.named('compileJava') {
+    dependsOn 'copyBoardJava'
+    options.compilerArgs += '-parameters'
+}
+
+tasks.named('processResources') {
+    from(boardRoot.dir('src/main/resources')) {
+        include 'mappers/BoardMapper.xml'
+    }
+}
+
+tasks.register('buildCommunityWeb', Exec) {
+    workingDir boardRoot.dir('frontend').asFile
+    environment 'VITE_AUTH_PATH', '/portal/auth'
+    environment 'VITE_ALLOW_REGISTRATION', 'false'
+    commandLine 'npm', 'run', 'build', '--', '--base=/community/',
+            '--outDir', communityWeb.get().asFile.absolutePath, '--emptyOutDir'
+}
+
+tasks.named('bootJar') {
+    dependsOn 'buildCommunityWeb'
+    from(communityWeb) { into 'BOOT-INF/classes/static/community' }
+}

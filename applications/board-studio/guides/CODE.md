@@ -59,9 +59,12 @@ Java 파일은 src/main/java/dev/boardstudio에 있습니다. SQL과 설정은 s
 | BoardService.java | saveBoard는 설정 검증, posts는 페이징, create는 글 생성·깊이 검사, readable은 접근 검사, accept는 질문·답변 관계 검사를 맡습니다. |
 | BoardMapper.java | 서비스에서 부르는 DB 메서드 목록입니다. 같은 이름을 XML에서 찾을 수 있습니다. |
 | mappers/BoardMapper.xml | 실제 SQL입니다. rootFilter를 개수와 본문 조회가 공유합니다. roots는 원글, replies는 직계 답글, pinned는 고정 공지를 읽습니다. |
+| AccountDirectory.java | 운영자 아이디가 있는지 앱의 사용자 저장소에서 확인하는 인터페이스입니다. |
+| StandaloneAccounts.java | 독립 앱의 계정 조회·저장과 운영자 아이디 확인을 담당하는 MyBatis 매퍼입니다. |
+| BoardApiErrors.java | 게시판 API에서 발생한 업무 오류를 화면이 읽을 수 있는 메시지로 바꿉니다. |
 | SecurityConfig.java | 로그인, 관리자 경로, 비밀번호 해시, 초기 관리자 등록을 구성합니다. |
 | AccountController.java | 회원가입과 세션 API입니다. 가입 시 일반 회원을 만들고 BCrypt 입력 범위를 검사합니다. |
-| WebPages.java | 배포 앱에서 React 주소를 열 때 index.html을 전달합니다. API의 업무 오류 메시지도 만듭니다. |
+| WebPages.java | 독립 앱에서 React 주소를 열 때 index.html을 전달합니다. |
 | package-info.java | Java 패키지와 구성 요소의 책임을 요약합니다. |
 | db/migration/V1__board_studio.sql | 계정, 게시판, 운영자, 글, 채택과 제약을 생성합니다. 적용 후 구조 변경은 V2 같은 새 파일에 기록합니다. |
 | application.properties | 서버 주소·포트, DB 연결, MyBatis 매퍼 위치, 세션 쿠키 옵션입니다. |

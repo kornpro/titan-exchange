@@ -1,4 +1,6 @@
 // The only file that knows HTTP paths, JSON and the session's CSRF header.
+const authPath = import.meta.env.VITE_AUTH_PATH || '/api';
+
 async function request(path, { method = 'GET', body, session, signal } = {}) {
   const headers = new Headers();
   if (session) headers.set(session.csrfHeader, session.csrfToken);
@@ -7,7 +9,7 @@ async function request(path, { method = 'GET', body, session, signal } = {}) {
     body = JSON.stringify(body);
   }
 
-  const response = await fetch('/api' + path, { method, headers, body, signal, cache: 'no-store' });
+  const response = await fetch(path, { method, headers, body, signal, cache: 'no-store' });
   const isJson = response.headers.get('Content-Type')?.includes('json');
   const data = isJson ? await response.json() : null;
   if (response.ok) return data;
@@ -18,7 +20,7 @@ async function request(path, { method = 'GET', body, session, signal } = {}) {
 }
 
 function board(slug) {
-  return '/boards/' + encodeURIComponent(slug);
+  return '/api/boards/' + encodeURIComponent(slug);
 }
 
 function query(parameters) {
@@ -27,16 +29,16 @@ function query(parameters) {
 }
 
 export const api = {
-  session: () => request('/session'),
-  login: (credentials, session) => request('/login', {
+  session: () => request(authPath + '/session'),
+  login: (credentials, session) => request(authPath + '/login', {
     method: 'POST', body: new URLSearchParams(credentials), session,
   }),
-  logout: (session) => request('/logout', { method: 'POST', session }),
-  register: (body, session) => request('/register', { method: 'POST', body, session }),
-  boards: () => request('/boards'),
+  logout: (session) => request(authPath + '/logout', { method: 'POST', session }),
+  register: (body, session) => request(authPath + '/register', { method: 'POST', body, session }),
+  boards: () => request('/api/boards'),
   board: (slug, signal) => request(board(slug), { signal }),
-  settings: () => request('/admin/boards'),
-  saveBoard: (body, slug, session) => request('/admin/boards' + (slug ? '/' + encodeURIComponent(slug) : ''),
+  settings: () => request('/api/admin/boards'),
+  saveBoard: (body, slug, session) => request('/api/admin/boards' + (slug ? '/' + encodeURIComponent(slug) : ''),
     { method: slug ? 'PUT' : 'POST', body, session }),
   posts: (slug, parameters, signal) => request(board(slug) + '/posts' + query(parameters), { signal }),
   post: (slug, id) => request(board(slug) + '/posts/' + id),

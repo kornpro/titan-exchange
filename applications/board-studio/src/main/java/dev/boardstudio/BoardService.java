@@ -15,9 +15,11 @@ import static org.springframework.http.HttpStatus.*;
 class BoardService {
     private static final int REPLY_PAGE_SIZE = 10;
     private final BoardMapper mapper;
+    private final AccountDirectory accounts;
 
-    BoardService(BoardMapper mapper) {
+    BoardService(BoardMapper mapper, AccountDirectory accounts) {
         this.mapper = mapper;
+        this.accounts = accounts;
     }
 
     List<Board> settings() {
@@ -48,7 +50,7 @@ class BoardService {
         String name = required(input.name(), 80, "게시판 이름");
         String moderator = clean(input.moderator());
         List<String> moderators = moderators(moderator);
-        if (moderators.size() > 20 || moderators.stream().anyMatch(nameToCheck -> mapper.account(nameToCheck) == null)) {
+        if (moderators.size() > 20 || moderators.stream().anyMatch(nameToCheck -> !accounts.exists(nameToCheck))) {
             throw bad("등록된 운영자 아이디를 최대 20개까지 입력하세요.");
         }
         BoardSettings settings = new BoardSettings(address, name, input.type(), input.paging(),

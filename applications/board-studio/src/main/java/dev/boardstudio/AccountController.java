@@ -1,21 +1,22 @@
 package dev.boardstudio;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import static dev.boardstudio.BoardModels.Credentials;
 
 @RestController
 @RequestMapping("/api")
 class AccountController {
-    private final BoardMapper mapper;
+    private final StandaloneAccounts mapper;
     private final PasswordEncoder encoder;
 
-    AccountController(BoardMapper mapper, PasswordEncoder encoder) {
+    AccountController(StandaloneAccounts mapper, PasswordEncoder encoder) {
         this.mapper = mapper;
         this.encoder = encoder;
     }
@@ -45,6 +46,13 @@ class AccountController {
                 && password != null && password.length() >= 10
                 && password.getBytes(StandardCharsets.UTF_8).length <= 72;
     }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Map<String, String>> error(ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode()).body(Map.of("message", error.getReason()));
+    }
+
+    record Credentials(String username, String password) {}
 
     record Session(String username, boolean admin, String csrfHeader, String csrfToken) {}
 }

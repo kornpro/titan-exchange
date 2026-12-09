@@ -1,5 +1,5 @@
 /**
- * Standalone board application. HTTP controllers delegate board rules to BoardService,
- * MyBatis maps data in BoardMapper, and SecurityConfig provides session authentication.
+ * Board HTTP endpoints, business rules and persistence. The host provides
+ * authentication and connects its user directory through AccountDirectory.
  */
 package dev.boardstudio;

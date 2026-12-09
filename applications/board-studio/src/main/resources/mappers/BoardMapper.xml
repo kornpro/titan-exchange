@@ -110,11 +110,4 @@
     <delete id="removeAcceptance">
         DELETE FROM accepted_answers WHERE question_id = #{id} OR answer_id = #{id}
     </delete>
-    <select id="account" resultType="dev.boardstudio.BoardModels$Account">
-        SELECT username, password_hash, admin FROM accounts WHERE username = #{username}
-    </select>
-    <insert id="createAccount">
-        INSERT INTO accounts (username, password_hash, admin) VALUES (#{username}, #{passwordHash}, #{admin})
-        ON CONFLICT (username) DO NOTHING
-    </insert>
 </mapper>
