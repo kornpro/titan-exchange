@@ -1,0 +1,13 @@
+services:
+  db:
+    image: ${BOARD_POSTGRES_IMAGE:-postgres:18}
+    environment:
+      POSTGRES_DB: board_studio
+      POSTGRES_USER: board_studio
+      POSTGRES_PASSWORD: ${BOARD_DB_PASSWORD:?Set BOARD_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:15484:5432"
+    volumes:
+      - board-data:/var/lib/postgresql
+volumes:
+  board-data:

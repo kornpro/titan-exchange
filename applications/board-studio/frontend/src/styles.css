@@ -1,0 +1,91 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #182238;
+  background: #f4f6fa;
+  font-synthesis: none;
+  --accent: #2447a5;
+  --border: #d9e0ed;
+  --muted: #526078;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); }
+button, input, select, textarea { font: inherit; }
+button, .button {
+  display: inline-block;
+  width: fit-content;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: .6rem .9rem;
+  background: white;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: none;
+}
+button:disabled { cursor: wait; opacity: .65; }
+.primary { background: var(--accent); border-color: var(--accent); color: white; }
+.quiet { background: transparent; }
+.danger { color: #922525; }
+:focus-visible { outline: 2px solid #375ec9; outline-offset: 3px; }
+input:not([type=checkbox]), select, textarea {
+  display: block;
+  width: 100%;
+  margin-top: .35rem;
+  padding: .55rem .65rem;
+  border: 1px solid #a9b4c8;
+  border-radius: 6px;
+  color: inherit;
+  background: white;
+}
+textarea { resize: vertical; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(1.65rem, 4vw, 2.35rem); line-height: 1.2; overflow-wrap: anywhere; }
+h2 { font-size: 1.15rem; }
+.frame { max-width: 1050px; margin: 0 auto; padding-inline: 1.2rem; }
+.topbar { border-bottom: 1px solid var(--border); background: white; }
+.topbar nav { display: flex; align-items: center; gap: .8rem; min-height: 64px; flex-wrap: wrap; }
+.wordmark { color: inherit; font-weight: 750; text-decoration: none; }
+.spacer { flex: 1; }
+.main { padding-block: 2rem 4rem; }
+.page-heading, .actions { display: flex; gap: .75rem; align-items: center; }
+.page-heading { justify-content: space-between; margin-bottom: 1.2rem; }
+.page-heading p { margin-bottom: .4rem; }
+.actions.wrap { flex-wrap: wrap; }
+.panel { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 1rem; }
+.stack { display: grid; gap: .85rem; }
+.muted { color: var(--muted); }
+.cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.board-card { display: grid; gap: .5rem; text-decoration: none; color: inherit; }
+.board-card:hover, .admin-row:hover { border-color: var(--accent); }
+.admin-grid { display: grid; gap: 1rem; align-items: start; grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr); }
+.admin-row { display: grid; gap: .25rem; text-align: left; width: 100%; color: inherit; }
+.admin-row span, .row-meta, .meta { font-size: .87rem; }
+.admin-row[aria-current=true], .preview { background: #edf2ff; }
+fieldset { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: .8rem; display: grid; gap: .7rem; }
+.check { display: flex; gap: .45rem; align-items: center; }
+.preview { padding: .55rem; border-radius: 6px; font-size: .9rem; }
+.narrow { max-width: 430px; }
+.search { margin-block: 1rem; }
+.search input { max-width: 350px; margin-top: 0; }
+.post-panel { margin-bottom: .75rem; }
+.post-list { margin: 0; padding: 0; list-style: none; }
+.post-row { display: flex; gap: .7rem; justify-content: space-between; padding-block: .75rem; }
+.post-row + .post-row { border-top: 1px solid var(--border); }
+.post-row a { overflow-wrap: anywhere; text-decoration: none; }
+.post-row a:hover { text-decoration: underline; }
+.post-number { display: inline-block; margin-right: .5rem; }
+.pager { justify-content: center; margin: 1rem 0; flex-wrap: wrap; }
+.pager.stack { justify-items: center; }
+.pager a { padding: .35rem .5rem; }
+.pager [aria-current=page] { background: var(--accent); color: white; border-radius: 5px; }
+.back { display: inline-block; margin-bottom: 1rem; }
+.body { padding-block: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.meta { margin-top: .45rem; }
+.post-form, .replies { margin-top: .75rem; }
+.reply { background: #fff; padding: .75rem; border: 1px solid var(--border); border-radius: 8px; }
+.thread-node { margin: .5rem 0 .5rem clamp(.4rem, 2vw, 1rem); }
+[role=alert] { color: #922525; }
+@media (max-width: 650px) {
+  .admin-grid { grid-template-columns: 1fr; }
+  .account { display: none; }
+}

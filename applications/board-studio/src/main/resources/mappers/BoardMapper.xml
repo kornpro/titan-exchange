@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.boardstudio.BoardMapper">
+    <sql id="boardColumns">
+        b.id, b.slug, b.name, b.type, b.paging, b.page_size, b.show_numbers, b.active,
+        b.read_access, b.write_access, b.reply_access, b.short_limit, b.max_depth,
+        (SELECT string_agg(m.username, ', ' ORDER BY m.username) FROM board_moderators m WHERE m.board_id = b.id) AS moderator
+    </sql>
+    <select id="boards" resultType="dev.boardstudio.BoardModels$Board">
+        SELECT <include refid="boardColumns"/> FROM boards b ORDER BY b.name, b.id
+    </select>
+    <select id="board" resultType="dev.boardstudio.BoardModels$Board">
+        SELECT <include refid="boardColumns"/> FROM boards b WHERE b.slug = #{slug}
+    </select>
+    <select id="lockBoard" resultType="dev.boardstudio.BoardModels$Board">
+        SELECT <include refid="boardColumns"/> FROM boards b WHERE b.slug = #{slug} FOR UPDATE OF b
+    </select>
+    <select id="createBoard" resultType="long" affectData="true" flushCache="true">
+        INSERT INTO boards (slug, name, type, paging, page_size, show_numbers, active,
+                            read_access, write_access, reply_access, short_limit, max_depth)
+        VALUES (#{slug}, #{name}, #{type}, #{paging}, #{pageSize}, #{showNumbers}, #{active},
+                #{readAccess}, #{writeAccess}, #{replyAccess}, #{shortLimit}, #{maxDepth})
+        ON CONFLICT (slug) DO NOTHING
+        RETURNING id
+    </select>
+    <update id="updateBoard">
+        UPDATE boards SET name = #{settings.name}, type = #{settings.type}, paging = #{settings.paging},
+            page_size = #{settings.pageSize}, show_numbers = #{settings.showNumbers},
+            active = #{settings.active}, read_access = #{settings.readAccess},
+            write_access = #{settings.writeAccess}, reply_access = #{settings.replyAccess},
+            short_limit = #{settings.shortLimit}, max_depth = #{settings.maxDepth}
+        WHERE id = #{id}
+    </update>
+    <delete id="removeModerator">
+        DELETE FROM board_moderators WHERE board_id = #{boardId}
+    </delete>
+    <insert id="addModerator">
+        INSERT INTO board_moderators (board_id, username) VALUES (#{boardId}, #{username})
+    </insert>
+    <select id="boardHasPosts" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM posts WHERE board_id = #{boardId})
+    </select>
+
+    <sql id="hasReplies">
+        EXISTS (SELECT 1 FROM posts child WHERE child.board_id = p.board_id AND child.parent_id = p.id)
+    </sql>
+    <sql id="postColumns">
+        p.id, p.board_id, p.parent_id, p.author, p.title, p.body, p.created_at, p.deleted, p.pinned,
+        <include refid="hasReplies"/> AS has_replies,
+        (SELECT a.answer_id FROM accepted_answers a WHERE a.question_id = p.id) AS accepted_answer_id
+    </sql>
+    <sql id="rootFilter">
+        p.board_id = #{boardId} AND p.parent_id IS NULL
+        <choose>
+            <when test="query != ''">
+                AND NOT p.deleted
+                AND (strpos(lower(coalesce(p.title, '')), lower(#{query})) &gt; 0
+                     OR strpos(lower(p.body), lower(#{query})) &gt; 0)
+            </when>
+            <otherwise>
+                AND (NOT p.deleted OR <include refid="hasReplies"/>)
+            </otherwise>
+        </choose>
+    </sql>
+    <select id="post" resultType="dev.boardstudio.BoardModels$Post">
+        SELECT <include refid="postColumns"/> FROM posts p WHERE p.board_id = #{boardId} AND p.id = #{id}
+    </select>
+    <select id="roots" resultType="dev.boardstudio.BoardModels$Post">
+        SELECT <include refid="postColumns"/> FROM posts p
+        WHERE <include refid="rootFilter"/> AND NOT p.pinned
+        <if test="after != null">
+            AND (p.created_at, p.id) &lt; (#{after.createdAt}, #{after.id})
+        </if>
+        ORDER BY p.created_at DESC, p.id DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countRoots" resultType="long">
+        SELECT count(*) FROM posts p WHERE <include refid="rootFilter"/> AND NOT p.pinned
+    </select>
+    <select id="pinned" resultType="dev.boardstudio.BoardModels$Post">
+        SELECT <include refid="postColumns"/> FROM posts p WHERE <include refid="rootFilter"/> AND p.pinned
+        ORDER BY p.created_at DESC, p.id DESC
+    </select>
+    <select id="replies" resultType="dev.boardstudio.BoardModels$Post">
+        SELECT <include refid="postColumns"/> FROM posts p
+        WHERE p.board_id = #{boardId} AND p.parent_id = #{parentId}
+        <if test="after != null">AND p.id &gt; #{after}</if>
+        AND (NOT p.deleted OR <include refid="hasReplies"/>)
+        ORDER BY p.id LIMIT #{limit}
+    </select>
+    <select id="createPost" resultType="long" affectData="true" flushCache="true">
+        INSERT INTO posts (board_id, parent_id, author, title, body)
+        VALUES (#{boardId}, #{parentId}, #{author}, #{title}, #{body}) RETURNING id
+    </select>
+    <update id="updatePost">
+        UPDATE posts SET title = #{title}, body = #{body}, updated_at = clock_timestamp()
+        WHERE board_id = #{boardId} AND id = #{id}
+    </update>
+    <update id="deletePost">
+        UPDATE posts SET deleted = true, pinned = false, title = null, body = '', updated_at = clock_timestamp()
+        WHERE board_id = #{boardId} AND id = #{id}
+    </update>
+    <update id="pinPost">
+        UPDATE posts SET pinned = #{pinned} WHERE board_id = #{boardId} AND id = #{id}
+    </update>
+    <insert id="acceptAnswer">
+        INSERT INTO accepted_answers (question_id, answer_id, accepted_by) VALUES (#{questionId}, #{answerId}, #{acceptedBy})
+        ON CONFLICT (question_id) DO UPDATE SET answer_id = EXCLUDED.answer_id,
+            accepted_by = EXCLUDED.accepted_by, accepted_at = clock_timestamp()
+    </insert>
+    <delete id="removeAcceptance">
+        DELETE FROM accepted_answers WHERE question_id = #{id} OR answer_id = #{id}
+    </delete>
+    <select id="account" resultType="dev.boardstudio.BoardModels$Account">
+        SELECT username, password_hash, admin FROM accounts WHERE username = #{username}
+    </select>
+    <insert id="createAccount">
+        INSERT INTO accounts (username, password_hash, admin) VALUES (#{username}, #{passwordHash}, #{admin})
+        ON CONFLICT (username) DO NOTHING
+    </insert>
+</mapper>
