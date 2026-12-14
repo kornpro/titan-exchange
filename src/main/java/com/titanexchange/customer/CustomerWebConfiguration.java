@@ -81,6 +81,8 @@ public class CustomerWebConfiguration {
     // 보안 화면을 직접 열면 로그인 후 원래 화면으로 돌아옵니다.
     // JSON API와 변경 요청은 저장하거나 재실행하지 않습니다.
     var requests = new org.springframework.security.web.savedrequest.HttpSessionRequestCache();
+    // 관리자 체인과 기본 저장 키를 공유하면 고객 로그인 후 /admin으로 이동할 수 있습니다.
+    requests.setSessionAttrName("TITAN_CUSTOMER_SAVED_REQUEST");
     requests.setRequestMatcher(
         request ->
             "GET".equals(request.getMethod())
