@@ -12,7 +12,8 @@
           관리자 로그인
         </h1>
         <p>
-          등록된 관리자 계정으로 로그인하세요.
+          주문·입출금·운영 현황을 관리하는 운영자 전용 공간입니다.
+          거래와 내 자산 조회는 고객 로그인을 이용하세요.
         </p>
         <p th:if="${param.error != null}" class="alert alert-danger">
           로그인에 실패했습니다. 다시 시도하세요.
@@ -21,8 +22,11 @@
           이 서비스에서 로그아웃했습니다.
         </p>
         <a class="btn btn-primary" th:href="@{/oauth2/authorization/admin}">
-          인증 서버로 이동
+          관리자 계정으로 로그인
         </a>
+        <p class="mt-3 text-secondary">다음 화면에서 관리자 아이디와 비밀번호를 입력하세요.</p>
+        <hr />
+        <a th:href="@{/trade/login}">거래하러 오셨나요? 고객 로그인</a>
       </div>
     </main>
   </body>

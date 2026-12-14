@@ -54,6 +54,7 @@ public class CustomerWebConfiguration {
         r ->
             r.requestMatchers(
                     "/trade",
+                    "/trade/login",
                     "/trade/assets/**",
                     "/oauth2/authorization/customer",
                     "/login/oauth2/code/customer")
@@ -77,7 +78,7 @@ public class CustomerWebConfiguration {
                 .clientRegistrationRepository(identity.clients())
                 .authorizedClientService(identity.authorizations())
                 .defaultSuccessUrl("/trade", false)
-                .failureUrl("/trade?loginError"));
+                .failureUrl("/trade/login?error"));
     // 보안 화면을 직접 열면 로그인 후 원래 화면으로 돌아옵니다.
     // JSON API와 변경 요청은 저장하거나 재실행하지 않습니다.
     var requests = new org.springframework.security.web.savedrequest.HttpSessionRequestCache();

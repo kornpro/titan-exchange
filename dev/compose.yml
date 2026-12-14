@@ -68,6 +68,7 @@ services:
     volumes:
       - ./runtime/titan-demo-realm.json:/opt/keycloak/data/import/titan-demo-realm.json:ro
       - ./runtime/certs:/certs:ro
+      - ./keycloak/themes:/opt/keycloak/themes:ro
       - demo-keycloak:/opt/keycloak/data
 volumes:
   history-cold:

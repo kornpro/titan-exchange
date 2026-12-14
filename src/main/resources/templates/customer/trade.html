@@ -20,7 +20,7 @@
       <a class="brand" href="/trade">TITAN <span>EXCHANGE</span></a>
       <nav>
         <a th:if="${customerLoggedIn}" href="/trade/transfers">입출금</a>
-        <a href="/oauth2/authorization/customer">고객 로그인</a>
+        <a th:if="${!customerLoggedIn}" href="/trade/login">고객 로그인</a>
         <form
           th:if="${customerLoggedIn}"
           method="post"

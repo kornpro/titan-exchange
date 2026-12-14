@@ -140,7 +140,7 @@ Firefox처럼 별도 인증서 저장소를 쓰는 브라우저는 자체 인증
 
 ## 6. 고객으로 처음 로그인하기
 
-**고객 로그인 주소:** https://localhost:18443/oauth2/authorization/customer
+**고객 로그인 시작 주소:** https://localhost:18443/trade/login
 
 1. 로그인 주소를 엽니다. Keycloak이라는 로그인 화면으로 이동하는 것이 정상입니다.
 2. 아이디는 **`buyer`**입니다.
@@ -167,7 +167,7 @@ python3 dev/accounts.py --user buyer --password
 
 ## 7. 관리자로 처음 로그인하기
 
-**관리자 로그인 주소:** https://localhost:18443/oauth2/authorization/admin
+**관리자 로그인 시작 주소:** https://localhost:18443/admin/login
 
 1. 고객 브라우저와 **다른 브라우저 프로필**이나 다른 브라우저를 엽니다.
 2. 관리자 로그인 주소로 이동합니다.
@@ -318,3 +318,19 @@ Docker Desktop 4.31.0에서 4.100.1로 실제 업데이트했습니다. 기존 �
 
 
 기존 PC의 DB·지갑·분석 결과를 살려 옮기려면 [데이터 이사 안내](../titan-exchange-docs/development/environment/06-move-computer.md)를 먼저 읽으세요. 복원 전에 새 앱을 시작하지 않습니다.
+
+
+## 고객·관리자 로그인 화면 구분
+
+고객은 `/trade/login`, 운영자는 `/admin/login`을 북마크하세요. 안내 화면에서 본인 계정용 버튼을 누르면 아이디·비밀번호 입력 화면으로 이동합니다. 입력 화면에도 고객 전용/관리자 전용을 표시합니다. 비밀번호와 인증 코드는 주소에 넣지 않습니다. 인증 중 긴 주소는 보안 절차에 필요한 임시 주소이며 로그인 후 거래/관리자 화면으로 돌아옵니다.
+
+새 환경은 `dev/prepare.py`와 Compose가 테마 파일과 클라이언트별 테마를 준비합니다. 기존 인증 DB는 다시 가져오지 않으므로 최초 테마 적용 시 다음 명령을 실행합니다.
+
+```sh
+./dev/services.sh up -d --wait keycloak
+python3 dev/customer_web_setup.py --login-theme-only
+```
+
+이 작업은 Titan 인증 서버만 잠시 중지하고 임시 설정 관리자 계정을 만든 뒤 제거합니다. 기존 고객·관리자 계정과 권한은 유지합니다. 로그인 중인 사용자는 작업 후 시작 주소에서 다시 시도하세요. 두 계정을 동시에 쓰려면 다른 브라우저 프로필을 사용합니다.
+
+확인: `python3 dev/login_navigation_smoke.py`, `python3 dev/withdrawal-security/login_smoke.py`. 주문·자산·OTP 설정은 변경하지 않습니다.

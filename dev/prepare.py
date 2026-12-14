@@ -35,11 +35,13 @@ realm = {
     "users": users, "clientScopes": scopes,
     "clients": [
         {"clientId": "titan-admin", "secret": access["admin_client"], "enabled": True,
+         "attributes": {"login_theme": "titan-admin"},
          "protocol": "openid-connect", "publicClient": False, "standardFlowEnabled": True,
          "directAccessGrantsEnabled": False,
          "redirectUris": ["https://localhost:18443/login/oauth2/code/admin"],
          "webOrigins": ["https://localhost:18443"]},
         {"clientId": "titan-customer", "secret": access["customer_client"], "enabled": True,
+         "attributes": {"login_theme": "titan-customer"},
          "protocol": "openid-connect", "publicClient": False, "standardFlowEnabled": True,
          "directAccessGrantsEnabled": False,
          "redirectUris": ["https://localhost:18443/login/oauth2/code/customer"],

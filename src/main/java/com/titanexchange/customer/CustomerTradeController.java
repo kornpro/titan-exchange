@@ -23,6 +23,11 @@ public class CustomerTradeController {
     this.balances = balances;
   }
 
+  @GetMapping("/trade/login")
+  String login() {
+    return "customer/login";
+  }
+
   @GetMapping("/trade")
   String page(Authentication user, org.springframework.ui.Model model) {
     boolean loggedIn =

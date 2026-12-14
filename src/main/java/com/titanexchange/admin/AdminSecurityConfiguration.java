@@ -42,7 +42,11 @@ public class AdminSecurityConfiguration {
   @Bean
   @Order(1)
   SecurityFilterChain adminSecurity(
-      HttpSecurity http, AdminAuthorization access, AdminDeniedAudit deniedAudit) throws Exception {
+      HttpSecurity http,
+      AdminAuthorization access,
+      AdminDeniedAudit deniedAudit,
+      ClientRegistrationRepository clients)
+      throws Exception {
     http.securityMatcher(
         "/admin", "/admin/**", "/oauth2/authorization/admin", "/login/oauth2/code/admin");
     http.sessionManagement(
@@ -163,10 +167,17 @@ public class AdminSecurityConfiguration {
                 .access(access.require("ORDER_READ"))
                 .anyRequest()
                 .denyAll());
+    // 고객으로 로그인한 브라우저에서도 관리자 계정을 직접 선택하도록 합니다.
+    var resolver =
+        new org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver(
+            clients, "/oauth2/authorization");
+    resolver.setAuthorizationRequestCustomizer(
+        builder -> builder.additionalParameters(parameters -> parameters.put("prompt", "login")));
     http.oauth2Login(
         login ->
             login
                 .loginPage("/admin/login")
+                .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(resolver))
                 .defaultSuccessUrl("/admin", true)
                 .failureUrl("/admin/login?error"));
     http.logout(
@@ -191,7 +202,9 @@ public class AdminSecurityConfiguration {
                           .write(
                               "<!doctype html><html lang='ko'><meta charset='utf-8'><title>접근"
                                   + " 제한</title><h1>접근 권한이 없습니다.</h1><p>관리자 등록 상태와 메뉴 권한을"
-                                  + " 확인하세요.</p><a href='/admin'>관리자 홈</a></html>");
+                                  + " 확인하세요.</p><p>거래와 내 자산 조회는 고객 화면을 이용하세요.</p>"
+                                  + "<a href='/trade'>고객 거래 화면</a> · "
+                                  + "<a href='/admin/login'>관리자 계정으로 다시 로그인</a></html>");
                     }));
     return http.build();
   }
