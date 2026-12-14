@@ -5,3 +5,40 @@ a { text-underline-offset: 0.2em; }
 .detail-grid { display: grid; grid-template-columns: 180px 1fr; gap: 0.6rem 1rem; }
 .detail-grid dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .detail-grid { grid-template-columns: 1fr; gap: 0.2rem; } .detail-grid dd { margin-bottom: 0.7rem; } }
+
+/* 공통 메뉴는 업무별로 묶고, 현재 화면이 속한 메뉴만 기본으로 펼칩니다. */
+.admin-header { background: #243348; gap: 16px; }
+.area-label { font-size: 13px; border: 1px solid #8b9bb0; border-radius: 6px; padding: 4px 8px; margin-left: 10px; }
+.admin-menu { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 16px 4vw; background: #fff; border-bottom: 1px solid #dce5ee; }
+.admin-menu > a, .admin-menu summary { display: block; padding: 10px 14px; color: #334760; border-radius: 8px; cursor: pointer; font-weight: 600; }
+.admin-menu summary { display: list-item; list-style-position: inside; }
+.admin-menu > a { text-decoration: none; }
+.admin-menu details { flex: 0 1 auto; max-width: 100%; }
+.admin-menu details[open] { background: #f3f6fa; border-radius: 10px; }
+.menu-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 0 10px 10px; }
+.menu-links a { padding: 9px 12px; font-size: 14px; text-decoration: none; border-radius: 6px; color: #334760; }
+.admin-menu a:hover { background: #e6edf7; }
+.admin-menu a[aria-current="page"] { color: #17499e; background: #e7efff; font-weight: 700; }
+.admin-intro { margin: 8px 0 24px; }
+.admin-intro h1 { font-size: clamp(25px, 3vw, 32px); font-weight: 700; line-height: 1.5; }
+.eyebrow { color: #536277; font-size: 13px; letter-spacing: 1px; font-weight: 700; margin-bottom: 8px; }
+.quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 32px; }
+.quick-card { display: flex; flex-direction: column; gap: 12px; background: white; border: 1px solid #dce5ee; border-radius: 14px; padding: 22px; color: #536277; font-size: 14px; text-decoration: none; }
+.quick-card:hover { border-color: #2457c5; background: #f8faff; }
+.card-label { color: #182a43; font-size: 18px; font-weight: 700; }
+.card-action { color: #2457c5; font-weight: 600; margin-top: auto; }
+.overview-panel { background: #fff; padding: 24px; border: 1px solid #dce5ee; border-radius: 14px; }
+.overview-panel p { line-height: 1.8; }
+main .card { border-color: #dce5ee; border-radius: 12px; }
+.table-responsive { max-width: 100%; margin-bottom: 16px; }
+main td { vertical-align: middle; }
+a:focus-visible, summary:focus-visible, button:focus-visible, .table-responsive:focus-visible { outline: 3px solid #cf8500; outline-offset: 3px; }
+@media (max-width: 760px) {
+  .quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-menu { padding: 12px 16px; gap: 6px; }
+  .admin-menu details { width: 100%; }
+  .overview-panel { padding: 18px; }
+}
+@media (max-width: 480px) { .quick-grid { grid-template-columns: 1fr; } .menu-links { grid-template-columns: 1fr; } }
+
+h1, .page-description, .quick-card { word-break: keep-all; overflow-wrap: anywhere; }

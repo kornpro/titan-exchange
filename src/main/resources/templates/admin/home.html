@@ -8,14 +8,18 @@
     <nav th:replace="~{admin/layout :: menu}">
     </nav>
     <main class="container py-4">
-      <h1 class="h3">
-        운영 홈
-      </h1>
-      <p class="text-secondary">
-        권한이 있는 메뉴에서 현재 저장된 거래 정보를 조회합니다.
-      </p>
-      <section th:if="${adminAccess.can('RECONCILIATION_READ')}" class="mb-4">
-        <h2 class="h4">잔고 점검 운영 요약</h2>
+      <section class="admin-intro"><p class="eyebrow">운영 대시보드</p><h1>오늘의 운영을 확인하세요.</h1>
+      <p class="text-secondary">필요한 업무를 선택하고, 아래 점검 결과에서 확인이 필요한 항목을 살펴보세요.</p></section>
+      <section class="quick-grid" aria-label="주요 업무 바로가기">
+        <a class="quick-card" th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/orders}"><span class="card-label">주문 찾기</span><span>고객 주문의 체결·취소 상태를 확인합니다.</span><span class="card-action">주문 조회 →</span></a>
+        <a class="quick-card" th:if="${adminAccess.can('MARKET_READ')}" th:href="@{/admin/markets}"><span class="card-label">거래 시장</span><span>시장별 신규 주문 가능 상태를 확인합니다.</span><span class="card-action">시장 확인 →</span></a>
+        <a class="quick-card" th:if="${adminAccess.can('DEPOSIT_READ')}" th:href="@{/admin/deposits}"><span class="card-label">입금 확인</span><span>입금의 확인 횟수와 반영 상태를 살펴봅니다.</span><span class="card-action">입금 조회 →</span></a>
+        <a class="quick-card" th:if="${adminAccess.can('WITHDRAWAL_READ')}" th:href="@{/admin/withdrawals}"><span class="card-label">출금 확인</span><span>출금 신청과 처리 단계를 살펴봅니다.</span><span class="card-action">출금 조회 →</span></a>
+        <a class="quick-card" th:if="${adminAccess.can('OUTBOX_READ')}" th:href="@{/admin/outbox}"><span class="card-label">알림 전달</span><span>발송 실패와 재시도 기록을 확인합니다.</span><span class="card-action">실패 알림 →</span></a>
+        <a class="quick-card" th:if="${adminAccess.can('AUDIT_READ')}" th:href="@{/admin/audit}"><span class="card-label">관리자 활동</span><span>누가 어떤 조치를 했는지 확인합니다.</span><span class="card-action">감사 기록 →</span></a>
+      </section>
+      <section th:if="${adminAccess.can('RECONCILIATION_READ')}" class="overview-panel mb-4">
+        <h2 class="h4">잔고 점검 상태</h2><p class="text-secondary">장부와 잔고가 맞는지 확인한 기록입니다. 아래 시각과 불일치·실패 건수를 함께 보세요.</p>
         <p th:if="${overviewUnavailable}" class="alert alert-danger">점검 상태를 읽지 못했습니다. 정상으로 판단하지 마세요. 잠시 후 다시 조회하세요.</p>
         <div th:if="${overview}">
           <p>조회 기준 (UTC): <span th:text="${overview.observedAt}"></span></p>
@@ -45,34 +49,6 @@
         </div>
         <a th:href="@{/admin/reconciliation/batches}">정기 점검 이력 보기</a>
       </section>
-      <div class="row g-3">
-        <section th:if="${adminAccess.can('MARKET_READ')}" class="col-md-6">
-          <div class="card p-4 h-100">
-            <h2 class="h5">
-              시장 목록
-            </h2>
-            <p>
-              거래쌍과 거래 가능 상태를 확인합니다.
-            </p>
-            <a th:href="@{/admin/markets}">
-              시장 보기 →
-            </a>
-          </div>
-        </section>
-        <section th:if="${adminAccess.can('ORDER_READ')}" class="col-md-6">
-          <div class="card p-4 h-100">
-            <h2 class="h5">
-              주문 조회
-            </h2>
-            <p>
-              주문 ID로 체결·취소 수량과 로그 추적 UUID를 확인합니다.
-            </p>
-            <a th:href="@{/admin/orders}">
-              주문 찾기 →
-            </a>
-          </div>
-        </section>
-      </div>
       <p th:if="${adminAccess.permissions.isEmpty()}" class="alert alert-warning mt-3">
         부여된 메뉴 권한이 없습니다.
       </p>

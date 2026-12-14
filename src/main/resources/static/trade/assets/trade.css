@@ -302,3 +302,44 @@ select:focus-visible {
     padding: 18px;
   }
 }
+
+/* 고객 화면 공통: 길 찾기, 읽는 순서, 좁은 화면에서도 누르기 쉬운 메뉴. */
+.customer-header { min-height: 80px; height: auto; gap: 20px; padding-top: 16px; padding-bottom: 16px; flex-wrap: wrap; }
+.customer-header nav { flex-wrap: wrap; gap: 8px; }
+.customer-header nav a { padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+.customer-header nav a[aria-current="page"] { background: #eaf0ff; color: #204ca1; font-weight: 700; }
+.customer-header .login-link { background: #2457c5; color: white; }
+.customer-header form { margin: 0; }
+h1 { font-size: clamp(24px, 3vw, 32px); line-height: 1.45; letter-spacing: -1px; margin: 8px 0 12px; }
+.page-intro { margin-bottom: 24px; }
+.page-description { color: #536277; line-height: 1.8; max-width: 760px; }
+.page-intro .eyebrow { color: #2457c5; margin: 0; font-size: 13px; letter-spacing: 1px; }
+.section-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.section-shortcuts a { padding: 10px 16px; background: #fff; border: 1px solid #dce5ee; border-radius: 24px; font-size: 14px; }
+.welcome-note { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; background: #eaf0ff; border: 1px solid #cedcff; border-radius: 14px; padding: 20px; margin-bottom: 24px; }
+.welcome-note p { margin: 8px 0 0; color: #435773; font-size: 14px; line-height: 1.7; }
+.action-link { padding: 12px 18px; color: #fff; background: #2457c5; border-radius: 8px; text-decoration: none; font-size: 14px; white-space: nowrap; }
+.help-panel { background: white; border: 1px solid #dce5ee; border-radius: 12px; padding: 18px; margin-bottom: 24px; line-height: 1.8; }
+.help-panel summary { cursor: pointer; font-weight: 700; }
+.market-header { background: white; border: 1px solid #dce5ee; border-radius: 14px; padding: 20px; margin-bottom: 20px; }
+.market-header label { margin-top: 0; }
+.hint, .empty, footer { color: #536277; }
+th { color: #536277; }
+h2 small, h3 small { color: #536277; }
+.account h3 { scroll-margin-top: 24px; font-size: 16px; }
+.panel { scroll-margin-top: 24px; }
+#withdrawal-request { max-width: 760px; }
+main > section:not([class]), main > div > section { background: white; border: 1px solid #dce5ee; border-radius: 14px; padding: 22px; margin: 20px 0; }
+@media (max-width: 650px) {
+  .customer-header { align-items: flex-start; }
+  .customer-header nav { width: 100%; gap: 4px; }
+  .customer-header nav a { padding: 10px 8px; font-size: 13px; }
+  .market-header > div { min-width: 0; flex: 1 1 120px; }
+  .market-header select { min-width: 0; }
+  .workspace > section { min-width: 0; }
+  .book-grid { gap: 10px; }
+  .section-title { flex-wrap: wrap; gap: 12px; }
+}
+
+h1, .page-description, .quick-card { word-break: keep-all; overflow-wrap: anywhere; }
+main p, main dd { overflow-wrap: anywhere; }

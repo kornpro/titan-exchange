@@ -6,9 +6,9 @@
 </th:block>
 </head>
 <body>
-<header><a href="/trade/transfers">입출금으로 돌아가기</a> · <a href="/oauth2/authorization/customer">비밀번호로 다시 로그인</a></header>
+<header th:replace="~{customer/layout :: header('security', true)}"></header>
 <main>
-<h1>OTP·출금 허용 주소</h1>
+<p class="eyebrow">계정 보안</p><h1>OTP·출금 허용 주소</h1><p class="page-description">OTP를 등록하고 출금할 주소를 관리하세요.</p><p><a href="/oauth2/authorization/customer">보안 설정을 위해 비밀번호로 다시 로그인</a></p>
 <p th:unless="${enabled}">이 환경에서는 출금 주소 보안이 꺼져 있습니다. 운영자가 보안 설정과 암호화 키를 준비해야 합니다.</p>
 <div th:if="${enabled}">
 <p>주소 등록·삭제마다 새로운 OTP가 필요합니다. 등록한 주소도 아래 사용 가능 시각 전에는 출금할 수 없습니다. 시각은 UTC입니다.</p>
@@ -46,9 +46,9 @@
 </div>
 <h2>보안 알림함</h2>
 <p>OTP 등록·검증 실패, 주소 등록·삭제, 출금 사용 기록입니다. 이메일·SMS 발송은 아닙니다. 모르는 변경이 보이면 출금 내역을 확인하고 계정을 보호하세요.</p>
-<table><thead><tr><th>시각</th><th>변경</th><th>주소 번호</th></tr></thead><tbody>
+<div class="scroll" role="region" aria-label="보안 알림 표" tabindex="0"><table><thead><tr><th>시각</th><th>변경</th><th>주소 번호</th></tr></thead><tbody>
 <tr th:each="e : ${events.items}"><td th:text="${e.createdAt}"></td><td th:text="${e.description()}"></td><td th:text="${e.addressId}"></td></tr>
-</tbody></table>
+</tbody></table></div>
 <a th:if="${events.hasNext}" th:href="@{/trade/security(before=${events.nextCursor})}">이전 알림 100개</a>
 <p>기기를 잃어버렸다고 OTP를 건너뛰는 기능은 없습니다. 인증 앱의 안전한 백업을 준비하세요. 별도 본인 확인을 통한 복구 업무는 운영 정책이 필요합니다.</p>
 </div>

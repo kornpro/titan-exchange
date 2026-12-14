@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Titan · OTP 등록</title><link rel="stylesheet" href="/trade/assets/trade.css"></head>
-<body><main>
+<body><header th:replace="~{customer/layout :: header('security', true)}"></header><main>
 <h1>인증 앱에 OTP 등록</h1>
 <p>이 키는 지금만 보여줍니다. 채팅·이메일·공용 화면으로 공유하지 마세요. 인증 앱에서 수동 입력으로 추가하세요.</p>
 <dl><dt>계정 이름</dt><dd>Titan Exchange</dd><dt>종류</dt><dd>시간 기반 · SHA-1 · 6자리 · 30초</dd><dt>설정 키</dt><dd><code th:text="${enrollment.secret}"></code></dd><dt>확인 만료 시각 (UTC)</dt><dd th:text="${enrollment.expiresAt}"></dd></dl>

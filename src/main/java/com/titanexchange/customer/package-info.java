@@ -6,6 +6,9 @@
  * <p>고객 로그인 시작은 /trade/login, 운영자 시작은 /admin/login입니다. 비밀번호 입력은 인증 서버에서 처리합니다.
  * <p>고객 거래·입출금 화면.
  *
+ * <p>customer/layout.html에서 거래·자산·입출금·보안 메뉴를 공통으로 제공합니다. 화면 내 바로가기는 기존 영역으로
+ * 이동하며 거래 API, 요청 번호, 금액 계산을 변경하지 않습니다.
+ *
  * <p>고객이 브라우저에서 로그인하고 매수 버튼을 누릅니다. 화면 전용으로 돈 계산을 다시 만들지 않고 기존 고객 API의 검증과 접수 흐름을 사용합니다.
  *
  * <p>읽는 순서: CustomerWebConfiguration → CustomerWebIdentity → CustomerTradeController →

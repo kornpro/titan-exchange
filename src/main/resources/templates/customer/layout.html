@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+  <header th:fragment="header(active, loggedIn)" class="customer-header">
+    <a class="brand" th:href="@{/trade}">TITAN <span>EXCHANGE</span></a>
+    <nav aria-label="고객 메뉴">
+      <a th:href="@{/trade}" th:attr="aria-current=${active == 'trade' ? 'page' : null}">거래</a>
+      <a th:href="@{/trade#my-assets}">내 자산·내역</a>
+      <a th:if="${loggedIn}" th:href="@{/trade/transfers}" th:attr="aria-current=${active == 'transfers' ? 'page' : null}">입출금</a>
+      <a th:if="${loggedIn}" th:href="@{/trade/security}" th:attr="aria-current=${active == 'security' ? 'page' : null}">계정 보안</a>
+      <a th:unless="${loggedIn}" class="login-link" th:href="@{/trade/login}">고객 로그인</a>
+      <form th:if="${loggedIn}" method="post" th:action="@{/trade/logout}">
+        <button class="quiet" type="submit">로그아웃</button>
+      </form>
+    </nav>
+  </header>
+</body>
+</html>

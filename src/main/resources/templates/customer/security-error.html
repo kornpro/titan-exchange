@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Titan · 보안 요청 확인</title><link rel="stylesheet" href="/trade/assets/trade.css"></head>
-<body><main><h1>요청을 확인해 주세요</h1><p th:text="${message}"></p>
+<body><header th:replace="~{customer/layout :: header('security', true)}"></header><main><h1>요청을 확인해 주세요</h1><p th:text="${message}"></p>
 <p>성공한 OTP는 주소 등록·삭제가 실패해도 다시 사용할 수 없습니다. 새 번호로 시도하세요.</p>
 <a href="/trade/security">주소 보안으로 돌아가기</a> · <a href="/oauth2/authorization/customer">다시 로그인</a>
 </main></body></html>

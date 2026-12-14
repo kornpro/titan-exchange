@@ -8,11 +8,12 @@
     </title>
     <link rel="stylesheet" th:href="@{/admin/assets/bootstrap.min.css}">
     <link rel="stylesheet" th:href="@{/admin/assets/admin.css}">
+    <script defer th:src="@{/admin/assets/navigation.js}"></script>
   </head>
   <body>
-    <header th:fragment="header" class="navbar bg-dark text-white px-4 py-3">
+    <header th:fragment="header" class="navbar admin-header text-white px-4 py-3">
       <a class="navbar-brand text-white" th:href="@{/admin}">
-        TITAN / 운영
+        TITAN <span class="area-label">관리자</span>
       </a>
       <div class="d-flex align-items-center gap-3">
         <span th:text="${adminAccess.displayName}">
@@ -25,38 +26,65 @@
         </form>
       </div>
     </header>
-    <nav th:fragment="menu" class="d-flex flex-wrap gap-3 border-bottom px-4 py-3" aria-label="관리자 메뉴">
-      <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/capacity}">증설·저장 용량</a>
-      <a th:if="${adminAccess.can('COMPLIANCE_READ')}" th:href="@{/admin/compliance}">모의 준법·보안 검토</a>
-      <a th:href="@{/admin}">
-        운영 홈
-      </a>
-      <a th:if="${adminAccess.can('MARKET_READ')}" th:href="@{/admin/markets}">
-        시장 목록
-      </a>
-      <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/orders}">
-        주문 조회
-      </a>
-      <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/replay}">기준점 비교·복구</a>
-      <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/kafka}">Kafka 전달 현황</a>
-      <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation}">주문 대사</a>
-      <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/bitcoin-wallet}">Bitcoin 지갑 대사</a>
-      <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/transfer}">입출금 대사</a>
-      <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/transfer-batches}">입출금 일괄 점검</a>
-      <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/balance}">잔고 대사</a>
-      <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/batches}">정기 점검</a>
-      <a th:if="${adminAccess.can('AUDIT_READ')}" th:href="@{/admin/audit}">감사 로그</a>
-      <a th:if="${adminAccess.can('OUTBOX_READ')}" th:href="@{/admin/outbox}">실패 알림</a>
-      <a th:if="${adminAccess.can('DEPOSIT_READ')}" class="nav-link" th:href="@{/admin/deposits}">입금 관리</a>
-      <a th:if="${adminAccess.can('WITHDRAWAL_READ')}" th:href="@{/admin/withdrawals}">출금 관리</a>
-      <a th:if="${adminFeatures != null and adminFeatures.partner and adminAccess.can('PARTNER_MANAGE')}"
-         class="nav-link" th:href="@{/admin/partners/ui}">파트너</a>
-      <a th:if="${adminFeatures != null and adminFeatures.settlement and adminAccess.can('SETTLEMENT_MANAGE')}"
-         class="nav-link" th:href="@{/admin/settlements/ui}">파트너 정산</a>
-      <a th:if="${adminFeatures != null and adminFeatures.ramp and adminAccess.can('RAMP_MANAGE')}"
-         class="nav-link" th:href="@{/admin/ramps/ui}">On-Off Ramp</a>
-      <a th:if="${adminFeatures != null and adminFeatures.analytics and adminAccess.can('ORDER_READ')}"
-         class="nav-link" th:href="@{/admin/analytics}">고객 데이터 분석</a>
+    <nav th:fragment="menu" class="admin-menu" aria-label="관리자 메뉴">
+      <a class="home-link" th:href="@{/admin}">운영 홈</a>
+      <details open th:if="${(adminAccess.can('MARKET_READ'))
+                   or (adminAccess.can('ORDER_READ'))}">
+        <summary>거래 관리</summary>
+        <div class="menu-links">
+          <a th:if="${adminAccess.can('MARKET_READ')}" th:href="@{/admin/markets}">
+            시장 목록
+          </a>
+          <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/orders}">
+            주문 조회
+          </a>
+        </div>
+      </details>
+      <details open th:if="${(adminAccess.can('DEPOSIT_READ'))
+                   or (adminAccess.can('WITHDRAWAL_READ'))
+                   or (adminAccess.can('COMPLIANCE_READ'))}">
+        <summary>입출금·보안</summary>
+        <div class="menu-links">
+          <a th:if="${adminAccess.can('DEPOSIT_READ')}" th:href="@{/admin/deposits}">입금 관리</a>
+          <a th:if="${adminAccess.can('WITHDRAWAL_READ')}" th:href="@{/admin/withdrawals}">출금 관리</a>
+          <a th:if="${adminAccess.can('COMPLIANCE_READ')}" th:href="@{/admin/compliance}">모의 준법·보안 검토</a>
+        </div>
+      </details>
+      <details open th:if="${(adminAccess.can('RECONCILIATION_READ'))
+                   or (adminAccess.can('AUDIT_READ'))
+                   or (adminAccess.can('OUTBOX_READ'))
+                   or (adminAccess.can('ORDER_READ'))}">
+        <summary>점검·운영 기록</summary>
+        <div class="menu-links">
+          <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation}">주문 대사</a>
+          <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/bitcoin-wallet}">Bitcoin 지갑 대사</a>
+          <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/transfer}">입출금 대사</a>
+          <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/transfer-batches}">입출금 일괄 점검</a>
+          <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/balance}">잔고 대사</a>
+          <a th:if="${adminAccess.can('RECONCILIATION_READ')}" th:href="@{/admin/reconciliation/batches}">정기 점검</a>
+          <a th:if="${adminAccess.can('AUDIT_READ')}" th:href="@{/admin/audit}">감사 로그</a>
+          <a th:if="${adminAccess.can('OUTBOX_READ')}" th:href="@{/admin/outbox}">실패 알림</a>
+          <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/replay}">기준점 비교·복구</a>
+          <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/kafka}">Kafka 전달 현황</a>
+          <a th:if="${adminAccess.can('ORDER_READ')}" th:href="@{/admin/capacity}">증설·저장 용량</a>
+        </div>
+      </details>
+      <details open th:if="${(adminFeatures != null and adminFeatures.partner and adminAccess.can('PARTNER_MANAGE'))
+                   or (adminFeatures != null and adminFeatures.settlement and adminAccess.can('SETTLEMENT_MANAGE'))
+                   or (adminFeatures != null and adminFeatures.ramp and adminAccess.can('RAMP_MANAGE'))
+                   or (adminFeatures != null and adminFeatures.analytics and adminAccess.can('ORDER_READ'))}">
+        <summary>파트너·분석</summary>
+        <div class="menu-links">
+          <a th:if="${adminFeatures != null and adminFeatures.partner and adminAccess.can('PARTNER_MANAGE')}"
+         th:href="@{/admin/partners/ui}">파트너</a>
+          <a th:if="${adminFeatures != null and adminFeatures.settlement and adminAccess.can('SETTLEMENT_MANAGE')}"
+         th:href="@{/admin/settlements/ui}">파트너 정산</a>
+          <a th:if="${adminFeatures != null and adminFeatures.ramp and adminAccess.can('RAMP_MANAGE')}"
+         th:href="@{/admin/ramps/ui}">On-Off Ramp</a>
+          <a th:if="${adminFeatures != null and adminFeatures.analytics and adminAccess.can('ORDER_READ')}"
+         th:href="@{/admin/analytics}">고객 데이터 분석</a>
+        </div>
+      </details>
     </nav>
   </body>
 </html>
